@@ -1524,7 +1524,7 @@ async function handleCode(code){
    Suchbegriffe mit / getrennt, ein ! davor schließt aus. Einheit g, ml oder Stk (für 4 Portionen).
    Optionen: b = Grundzutat (Salz, Öl, Gewürze – wird nicht verlangt und nicht ausgebucht), o = optional, w80 = Gramm pro Stück */
 const KW = {
-  nudeln:'spaghetti/penne/fusilli/nudel/makkaroni/maccheroni/farfalle/tagliatelle/linguine/rigatoni/pasta/!lasagne/!suppe/!salat',
+  nudeln:'spaghetti/penne/fusilli/nudel/makkaroni/maccheroni/farfalle/tagliatelle/linguine/rigatoni/pasta/!lasagne/!suppe/!salat/!zahn',
   milch:'milch/!schoko/!kokos/!butter/!kakao/!hafer/!reis/!soja/!mandel/!kondens/!kaffee/!brötchen',
   eier:'eier/!likör/!nudel/!nockerl', mehl:'mehl/!panier/!brösel', butter:'butter/!milch/!keks/!erdnuss/!brot',
   zucker:'kristallzucker/feinkristall/zucker/!staub/!puder/!vanille/!frei', zwiebel:'zwiebel/!lauch/!frühlings',
@@ -1569,7 +1569,7 @@ const RECIPES = [
     steps:['Mehl, Milch, 2 Eier und Salz zu einem zähen Teig rühren.', 'Nockerl mit dem Löffel oder Hobel ins kochende Salzwasser geben, aufsteigen lassen, abseihen.', 'In Butter schwenken, die restlichen Eier verquirlen und darüber stocken lassen.', 'Mit grünem Salat servieren.']},
   {id:'kaesp', name:'Käsespätzle', min:30, tags:'v', ing:[I('Spätzle','spätzle/nockerl/!teig',500,'g'), I('Geriebener Käse','reiskaese',200,'g'), I('Zwiebeln','zwiebel',2,'Stk','w80'), I('Butter','butter',30,'g'), BASIC.salz, BASIC.pfeffer],
     steps:['Zwiebeln in Ringe schneiden und in Butter langsam goldbraun rösten.', 'Spätzle in Salzwasser erhitzen und abseihen.', 'Spätzle und Käse abwechselnd in eine Pfanne schichten, schmelzen lassen.', 'Mit Röstzwiebeln und Pfeffer servieren.']},
-  {id:'chili', name:'Chili con Carne', min:40, tags:'', ing:[I('Faschiertes','fasch',400,'g'), I('Kidneybohnen','kidney/bohnen/!grün/!fisolen',250,'g'), I('Mais','mais/!stärke/!grieß/!polenta/!chips',285,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Paprika','paprika',1,'Stk','ow150'), I('Paprikapulver','paprikapulver/edelsüß',0,'g','b'), BASIC.oel, BASIC.salz],
+  {id:'chili', name:'Chili con Carne', min:40, tags:'', ing:[I('Faschiertes','fasch',400,'g'), I('Kidneybohnen','kidney/bohnen/!grün/!fisolen/!kaffee',250,'g'), I('Mais','mais/!stärke/!grieß/!polenta/!chips',285,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Paprika','paprika',1,'Stk','ow150'), I('Paprikapulver','paprikapulver/edelsüß',0,'g','b'), BASIC.oel, BASIC.salz],
     steps:['Zwiebel und Paprika würfeln, mit dem Faschierten anbraten.', 'Paprikapulver kurz mitrösten, Paradeiser dazugeben.', 'Bohnen und Mais abspülen und dazugeben.', '20 Minuten köcheln, abschmecken. Passt zu Reis oder Brot.']},
   {id:'wraps', name:'Hühner-Wraps', min:25, tags:'k', ing:[I('Tortillas','tortilla/wrap',8,'Stk','w40'), I('Hühnerbrust','huhn',400,'g'), I('Paprika','paprika',1,'Stk','w150'), I('Sauerrahm','sauerrahm',150,'g','o'), I('Mais','mais/!stärke/!grieß/!polenta/!chips',140,'g','o'), I('Salat','salat',1,'Stk','ow250'), I('Käse','reiskaese',100,'g','o'), BASIC.oel, BASIC.salz],
     steps:['Huhn in Streifen schneiden, salzen und in Öl braten.', 'Paprika in Streifen schneiden, Salat waschen.', 'Tortillas kurz in der Pfanne erwärmen.', 'Mit Sauerrahm bestreichen, belegen und einrollen.']},
@@ -1615,11 +1615,1513 @@ const RECIPES = [
     steps:['Erdäpfel kochen oder als Röstkartoffeln braten.', 'Spinat mit etwas Milch und Knoblauch erhitzen, salzen.', 'Spiegeleier braten.', 'Alles zusammen anrichten.']}
 ];
 
+/* Weitere Rezepte als Text: "# id|Name|Minuten|Tags|Kategorie", "- Zutat|Suchbegriffe|Menge|Einheit|Optionen", "> Schritt" */
+const RECIPE_TXT = `# muesli|Joghurt-Müsli mit Obst|5|kvs|f
+- Joghurt|joghurt|500|g
+- Müsli oder Haferflocken|müsli/haferflocken/granola/flocken/!riegel/!corn|160|g
+- Äpfel|apfel|1|Stk|w150
+- Bananen|banane|1|Stk|ow120
+- Honig|honig|20|g|o
+> Joghurt auf vier Schüsseln verteilen.
+> Apfel waschen, entkernen und klein schneiden, Banane in Scheiben schneiden.
+> Müsli und Obst darüber geben, nach Geschmack mit Honig süßen.
+
+# overnight|Overnight Oats|5|kvs|f
+- Haferflocken|haferflocken/flocken/!corn|200|g
+- Milch|milch|400|ml
+- Joghurt|joghurt|200|g
+- Beeren|beeren|200|g|o
+- Honig|honig|20|g|o
+> Haferflocken, Milch und Joghurt in vier Gläsern verrühren.
+> Abgedeckt über Nacht in den Kühlschrank stellen.
+> Morgens umrühren, mit Beeren und Honig servieren.
+
+# bircher|Bircher Müsli|15|kvs|f
+- Haferflocken|haferflocken/flocken/!corn|160|g
+- Milch|milch|300|ml
+- Joghurt|joghurt|200|g
+- Äpfel|apfel|2|Stk|w150
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+- Nüsse|nuss/nüsse/mandel/walnuss/haselnuss/!creme/!nougat/!riegel/!gemahlen/!waffel/!butter/!erdnuss|40|g|o
+> Haferflocken in der Milch 10 Minuten (oder über Nacht) einweichen.
+> Äpfel mit Schale grob reiben und sofort mit etwas Zitronensaft mischen.
+> Joghurt und Äpfel unter die Flocken rühren.
+> Mit gehackten Nüssen bestreuen.
+
+# frtoast|French Toast|20|kv|f
+- Toastbrot|toast/!aufstrich|8|Stk|w25
+- Eier|eier|3|Stk|w60
+- Milch|milch|200|ml
+- Butter|butter|30|g
+- Zimt|zimt|0|g|b
+- Zucker|zucker|20|g|o
+- Beeren oder Obst|beeren|200|g|o
+> Eier, Milch und eine Prise Zimt in einem tiefen Teller verquirlen.
+> Toastscheiben kurz von beiden Seiten darin tränken.
+> In Butter bei mittlerer Hitze je Seite 2–3 Minuten goldbraun braten.
+> Mit Zimtzucker bestreuen und mit Obst servieren.
+
+# pancakes|Pancakes|25|kv|f
+- Mehl|mehl|250|g
+- Milch|milch|300|ml
+- Eier|eier|2|Stk|w60
+- Zucker|zucker|30|g
+- Backpulver|backpulver|1|Stk|w16
+- Butter|butter|30|g
+- Ahornsirup oder Honig|ahorn/sirup/honig/!holunder|80|g|o
+> Mehl, Backpulver, Zucker und eine Prise Salz mischen.
+> Milch, Eier und geschmolzene Butter dazu, nur kurz zu einem dicken Teig rühren.
+> In einer leicht gefetteten Pfanne kleine Kreise ausgießen.
+> Wenden, sobald sich Blasen bilden, und fertig backen.
+> Mit Sirup oder Honig und Obst servieren.
+
+# speckei|Spiegelei mit Speck und Brot|15|ks|f
+- Eier|eier|8|Stk|w60
+- Speck|speck|150|g
+- Brot oder Gebäck|brot/!knäcke|4|Stk|w60
+- Butter|butter|10|g|o
+> Speck in einer Pfanne ohne Fett knusprig braten, herausnehmen.
+> Eier ins Speckfett schlagen und bei mittlerer Hitze stocken lassen.
+> Salzen, pfeffern und mit Speck und Brot servieren.
+
+# omelett|Schinken-Käse-Omelett|15|ks|f
+- Eier|eier|8|Stk|w60
+- Schinken|schinken|150|g
+- Käse|reiskaese|100|g
+- Milch|milch|60|ml|o
+- Butter|butter|20|g
+> Eier mit Milch, Salz und Pfeffer verquirlen.
+> Schinken in Streifen schneiden.
+> Für jedes Omelett etwas Butter erhitzen, ein Viertel der Eimasse eingießen.
+> Schinken und Käse darauf verteilen, bei kleiner Hitze stocken lassen und zusammenklappen.
+
+# avobrot|Avocado-Brot mit Ei|15|vs|f
+- Avocado|avocado|2|Stk|w200
+- Brot|brot/!knäcke|4|Stk|w60
+- Eier|eier|4|Stk|w60
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+- Paradeiser|paradeiser|150|g|o
+> Eier 7 Minuten kochen, abschrecken und schälen.
+> Avocado mit Zitronensaft, Salz und Pfeffer zerdrücken.
+> Brot toasten, mit Avocado bestreichen.
+> Mit halbierten Eiern und Paradeisern belegen.
+
+# eierspeis|Eierspeis mit Schnittlauch|10|kvs|f
+- Eier|eier|8|Stk|w60
+- Butter|butter|20|g
+- Schnittlauch|schnittlauch|10|g|o
+- Brot|brot/!knäcke|4|Stk|ow60
+> Eier mit Salz verquirlen.
+> Butter in der Pfanne schmelzen, Eier eingießen.
+> Bei kleiner Hitze mit dem Pfannenwender langsam zusammenschieben, bis sie gerade gestockt sind.
+> Mit Schnittlauch bestreuen, mit Brot servieren.
+
+# griessbrei|Grießbrei|15|kvs|s
+- Milch|milch|1000|ml
+- Grieß|weizengrieß/grieß/!mais/!nockerl|100|g
+- Zucker|zucker|50|g
+- Butter|butter|10|g|o
+- Zimt|zimt|0|g|b
+- Kakao|kakao/!getränk|10|g|o
+> Milch mit Zucker und einer Prise Salz aufkochen.
+> Grieß unter ständigem Rühren einrieseln lassen.
+> Bei kleiner Hitze 5 Minuten quellen lassen, dabei rühren.
+> Butter einrühren, mit Zimt oder Kakao bestreuen.
+
+# liptauer|Liptauer mit Brot|10|vs|a
+- Topfen|topfen/quark|250|g
+- Butter|butter|60|g
+- Zwiebel|zwiebel|1|Stk|ow80
+- Essiggurkerl|essiggurk/gurkerl|50|g|o
+- Brot|brot/!knäcke|4|Stk|w60
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+- Senf|senf|0|g|b
+> Weiche Butter cremig rühren, Topfen untermischen.
+> Zwiebel und Gurkerl sehr fein hacken und dazugeben.
+> Mit Paprikapulver, Senf, Salz und Pfeffer kräftig würzen.
+> 30 Minuten kalt stellen, mit Brot servieren.
+
+# smoothie|Bananen-Beeren-Smoothie|5|kvs|f
+- Bananen|banane|2|Stk|w120
+- Beeren|beeren|300|g
+- Joghurt|joghurt|250|g
+- Milch|milch|300|ml
+- Honig|honig|20|g|o
+> Alle Zutaten in den Mixer geben.
+> Fein pürieren, bei Bedarf mit etwas Milch verdünnen.
+> Sofort servieren.
+
+# waffeln|Waffeln|30|kv|s
+- Mehl|mehl|250|g
+- Butter|butter|125|g
+- Zucker|zucker|75|g
+- Eier|eier|3|Stk|w60
+- Milch|milch|250|ml
+- Backpulver|backpulver|1|Stk|w16
+- Vanillezucker|vanillezucker/vanillin|1|Stk|ow8
+> Weiche Butter mit Zucker und Vanillezucker schaumig rühren, Eier einzeln einrühren.
+> Mehl mit Backpulver mischen und abwechselnd mit der Milch unterrühren.
+> Waffeleisen vorheizen und leicht fetten.
+> Portionsweise goldbraun backen.
+
+# frittaten|Frittatensuppe|30|k|u
+- Mehl|mehl|100|g
+- Milch|milch|200|ml
+- Eier|eier|2|Stk|w60
+- Gemüsebrühe oder Rindsuppe|brühe/suppenwürfel/bouillon/rindsuppe|0|g|b
+- Schnittlauch|schnittlauch|10|g|o
+> Mehl, Milch, Eier und eine Prise Salz glatt rühren.
+> Dünne Palatschinken backen und auskühlen lassen.
+> Eingerollt in feine Streifen schneiden.
+> 1,2 l Suppe aufkochen, Frittaten in Teller geben, mit heißer Suppe übergießen und Schnittlauch bestreuen.
+
+# griessnock|Grießnockerlsuppe|30|k|u
+- Grieß|weizengrieß/grieß/!mais/!nockerl|100|g
+- Butter|butter|50|g
+- Eier|eier|1|Stk|w60
+- Gemüsebrühe oder Rindsuppe|brühe/suppenwürfel/bouillon/rindsuppe|0|g|b
+- Karotten|karotte/möhre/!saft|1|Stk|ow80
+> Weiche Butter schaumig rühren, Ei und Grieß einrühren, salzen, 15 Minuten rasten lassen.
+> 1,5 l Suppe aufkochen, Karotte in feinen Scheiben mitkochen.
+> Mit zwei nassen Teelöffeln Nockerl formen und einlegen.
+> 3 Minuten leicht kochen, dann zugedeckt 10 Minuten ziehen lassen.
+
+# kuerbissuppe|Kürbiscremesuppe|35|kv|u
+- Kürbis|kürbis/hokkaido/butternut/!kern|800|g|w1000
+- Zwiebel|zwiebel|1|Stk|w80
+- Erdäpfel|erdaepfel|200|g|ow100
+- Schlagobers oder Kokosmilch|obers/kokosmilch|200|ml
+- Ingwer|ingwer/!tee/!shot|15|g|o
+- Gemüsebrühe|bruehe|0|g|b
+- Kürbiskerne|kürbiskern|30|g|o
+> Kürbis entkernen und würfeln (Hokkaido mit Schale), Zwiebel und Erdäpfel würfeln.
+> Zwiebel in Öl anschwitzen, Gemüse und Ingwer kurz mitrösten.
+> Mit 1 l Brühe aufgießen und 20 Minuten weich kochen.
+> Obers dazu, fein pürieren, salzen.
+> Mit gerösteten Kürbiskernen servieren.
+
+# eapfsuppe|Erdäpfelsuppe|40|kv|u
+- Erdäpfel|erdaepfel|600|g|w100
+- Karotten|karotte/möhre/!saft|2|Stk|w80
+- Zwiebel|zwiebel|1|Stk|w80
+- Sauerrahm|sauerrahm|150|g|o
+- Majoran|majoran|0|g|b
+- Gemüsebrühe|bruehe|0|g|b
+- Frankfurter|wuerstel|200|g|o
+> Erdäpfel, Karotten und Zwiebel würfeln.
+> Zwiebel anschwitzen, Gemüse dazu, mit 1,2 l Brühe aufgießen.
+> Mit Majoran 25 Minuten köcheln lassen.
+> Etwa die Hälfte pürieren, Sauerrahm einrühren.
+> Nach Wunsch Würstelscheiben darin erwärmen.
+
+# tomsuppe|Paradeissuppe|25|kvs|u
+- Passierte Paradeiser|passiert|1000|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Schlagobers|obers|125|ml|o
+- Zucker|zucker|10|g|o
+- Gemüsebrühe|bruehe|0|g|b
+- Basilikum|basilikum|0|g|b
+> Zwiebel fein würfeln und in Öl glasig dünsten.
+> Paradeiser und 300 ml Brühe dazu, mit Salz und einer Prise Zucker würzen.
+> 15 Minuten köcheln, fein pürieren.
+> Mit einem Schuss Obers und Basilikum servieren.
+
+# linsensuppe|Linsensuppe|45|kv|u
+- Linsen|linse|250|g
+- Karotten|karotte/möhre/!saft|2|Stk|w80
+- Erdäpfel|erdaepfel|200|g|w100
+- Zwiebel|zwiebel|1|Stk|w80
+- Speck|speck|80|g|o
+- Essig|essig/!gurk|0|ml|b
+- Gemüsebrühe|bruehe|0|g|b
+> Zwiebel und Speck würfeln und anbraten.
+> Karotten und Erdäpfel würfeln, mit den Linsen dazugeben.
+> Mit 1,3 l Brühe aufgießen und 30 Minuten köcheln.
+> Mit Salz und einem Schuss Essig abschmecken.
+
+# gulaschsuppe|Gulaschsuppe|90||u
+- Rindfleisch (Gulasch)|gulasch/wadschinken/rindswade/rind/!faschiert/!suppe/!brühe|400|g
+- Zwiebeln|zwiebel|3|Stk|w80
+- Erdäpfel|erdaepfel|400|g|w100
+- Paprika|paprika|1|Stk|ow150
+- Tomatenmark|tomatenmark/paradeismark|30|g
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+- Kümmel|kümmel|0|g|b
+> Zwiebeln fein schneiden und in Öl goldbraun rösten.
+> Fleisch in kleine Würfel schneiden, mitbraten.
+> Tomatenmark und Paprikapulver kurz mitrösten, sofort mit 1,5 l Wasser ablöschen.
+> Mit Kümmel, Salz und Majoran 60 Minuten köcheln.
+> Erdäpfel und Paprika würfeln, dazugeben und weitere 20 Minuten kochen.
+
+# huehnersuppe|Hühnersuppe mit Nudeln|50|k|u
+- Hühnerfleisch|huhn|400|g
+- Karotten|karotte/möhre/!saft|2|Stk|w80
+- Sellerie|sellerie|100|g|o
+- Suppennudeln|suppennudel/fadennudel/buchstaben/nudel/!lasagne/!zahn|100|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Gemüsebrühe|bruehe|0|g|b
+> Huhn mit halbierter Zwiebel in 1,5 l Salzwasser 30 Minuten leicht kochen.
+> Karotten und Sellerie in Scheiben schneiden, 10 Minuten mitkochen.
+> Huhn herausnehmen, zerzupfen und zurück in die Suppe geben.
+> Nudeln nach Packung in der Suppe garen, abschmecken.
+
+# brokkolisuppe|Brokkolicremesuppe|25|kv|u
+- Brokkoli|brokkoli/broccoli|500|g|w500
+- Erdäpfel|erdaepfel|200|g|w100
+- Zwiebel|zwiebel|1|Stk|w80
+- Schlagobers|obers|125|ml
+- Gemüsebrühe|bruehe|0|g|b
+> Zwiebel anschwitzen, Brokkoli-Röschen und Erdäpfelwürfel dazu.
+> Mit 1 l Brühe aufgießen und 15 Minuten kochen.
+> Obers dazu und fein pürieren.
+> Mit Salz, Pfeffer und Muskat abschmecken.
+
+# champsuppe|Champignoncremesuppe|25|v|u
+- Champignons|champignon/pilz/schwammerl|400|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Schlagobers|obers|200|ml
+- Mehl|mehl|20|g
+- Butter|butter|20|g
+- Gemüsebrühe|bruehe|0|g|b
+> Champignons in Scheiben, Zwiebel in Würfel schneiden.
+> In Butter anbraten, mit Mehl stauben.
+> Mit 800 ml Brühe aufgießen, 10 Minuten köcheln.
+> Obers dazu, teilweise pürieren und abschmecken.
+
+# minestrone|Minestrone|40|v|u
+- Karotten|karotte/möhre/!saft|2|Stk|w80
+- Zucchini|zucchini|1|Stk|w300
+- Erdäpfel|erdaepfel|200|g|w100
+- Passierte Paradeiser|passiert|400|g
+- Bohnen|bohne/!kaffee|250|g|o
+- Kleine Nudeln|nudeln|100|g
+- Parmesan|parm|40|g|o
+- Gemüsebrühe|bruehe|0|g|b
+> Gemüse klein würfeln und in Olivenöl anschwitzen.
+> Paradeiser und 1 l Brühe dazu, 15 Minuten köcheln.
+> Nudeln und abgetropfte Bohnen dazugeben, weitere 10 Minuten kochen.
+> Abschmecken und mit Parmesan servieren.
+
+# erbsensuppe|Erbsencremesuppe|20|kvs|u
+- Erbsen|erbsen/!kicher/!snack|600|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Schlagobers|obers|125|ml
+- Minze|minze|0|g|b
+- Gemüsebrühe|bruehe|0|g|b
+> Zwiebel in Butter anschwitzen.
+> Erbsen und 800 ml Brühe dazu, 8 Minuten kochen.
+> Obers dazu, fein pürieren, salzen.
+> Nach Wunsch mit Minze servieren.
+
+# lauchsuppe|Erdäpfel-Lauch-Suppe|35|kv|u
+- Lauch|lauch/porree/!knob|2|Stk|w250
+- Erdäpfel|erdaepfel|500|g|w100
+- Schlagobers|obers|125|ml|o
+- Butter|butter|20|g
+- Gemüsebrühe|bruehe|0|g|b
+> Lauch in Ringe schneiden und waschen, Erdäpfel würfeln.
+> Lauch in Butter weich dünsten.
+> Erdäpfel und 1,2 l Brühe dazu, 20 Minuten kochen.
+> Obers dazu, grob pürieren und abschmecken.
+
+# wiener|Wiener Schnitzel mit Petersilerdäpfeln|50|k|h
+- Schnitzelfleisch|schnitzel/schwein/kalb/karree/!nugget/!speck/!schmalz/!schinken/!wurst|600|g
+- Mehl|mehl|60|g
+- Eier|eier|2|Stk|w60
+- Semmelbrösel|brösel/paniermehl/semmelbrösel|120|g
+- Erdäpfel|erdaepfel|800|g|w100
+- Butter|butter|30|g
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+- Petersilie|petersil|0|g|b
+> Erdäpfel schälen und in Salzwasser 20 Minuten kochen.
+> Fleisch dünn klopfen, salzen, in Mehl, verquirltem Ei und Bröseln wenden.
+> In reichlich heißem Öl (ca. 170 °C) je Seite 2–3 Minuten goldbraun herausbacken, dabei die Pfanne schwenken.
+> Auf Küchenpapier abtropfen lassen.
+> Erdäpfel in Butter mit Petersilie schwenken, mit Zitronenspalten servieren.
+
+# rindsgulasch|Rindsgulasch mit Nockerl|150||h
+- Rindfleisch (Wadschinken)|gulasch/wadschinken/rindswade/rind/!faschiert/!suppe/!brühe|800|g
+- Zwiebeln|zwiebel|800|g|w80
+- Tomatenmark|tomatenmark/paradeismark|30|g
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+- Kümmel|kümmel|0|g|b
+- Essig|essig/!gurk|0|ml|b
+- Beilage: Nockerl oder Semmeln|spätzle/nockerl/semmel/brot/!knäcke|500|g|o
+> Zwiebeln fein schneiden und in Öl langsam goldbraun rösten (ca. 15 Minuten).
+> Tomatenmark und Paprikapulver kurz mitrösten, sofort mit einem Schuss Essig und 300 ml Wasser ablöschen.
+> Fleisch in große Würfel schneiden, mit Kümmel, Salz und Majoran dazugeben.
+> Zugedeckt 2 Stunden schmoren, bei Bedarf Wasser nachgießen.
+> Abschmecken, mit Nockerl oder Semmeln servieren.
+
+# schweinsbraten|Schweinsbraten mit Knödel und Kraut|150||h
+- Schweinsschulter|schwein/schopf/schulter/karree/!speck/!schmalz|1200|g
+- Zwiebeln|zwiebel|2|Stk|w80
+- Knoblauch|knoblauch|0|g|b
+- Kümmel|kümmel|0|g|b
+- Semmelknödel|knödel/knödelbrot/semmelwürfel/!knäcke|400|g
+- Sauerkraut|sauerkraut/kraut/!salat|500|g|o
+> Fleisch mit Salz, Kümmel und Knoblauch kräftig einreiben.
+> Mit der Schwarte nach unten in einen Bräter mit 1 cm Wasser legen, 30 Minuten bei 180 °C braten.
+> Umdrehen, Schwarte einschneiden, Zwiebeln dazu, weitere 90 Minuten braten und immer wieder übergießen.
+> Für die Kruste zum Schluss 10 Minuten bei 220 °C Grillstufe.
+> Mit Knödeln, Kraut und Bratensaft servieren.
+
+# backhendl|Backhendl mit Erdäpfelsalat|60|k|h
+- Hühnerteile|huhn|1000|g
+- Mehl|mehl|80|g
+- Eier|eier|3|Stk|w60
+- Semmelbrösel|brösel/paniermehl/semmelbrösel|150|g
+- Erdäpfel (speckig)|erdaepfel|800|g|w100
+- Zwiebel|zwiebel|1|Stk|w80
+- Essig|essig/!gurk|0|ml|b
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+> Erdäpfel in der Schale kochen, noch warm schälen und blättrig schneiden.
+> Mit warmer Brühe, Essig, Öl, Senf, Salz und fein gehackter Zwiebel marinieren.
+> Hühnerteile salzen, in Mehl, Ei und Bröseln panieren.
+> In heißem Öl bei 160 °C je nach Größe 10–15 Minuten herausbacken.
+> Mit Zitrone und Erdäpfelsalat servieren.
+
+# cordon|Cordon bleu|45|k|h
+- Schnitzelfleisch|schnitzel/schwein/pute/hühner/huhn/!nugget/!speck/!schinken/!wurst|600|g
+- Schinken|schinken|100|g
+- Käse in Scheiben|scheibenkaese|100|g
+- Mehl|mehl|60|g
+- Eier|eier|2|Stk|w60
+- Semmelbrösel|brösel/paniermehl/semmelbrösel|120|g
+- Reis oder Erdäpfel|reis/erdäpfel|300|g|o
+> Fleisch flach klopfen und eine Tasche schneiden.
+> Mit Schinken und Käse füllen, Ränder gut andrücken.
+> Salzen, in Mehl, Ei und Bröseln panieren.
+> In heißem Öl je Seite 4–5 Minuten goldbraun backen.
+> Mit Reis oder Erdäpfeln servieren.
+
+# rostbraten|Zwiebelrostbraten|40||h
+- Rostbraten (Rind)|rostbraten/beiried/rind/!faschiert/!suppe|700|g
+- Zwiebeln|zwiebel|3|Stk|w80
+- Mehl|mehl|30|g
+- Erdäpfel|erdaepfel|800|g|w100
+- Senf|senf|0|g|b
+- Gemüsebrühe|bruehe|0|g|b
+> Zwiebeln in feine Ringe schneiden, in Mehl wenden und in heißem Öl knusprig backen.
+> Erdäpfel kochen oder als Bratkartoffeln braten.
+> Fleisch am Rand einschneiden, salzen, eine Seite mit Senf bestreichen.
+> In heißer Pfanne je Seite 2 Minuten braten, warm stellen.
+> Bratrückstand mit 200 ml Brühe ablöschen, einkochen und mit den Zwiebeln servieren.
+
+# hendlkeulen|Hühnerkeulen mit Ofenerdäpfeln|60|k|h
+- Hühnerkeulen|keule/haxe/hühner/huhn/hendl/!schinken/!nugget/!wurst|1000|g
+- Erdäpfel|erdaepfel|800|g|w100
+- Zwiebel|zwiebel|1|Stk|w80
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+- Knoblauch|knoblauch|0|g|b
+- Rosmarin|rosmarin|0|g|b
+> Ofen auf 200 °C vorheizen.
+> Keulen mit Öl, Salz, Paprikapulver und Knoblauch einreiben.
+> Erdäpfel vierteln, Zwiebel in Spalten, mit Öl, Salz und Rosmarin auf ein Blech geben.
+> Keulen darauflegen und 45–50 Minuten knusprig braten.
+
+# putgeschn|Putengeschnetzeltes mit Reis|30|k|h
+- Putenbrust|pute/hühner/huhn/!schinken/!wurst/!nugget|500|g
+- Champignons|champignon/pilz/schwammerl|250|g
+- Schlagobers|obers|200|ml
+- Zwiebel|zwiebel|1|Stk|w80
+- Reis|reis|300|g
+- Mehl|mehl|10|g|o
+> Reis nach Packung kochen.
+> Fleisch in Streifen schneiden, salzen und in Öl scharf anbraten, herausnehmen.
+> Zwiebel und Champignons anbraten, leicht mit Mehl stauben.
+> Mit Obers und 100 ml Wasser aufgießen, Fleisch zurückgeben und 5 Minuten köcheln.
+
+# szegediner|Szegediner Krautfleisch|90||h
+- Schweinsschulter|schwein/schopf/schulter/gulasch/!speck/!schmalz|600|g
+- Sauerkraut|sauerkraut|600|g
+- Zwiebeln|zwiebel|2|Stk|w80
+- Sauerrahm|sauerrahm|200|g
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+- Kümmel|kümmel|0|g|b
+- Erdäpfel|erdaepfel|600|g|ow100
+> Zwiebeln würfeln und goldbraun rösten, Paprikapulver kurz mitrösten.
+> Fleischwürfel, Kümmel, Salz und 400 ml Wasser dazu, 45 Minuten dünsten.
+> Sauerkraut dazugeben und weitere 30 Minuten weich dünsten.
+> Mit Sauerrahm verfeinern, mit Salzerdäpfeln servieren.
+
+# krautfleckerl|Krautfleckerl|40|k|h
+- Fleckerl oder Nudeln|fleckerl/nudel/fusilli/penne/farfalle/!suppe/!zahn/!lasagne|300|g
+- Weißkraut|weißkraut/kraut/kohl/!sauer/!rot/!blau/!salat|600|g|w1000
+- Zwiebel|zwiebel|1|Stk|w80
+- Zucker|zucker|20|g
+- Speck|speck|100|g|o
+- Kümmel|kümmel|0|g|b
+> Kraut in kleine Quadrate schneiden.
+> Zucker in Öl hell karamellisieren, Zwiebel und Speck darin anrösten.
+> Kraut dazu, mit Kümmel, Salz und Pfeffer würzen, zugedeckt 20 Minuten weich dünsten.
+> Fleckerl kochen, abseihen und unter das Kraut mischen.
+
+# schinkenfl|Schinkenfleckerl|50|k|h
+- Fleckerl oder Nudeln|fleckerl/nudel/fusilli/penne/farfalle/!suppe/!zahn/!lasagne|300|g
+- Schinken|schinken|250|g
+- Eier|eier|3|Stk|w60
+- Sauerrahm|sauerrahm|250|g
+- Geriebener Käse|reiskaese|80|g|o
+- Butter|butter|30|g
+> Fleckerl bissfest kochen und abseihen.
+> Schinken würfeln. Eier mit Sauerrahm, Salz und Pfeffer verrühren.
+> Alles mischen und in eine gebutterte Form füllen, Käse darüber.
+> Bei 180 °C etwa 30 Minuten goldbraun backen.
+
+# grenadier|Grenadiermarsch|30|k|h
+- Erdäpfel (gekocht)|erdaepfel|600|g|w100
+- Nudeln|nudeln|250|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Speck oder Wurst|speck/extrawurst/wurst/schinken/!salami|150|g|o
+- Eier|eier|4|Stk|ow60
+- Kümmel|kümmel|0|g|b
+> Nudeln kochen. Erdäpfel kochen (oder Reste verwenden) und in Scheiben schneiden.
+> Zwiebel und Speck in Öl anrösten.
+> Erdäpfel dazu und knusprig braten, Nudeln untermischen.
+> Mit Kümmel, Salz und Pfeffer würzen, nach Wunsch mit Spiegelei servieren.
+
+# leberkaese|Leberkäse mit Spiegelei und Erdäpfeln|30|k|h
+- Leberkäse|leberkäse/fleischkäse|600|g
+- Eier|eier|4|Stk|w60
+- Erdäpfel|erdaepfel|800|g|w100
+- Zwiebel|zwiebel|1|Stk|ow80
+- Senf|senf|0|g|b
+> Erdäpfel kochen, schälen und in Scheiben schneiden.
+> Mit Zwiebel in Öl zu Bratkartoffeln braten, salzen.
+> Leberkäse in dicken Scheiben in der Pfanne braten.
+> Spiegeleier braten und alles mit Senf servieren.
+
+# hendlpfanne|Hühner-Gemüse-Pfanne|25|ks|h
+- Hühnerbrust|huhn|500|g
+- Paprika|paprika|2|Stk|w150
+- Zucchini|zucchini|1|Stk|w300
+- Sojasauce|soja|50|ml
+- Reis oder Nudeln|reis/nudel/spaghetti/penne/fusilli/!risotto/!zahn/!waffel/!milch|300|g
+- Ingwer|ingwer/!tee/!shot|15|g|o
+> Reis oder Nudeln kochen.
+> Huhn in Streifen schneiden und in heißem Öl scharf anbraten.
+> Gemüse in Streifen schneiden, dazugeben und 5 Minuten bissfest braten.
+> Mit Sojasauce und Ingwer würzen.
+
+# teriyaki|Hühner-Teriyaki mit Reis|30|k|h
+- Hühnerbrust|huhn|500|g
+- Sojasauce|soja|80|ml
+- Honig|honig|40|g
+- Reis|reis|300|g
+- Brokkoli|brokkoli/broccoli|300|g|ow500
+- Knoblauch|knoblauch|0|g|b
+- Ingwer|ingwer/!tee/!shot|15|g|o
+> Reis kochen, Brokkoli die letzten 4 Minuten darüber dämpfen.
+> Sojasauce, Honig, Ingwer und Knoblauch mit 50 ml Wasser verrühren.
+> Huhn in Würfeln anbraten, Sauce dazu und sirupartig einkochen lassen.
+> Mit Reis und Brokkoli servieren.
+
+# burger|Hamburger|30|k|h
+- Rindfaschiertes|fasch|600|g
+- Burgerbrötchen|burger/bun/semmel|4|Stk|w60
+- Käse in Scheiben|scheibenkaese|80|g|o
+- Paradeiser|paradeiser|200|g|w80
+- Salat|salat|1|Stk|ow250
+- Zwiebel|zwiebel|1|Stk|ow80
+- Ketchup|ketchup|0|ml|b
+> Faschiertes salzen, pfeffern und zu 4 flachen Laibchen formen.
+> In einer heißen Pfanne je Seite 3–4 Minuten braten, zum Schluss Käse darauf schmelzen.
+> Brötchen aufschneiden und kurz anrösten.
+> Mit Salat, Paradeisern, Zwiebel, Laibchen und Ketchup belegen.
+
+# hotdog|Hot Dogs|15|ks|a
+- Würstel|wuerstel|400|g
+- Hot-Dog-Brötchen oder Baguette|hot dog/baguette/semmel/brot/!knäcke|4|Stk|w60
+- Senf|senf|0|g|b
+- Ketchup|ketchup|0|ml|b
+- Röstzwiebeln|röstzwiebel|30|g|o
+- Essiggurkerl|essiggurk/gurkerl|80|g|o
+> Würstel in heißem Wasser 5 Minuten ziehen lassen.
+> Brötchen im Ofen kurz aufbacken und aufschneiden.
+> Würstel einlegen, mit Senf, Ketchup, Gurkerl und Röstzwiebeln garnieren.
+
+# tacos|Tacos mit Faschiertem|30|k|h
+- Faschiertes|fasch|500|g
+- Tortillas oder Taco-Schalen|tortilla/taco/wrap|8|Stk|w40
+- Paradeiser|paradeiser|200|g|w80
+- Salat|salat|1|Stk|ow250
+- Mais|mais/!stärke/!grieß/!polenta/!chips|140|g|o
+- Sauerrahm|sauerrahm|150|g|o
+- Geriebener Käse|reiskaese|100|g|o
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+> Faschiertes krümelig anbraten, mit Paprikapulver, Kreuzkümmel und Salz würzen.
+> Mais dazu und kurz mitbraten.
+> Tortillas erwärmen, Salat und Paradeiser klein schneiden.
+> Jeder belegt selbst mit Fleisch, Gemüse, Käse und Sauerrahm.
+
+# chilisin|Chili sin Carne|35|v|h
+- Kidneybohnen|kidney/bohnen/!grün/!fisolen/!kaffee|500|g
+- Mais|mais/!stärke/!grieß/!polenta/!chips|285|g
+- Passierte Paradeiser|passiert|500|g
+- Paprika|paprika|2|Stk|w150
+- Zwiebel|zwiebel|1|Stk|w80
+- Rote Linsen|linse|100|g|o
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+> Zwiebel und Paprika würfeln, in Öl anbraten.
+> Paprikapulver und Kreuzkümmel kurz mitrösten.
+> Paradeiser, Linsen und 200 ml Wasser dazu, 15 Minuten köcheln.
+> Bohnen und Mais dazu, weitere 5 Minuten köcheln und abschmecken.
+
+# pizza|Pizza selbstgemacht|60|kv|h
+- Mehl|mehl|500|g
+- Trockengerm|germ/hefe|1|Stk|w7
+- Passierte Paradeiser|passiert|250|g
+- Mozzarella|mozzarella|250|g
+- Belag nach Wahl (Schinken, Salami)|schinken/salami/!lachs|150|g|o
+- Oregano|oregano|0|g|b
+> Mehl, Germ, 1 TL Salz, 2 EL Öl und 300 ml lauwarmes Wasser 5 Minuten kneten, 30 Minuten gehen lassen.
+> Ofen auf 250 °C vorheizen, Teig dünn auf zwei Bleche ausrollen.
+> Mit gewürzten Paradeisern bestreichen, Mozzarella und Belag darauf verteilen.
+> 10–12 Minuten backen, bis der Rand braun ist.
+
+# flammkuchen|Flammkuchen|35|k|h
+- Mehl|mehl|250|g
+- Sauerrahm oder Crème fraîche|sauerrahm|200|g
+- Speck|speck|150|g
+- Zwiebel|zwiebel|2|Stk|w80
+> Mehl mit 125 ml Wasser, 2 EL Öl und einer Prise Salz zu einem glatten Teig kneten.
+> Ofen auf 250 °C vorheizen, Teig hauchdünn auf ein Blech ausrollen.
+> Mit Sauerrahm bestreichen, salzen und pfeffern.
+> Zwiebelringe und Speckwürfel darauf verteilen.
+> 12–15 Minuten knusprig backen.
+
+# quiche|Quiche Lorraine|70|k|h
+- Mehl|mehl|200|g
+- Butter|butter|100|g
+- Eier|eier|4|Stk|w60
+- Schlagobers|obers|200|ml
+- Speck|speck|150|g
+- Geriebener Käse|reiskaese|100|g
+> Mehl, kalte Butter, 1 Ei, Salz und 2 EL Wasser rasch zu Mürbteig kneten, 30 Minuten kühlen.
+> Teig in eine Form drücken, Rand hochziehen, mit der Gabel einstechen.
+> Speck anbraten und auf dem Teig verteilen.
+> 3 Eier mit Obers, Käse, Salz und Muskat verquirlen und darübergießen.
+> Bei 180 °C etwa 35 Minuten backen.
+
+# gyros|Gyros-Pfanne mit Tzatziki|30||h
+- Schweine- oder Putenfleisch|schwein/pute/gyros/geschnetzelt/!speck/!schmalz/!schinken/!wurst|600|g
+- Zwiebeln|zwiebel|2|Stk|w80
+- Joghurt|joghurt|300|g
+- Gurke|gurke/!essig|1|Stk|w400
+- Brot oder Reis|brot/reis/pita/fladen/!knäcke|300|g|o
+- Knoblauch|knoblauch|0|g|b
+- Oregano|oregano|0|g|b
+> Fleisch in dünne Streifen schneiden, mit Öl, Oregano, Paprikapulver, Knoblauch und Salz marinieren.
+> Für Tzatziki Gurke reiben, ausdrücken und mit Joghurt, Knoblauch und Salz verrühren.
+> Fleisch in sehr heißer Pfanne portionsweise scharf anbraten.
+> Zwiebelringe kurz mitbraten, mit Tzatziki und Brot servieren.
+
+# koettbullar|Köttbullar mit Rahmsauce|40|k|h
+- Faschiertes|fasch|500|g
+- Semmelbrösel|brösel/paniermehl/semmelbrösel|50|g
+- Eier|eier|1|Stk|w60
+- Zwiebel|zwiebel|1|Stk|w80
+- Schlagobers|obers|200|ml
+- Erdäpfel|erdaepfel|800|g|w100
+- Preiselbeeren|preiselbeer|100|g|o
+> Faschiertes mit Bröseln, Ei, fein gehackter Zwiebel, Salz und Pfeffer verkneten, kleine Bällchen formen.
+> Rundum in Öl braten, herausnehmen.
+> Bratensatz mit 200 ml Brühe und Obers aufkochen, sämig einkochen, Bällchen zurückgeben.
+> Mit Salzerdäpfeln und Preiselbeeren servieren.
+
+# carbonara|Spaghetti Carbonara|20|ks|h
+- Spaghetti|nudeln|400|g
+- Speck|speck/guanciale/pancetta|150|g
+- Eier|eier|4|Stk|w60
+- Parmesan|parm|80|g
+> Spaghetti in Salzwasser bissfest kochen, eine Tasse Kochwasser aufheben.
+> Speck in Streifen knusprig braten.
+> Eier mit Parmesan und viel Pfeffer verquirlen.
+> Pfanne vom Herd nehmen, Nudeln zum Speck geben, Eimasse und etwas Kochwasser unterrühren, bis es cremig ist – nicht mehr kochen.
+
+# arrabbiata|Penne all'arrabbiata|20|vs|h
+- Penne|nudeln|400|g
+- Passierte Paradeiser|passiert|500|g
+- Knoblauch|knoblauch|0|g|b
+- Chili|chili/pfefferoni|0|g|b
+- Parmesan|parm|40|g|o
+> Penne in Salzwasser bissfest kochen.
+> Knoblauch und Chili in Olivenöl kurz anschwitzen.
+> Paradeiser dazu, salzen und 10 Minuten köcheln.
+> Mit den Penne vermischen, nach Wunsch Parmesan darüber.
+
+# schinkobers|Nudeln mit Schinken-Obers-Sauce|20|ks|h
+- Nudeln|nudeln|400|g
+- Schinken|schinken|200|g
+- Schlagobers|obers|250|ml
+- Erbsen|erbsen/!kicher/!snack|150|g|o
+- Parmesan|parm|40|g|o
+> Nudeln kochen.
+> Schinken in Streifen schneiden und in wenig Butter anbraten.
+> Obers und Erbsen dazu, 3 Minuten einkochen, salzen und pfeffern.
+> Nudeln untermischen, mit Parmesan servieren.
+
+# tortellini|Tortellini in Obers-Sauce|15|kvs|h
+- Tortellini|tortellini/ravioli|500|g
+- Schlagobers|obers|200|ml
+- Parmesan|parm|50|g
+- Schinken|schinken|100|g|o
+> Tortellini nach Packung kochen.
+> Obers aufkochen, Parmesan einrühren und leicht einkochen.
+> Nach Wunsch Schinkenstreifen dazugeben.
+> Tortellini in der Sauce schwenken.
+
+# macncheese|Mac and Cheese|30|kv|h
+- Makkaroni oder Hörnchen|makkaroni/maccheroni/hörnchen/nudel/penne/fusilli/!zahn/!lasagne/!suppe|400|g
+- Milch|milch|500|ml
+- Butter|butter|40|g
+- Mehl|mehl|40|g
+- Geriebener Käse|reiskaese|200|g
+> Nudeln bissfest kochen.
+> Butter schmelzen, Mehl einrühren, nach und nach Milch dazu, unter Rühren aufkochen.
+> Käse in der Sauce schmelzen, salzen und pfeffern.
+> Nudeln untermischen, nach Wunsch mit Käse bestreut 10 Minuten bei 200 °C überbacken.
+
+# cevapcici|Ćevapčići mit Ajvar|30|k|h
+- Faschiertes (Rind/Lamm)|fasch|600|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Ajvar|ajvar|200|g
+- Fladenbrot oder Brot|fladen/lepinja/pita/brot/semmel/!knäcke|4|Stk|w80
+- Knoblauch|knoblauch|0|g|b
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+> Faschiertes mit Knoblauch, Paprikapulver, Salz und etwas Natron oder Sodawasser gut verkneten.
+> Daumendicke Röllchen formen.
+> In der Grillpfanne oder am Grill rundum 8–10 Minuten braten.
+> Mit fein gehackter Zwiebel, Ajvar und Brot servieren.
+
+# burek|Burek mit Faschiertem|60||h
+- Teigblätter (Yufka/Filo/Strudelteig)|yufka/filo/strudelteig/blätterteig|500|g
+- Faschiertes|fasch|500|g
+- Zwiebeln|zwiebel|2|Stk|w80
+- Eier|eier|1|Stk|w60
+- Joghurt|joghurt|150|g|o
+> Zwiebeln fein hacken und mit dem Faschierten anbraten, salzen und pfeffern, auskühlen lassen.
+> Teigblätter mit Öl bestreichen, je zwei übereinander legen, Fülle darauf verteilen und einrollen.
+> Rollen schneckenförmig in eine geölte Form legen.
+> Ei mit Joghurt verquirlen und darüberstreichen.
+> Bei 200 °C etwa 35 Minuten goldbraun backen.
+
+# pitespinaq|Spinat-Pita mit Feta|60|v|h
+- Teigblätter (Yufka/Filo/Strudelteig)|yufka/filo/strudelteig/blätterteig|500|g
+- Blattspinat|spinat|450|g
+- Feta oder Topfen|feta/schafkäse/hirtenkäse/topfen|300|g
+- Eier|eier|2|Stk|w60
+- Joghurt|joghurt|150|g|o
+> Spinat auftauen bzw. blanchieren und gut ausdrücken.
+> Mit zerbröseltem Feta und einem Ei mischen.
+> Teigblätter abwechselnd mit Öl und Fülle in eine Form schichten, mit Teig abschließen.
+> In Stücke schneiden, mit Ei-Joghurt bestreichen.
+> Bei 200 °C etwa 40 Minuten backen.
+
+# tavekosi|Tavë Kosi (Lamm mit Joghurt überbacken)|90||h
+- Lamm- oder Hühnerfleisch|lamm/hühner/huhn/kalb/!schinken/!wurst/!nugget|800|g
+- Joghurt|joghurt|800|g
+- Eier|eier|3|Stk|w60
+- Mehl|mehl|40|g
+- Butter|butter|60|g
+- Reis|reis|50|g|o
+- Oregano|oregano|0|g|b
+> Fleisch in Stücke schneiden, salzen und mit Oregano in 20 g Butter rundum anbraten.
+> Mit etwas Wasser 30 Minuten zugedeckt dünsten, Reis die letzten 15 Minuten mitgaren, dann in eine Auflaufform geben.
+> Restliche Butter schmelzen, Mehl einrühren und kurz anschwitzen, etwas abkühlen lassen.
+> Joghurt und Eier verquirlen, die Mehlschwitze einrühren, salzen.
+> Über das Fleisch gießen und bei 190 °C etwa 35 Minuten backen, bis die Oberfläche goldbraun ist.
+
+# pasul|Pasul (Bohneneintopf)|50||h
+- Weiße Bohnen|bohne/!grün/!fisole/!kaffee/!kidney|800|g
+- Zwiebeln|zwiebel|2|Stk|w80
+- Karotten|karotte/möhre/!saft|1|Stk|ow80
+- Geräuchertes oder Würstel|selch/speck/geräuchert/frankfurter/würstel/krainer|200|g|o
+- Tomatenmark|tomatenmark/paradeismark|30|g
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+> Zwiebeln und Karotten würfeln, in Öl anschwitzen.
+> Tomatenmark und Paprikapulver kurz mitrösten.
+> Abgetropfte Bohnen, Geräuchertes in Stücken und 800 ml Wasser dazu.
+> 30 Minuten köcheln, bis es sämig ist, mit Salz, Pfeffer und Minze oder Petersilie abschmecken.
+
+# specagjize|Paprika mit Topfen gefüllt (Speca me gjizë)|35|v|h
+- Paprika|paprika|6|Stk|w150
+- Topfen oder Hüttenkäse|topfen/quark/hüttenkäse/gjizë|400|g
+- Eier|eier|2|Stk|w60
+- Feta|feta/schafkäse/hirtenkäse|100|g|o
+- Brot|brot/!knäcke|4|Stk|ow60
+> Ofen auf 200 °C vorheizen, Paprika oben aufschneiden und entkernen.
+> Topfen mit Eiern, Feta, Salz und Pfeffer verrühren.
+> Paprika füllen und in eine geölte Form setzen.
+> 25–30 Minuten backen, mit Brot servieren.
+
+# lachsnudeln|Lachs-Spinat-Nudeln|25|s|h
+- Nudeln|nudeln|400|g
+- Lachsfilet|lachs/!schinken/!aufstrich|300|g
+- Blattspinat|spinat|200|g
+- Schlagobers|obers|200|ml
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+> Nudeln kochen.
+> Lachs in Würfel schneiden und kurz anbraten.
+> Spinat und Obers dazu, 3 Minuten köcheln, mit Salz, Pfeffer und Zitrone abschmecken.
+> Mit den Nudeln vermischen.
+
+# forelle|Forelle Müllerin mit Petersilerdäpfeln|35||h
+- Forellen|forelle|4|Stk|w300
+- Mehl|mehl|50|g
+- Butter|butter|60|g
+- Erdäpfel|erdaepfel|800|g|w100
+- Zitrone|zitrone/!saft/!tee|1|Stk|w100
+- Petersilie|petersil|0|g|b
+> Erdäpfel schälen und kochen.
+> Forellen innen und außen salzen, in Mehl wenden.
+> In Öl je Seite 5–6 Minuten braten, zum Schluss Butter dazu und die Fische damit übergießen.
+> Mit Zitrone und Petersilerdäpfeln servieren.
+
+# lachsbowl|Lachs-Reis-Bowl|30||h
+- Lachsfilet|lachs/!schinken/!aufstrich|400|g
+- Reis|reis|300|g
+- Gurke|gurke/!essig|1|Stk|w400
+- Avocado|avocado|1|Stk|ow200
+- Karotten|karotte/möhre/!saft|2|Stk|ow80
+- Sojasauce|soja|60|ml
+> Reis kochen.
+> Lachs in Würfel schneiden, mit Sojasauce marinieren und kurz scharf anbraten.
+> Gurke, Avocado und Karotten in Streifen schneiden.
+> Reis in Schüsseln geben, Lachs und Gemüse darauf anrichten, mit Sojasauce beträufeln.
+
+# fischfilet|Fischfilet mit Erdäpfeln und Gemüse|30|k|h
+- Fischfilet (Seelachs, Zander)|fischfilet/seelachs/zander/kabeljau/dorsch/pangasius/forelle/!stäbchen/!sauce/!thun|600|g
+- Erdäpfel|erdaepfel|800|g|w100
+- Karotten oder Erbsen|karotte/möhre/erbsen/brokkoli/fisole/!kicher/!saft/!snack|300|g
+- Mehl|mehl|40|g
+- Butter|butter|30|g
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+> Erdäpfel kochen.
+> Gemüse in Salzwasser bissfest kochen und in Butter schwenken.
+> Fisch salzen, leicht mehlieren und in Öl je Seite 3 Minuten braten.
+> Mit Zitrone servieren.
+
+# gemuesepfanne|Gemüsepfanne mit Reis|25|vs|h
+- Reis|reis|300|g
+- Paprika|paprika|2|Stk|w150
+- Zucchini|zucchini|1|Stk|w300
+- Karotten|karotte/möhre/!saft|2|Stk|w80
+- Champignons|champignon/pilz/schwammerl|200|g|o
+- Sojasauce|soja|50|ml
+> Reis kochen.
+> Gemüse in Streifen schneiden.
+> In heißem Öl nacheinander scharf anbraten: zuerst Karotten, dann Paprika, Zucchini und Pilze.
+> Mit Sojasauce, Salz und Pfeffer würzen, mit Reis servieren.
+
+# ratatouille|Ratatouille|45|v|h
+- Melanzani|melanzani/aubergine|1|Stk|w300
+- Zucchini|zucchini|2|Stk|w300
+- Paprika|paprika|2|Stk|w150
+- Paradeiser|paradeiser|400|g|w80
+- Zwiebel|zwiebel|1|Stk|w80
+- Knoblauch|knoblauch|0|g|b
+- Kräuter der Provence|thymian/rosmarin/kräuter/!tee|0|g|b
+> Gemüse in mundgerechte Würfel schneiden.
+> Zwiebel und Knoblauch in Olivenöl anschwitzen.
+> Melanzani und Paprika 5 Minuten anbraten, Zucchini und Paradeiser dazu.
+> Mit Kräutern, Salz und Pfeffer 20 Minuten schmoren. Passt zu Reis, Brot oder Polenta.
+
+# kichercurry|Kichererbsen-Gemüse-Curry|30|v|h
+- Kichererbsen|kichererbse|500|g
+- Kokosmilch|kokosmilch/kokosnussmilch|400|ml
+- Blattspinat|spinat|200|g|o
+- Passierte Paradeiser|passiert|250|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Reis|reis|300|g
+- Currypulver|curry/!ketchup|0|g|b
+> Reis kochen.
+> Zwiebel anschwitzen, Curry kurz mitrösten.
+> Paradeiser, Kokosmilch und abgetropfte Kichererbsen dazu, 10 Minuten köcheln.
+> Spinat unterrühren, bis er zusammenfällt, salzen.
+
+# spinatlasagne|Spinatlasagne|60|kv|h
+- Lasagneblätter|lasagne|250|g
+- Blattspinat|spinat|600|g
+- Ricotta oder Topfen|ricotta/topfen/quark|250|g
+- Milch|milch|500|ml
+- Mehl|mehl|40|g
+- Butter|butter|40|g
+- Geriebener Käse|reiskaese|100|g
+> Spinat auftauen, ausdrücken und mit Ricotta, Salz und Muskat mischen.
+> Für die Béchamel Butter schmelzen, Mehl einrühren, Milch nach und nach dazu, aufkochen und salzen.
+> Abwechselnd Béchamel, Blätter und Spinatfülle schichten, mit Béchamel und Käse abschließen.
+> Bei 180 °C etwa 35 Minuten backen.
+
+# puffer|Erdäpfelpuffer mit Apfelmus|35|kv|h
+- Erdäpfel (mehlig)|erdaepfel|1000|g|w100
+- Zwiebel|zwiebel|1|Stk|w80
+- Eier|eier|2|Stk|w60
+- Mehl|mehl|40|g
+- Apfelmus|apfelmus/apfelmark/!quetsch|400|g|o
+> Erdäpfel schälen und fein reiben, in einem Tuch gut ausdrücken.
+> Mit geriebener Zwiebel, Eiern, Mehl und Salz vermischen.
+> Löffelweise in reichlich heißem Öl flach drücken und je Seite 3–4 Minuten knusprig braten.
+> Auf Küchenpapier abtropfen lassen, mit Apfelmus servieren.
+
+# spinatknoedel|Spinatknödel mit brauner Butter|45|v|h
+- Knödelbrot|knödelbrot/semmelwürfel/semmel/brot/!knäcke|250|g
+- Blattspinat|spinat|250|g
+- Milch|milch|200|ml
+- Eier|eier|2|Stk|w60
+- Parmesan|parm|60|g
+- Butter|butter|60|g
+- Zwiebel|zwiebel|1|Stk|w80
+> Zwiebel fein hacken und in etwas Butter anschwitzen, Spinat dazu, gut ausdrücken und hacken.
+> Knödelbrot mit warmer Milch, Eiern, Spinat, Zwiebel, Salz und Muskat mischen, 15 Minuten ziehen lassen.
+> 8 Knödel formen und in leicht siedendem Salzwasser 15 Minuten ziehen lassen.
+> Restliche Butter bräunen, Knödel damit übergießen und mit Parmesan bestreuen.
+
+# kaspress|Kaspressknödel|45|v|h
+- Knödelbrot|knödelbrot/semmelwürfel/semmel/brot/!knäcke|250|g
+- Würziger Käse (Bergkäse)|bergkäse/graukäse/emmentaler/reiskaese|200|g
+- Milch|milch|200|ml
+- Eier|eier|2|Stk|w60
+- Zwiebel|zwiebel|1|Stk|w80
+- Gemüsebrühe|bruehe|0|g|b
+- Schnittlauch|schnittlauch|0|g|b
+> Zwiebel anschwitzen. Knödelbrot mit Milch, Eiern, Zwiebel und gewürfeltem Käse vermischen, 15 Minuten ziehen lassen.
+> Flache Laibchen formen.
+> In Öl beidseitig je 4 Minuten goldbraun braten.
+> In heißer Suppe oder mit Sauerkraut servieren, mit Schnittlauch bestreuen.
+
+# semmelknoedel|Semmelknödel mit Schwammerlsauce|50|v|h
+- Knödelbrot|knödelbrot/semmelwürfel/semmel/brot/!knäcke|300|g
+- Milch|milch|250|ml
+- Eier|eier|3|Stk|w60
+- Zwiebel|zwiebel|2|Stk|w80
+- Champignons|champignon/pilz/schwammerl|400|g
+- Schlagobers|obers|200|ml
+- Petersilie|petersil|0|g|b
+> Eine Zwiebel anschwitzen, mit Knödelbrot, warmer Milch, Eiern, Petersilie und Salz mischen, 15 Minuten ziehen lassen.
+> Mit nassen Händen 8 Knödel formen, in siedendem Salzwasser 15 Minuten ziehen lassen.
+> Zweite Zwiebel und Pilze anbraten, mit Obers aufgießen und sämig einkochen.
+> Knödel mit Sauce servieren.
+
+# germknoedel|Germknödel mit Mohn|90|kv|s
+- Mehl|mehl|500|g
+- Trockengerm|germ/hefe|1|Stk|w7
+- Milch|milch|250|ml
+- Butter|butter|130|g
+- Eier|eier|1|Stk|w60
+- Zucker|zucker|40|g
+- Powidl|powidl/pflaumenmus/zwetschkenmus/marmelade|150|g
+- Mohn|mohn|80|g
+- Staubzucker|staubzucker/puderzucker|40|g
+> Mehl, Germ, Zucker, lauwarme Milch, Ei und 50 g weiche Butter zu einem glatten Teig kneten, 45 Minuten gehen lassen.
+> Teig in 8 Stücke teilen, flach drücken, je 1 TL Powidl in die Mitte geben und gut verschließen.
+> Nochmals 15 Minuten gehen lassen.
+> Über Dampf oder in leicht siedendem Wasser zugedeckt 15 Minuten garen.
+> Mit geschmolzener Butter, Mohn und Staubzucker servieren.
+
+# griessschmarrn|Grießschmarrn|25|kv|s
+- Grieß|weizengrieß/grieß/!mais/!nockerl|200|g
+- Milch|milch|500|ml
+- Butter|butter|50|g
+- Zucker|zucker|40|g
+- Eier|eier|2|Stk|w60
+- Kompott oder Marmelade|marmelade|200|g|o
+> Milch mit Zucker und einer Prise Salz aufkochen, Grieß einrühren und dick einkochen, auskühlen lassen.
+> Eier unterrühren.
+> In Butter in einer großen Pfanne anbraten und mit dem Pfannenwender zerteilen.
+> Unter Wenden goldbraun rösten, mit Kompott servieren.
+
+# topfenknoedel|Topfenknödel mit Butterbröseln|45|kv|s
+- Topfen|topfen/quark|500|g
+- Grieß|weizengrieß/grieß/!mais/!nockerl|100|g
+- Eier|eier|2|Stk|w60
+- Butter|butter|100|g
+- Semmelbrösel|brösel/paniermehl/semmelbrösel|100|g
+- Zucker|zucker|40|g
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+> Topfen, Grieß, Eier, 30 g weiche Butter, Zitronenschale und eine Prise Salz verrühren, 30 Minuten kühl rasten lassen.
+> Mit nassen Händen 12 Knödel formen.
+> In leicht siedendem Wasser 12 Minuten ziehen lassen.
+> Brösel in restlicher Butter mit Zucker goldbraun rösten, Knödel darin wälzen.
+
+# marillenknoedel|Marillenknödel|60|kv|s
+- Marillen|marille/aprikose/!marmelade/!saft|12|Stk|w40
+- Topfen|topfen/quark|250|g
+- Mehl|mehl|120|g
+- Butter|butter|100|g
+- Eier|eier|1|Stk|w60
+- Semmelbrösel|brösel/paniermehl/semmelbrösel|100|g
+- Zucker|zucker|60|g
+> Topfen, Mehl, Ei, 30 g Butter und eine Prise Salz zu einem Teig verkneten, 30 Minuten kühlen.
+> Marillen entkernen und mit je einem Stück Würfelzucker füllen.
+> Teig in 12 Stücke teilen, Marillen damit umhüllen.
+> In leicht siedendem Wasser 12 Minuten ziehen lassen.
+> In Butterbröseln mit Zucker wälzen.
+
+# apfelstrudel|Apfelstrudel|70|kv|s
+- Strudelteig oder Blätterteig|strudelteig/blätterteig/filo/yufka|250|g
+- Äpfel|apfel|1000|g|w150
+- Semmelbrösel|brösel/paniermehl/semmelbrösel|60|g
+- Butter|butter|80|g
+- Zucker|zucker|80|g
+- Rosinen|rosine|50|g|o
+- Zimt|zimt|0|g|b
+> Äpfel schälen, blättrig schneiden und mit Zucker, Zimt und Rosinen mischen.
+> Brösel in 30 g Butter goldbraun rösten.
+> Teig ausbreiten, mit flüssiger Butter bestreichen, Brösel und Äpfel auf einem Drittel verteilen.
+> Einrollen, auf ein Blech legen und mit Butter bestreichen.
+> Bei 190 °C etwa 40 Minuten backen, mit Staubzucker bestreuen.
+
+# mohnnudeln|Mohnnudeln|30|kv|s
+- Erdäpfel (mehlig)|erdaepfel|500|g|w100
+- Mehl|mehl|150|g
+- Eier|eier|1|Stk|w60
+- Butter|butter|80|g
+- Mohn|mohn|80|g
+- Staubzucker|staubzucker/puderzucker|50|g
+> Erdäpfel kochen, schälen und noch heiß durchpressen, auskühlen lassen.
+> Mit Mehl, Ei und einer Prise Salz rasch zu einem Teig kneten.
+> Fingerdicke Nudeln wuzeln und in Salzwasser 3 Minuten ziehen lassen, bis sie aufsteigen.
+> In Butter mit Mohn und Staubzucker schwenken.
+
+# buchteln|Buchteln|90|kv|s
+- Mehl|mehl|500|g
+- Trockengerm|germ/hefe|1|Stk|w7
+- Milch|milch|250|ml
+- Butter|butter|120|g
+- Zucker|zucker|60|g
+- Eier|eier|2|Stk|w60
+- Powidl oder Marmelade|powidl/marmelade/konfitüre|150|g
+> Mehl, Germ, Zucker, lauwarme Milch, Eier und 60 g weiche Butter glatt kneten, 45 Minuten gehen lassen.
+> Teig in 16 Stücke teilen, je etwas Powidl einschlagen.
+> Buchteln in flüssige Butter tauchen und dicht in eine Form setzen, 20 Minuten gehen lassen.
+> Bei 180 °C etwa 30 Minuten goldbraun backen.
+
+# milchreis|Milchreis|35|kv|s
+- Milchreis oder Rundkornreis|milchreis/rundkorn/risotto|200|g
+- Milch|milch|1000|ml
+- Zucker|zucker|60|g
+- Vanillezucker|vanillezucker/vanillin|1|Stk|ow8
+- Zimt|zimt|0|g|b
+- Kompott oder Beeren|beeren/kompott/apfelmus|300|g|o
+> Milch mit Zucker, Vanillezucker und einer Prise Salz aufkochen.
+> Reis einrühren und bei kleinster Hitze 30 Minuten zugedeckt quellen lassen, öfter umrühren.
+> Mit Zimtzucker und Kompott servieren.
+
+# scheiterhaufen|Scheiterhaufen|60|kv|s
+- Semmeln oder Brioche (altbacken)|semmel/brioche/striezel/toast/brot/!knäcke|300|g
+- Äpfel|apfel|500|g|w150
+- Milch|milch|400|ml
+- Eier|eier|3|Stk|w60
+- Zucker|zucker|60|g
+- Butter|butter|30|g
+- Rosinen|rosine|50|g|o
+> Semmeln in Scheiben schneiden, Äpfel schälen und blättrig schneiden.
+> Milch, Eier und Zucker verquirlen.
+> Semmeln und Äpfel abwechselnd in eine gebutterte Form schichten, Rosinen dazwischen.
+> Eiermilch darübergießen, Butterflocken darauf.
+> Bei 180 °C etwa 40 Minuten backen.
+
+# marmorkuchen|Marmorgugelhupf|75|kv|s
+- Mehl|mehl|300|g
+- Butter|butter|200|g
+- Zucker|zucker|200|g
+- Eier|eier|4|Stk|w60
+- Milch|milch|125|ml
+- Backpulver|backpulver|1|Stk|w16
+- Kakao|backkakao/kakao/!getränk|20|g
+> Butter mit Zucker schaumig rühren, Eier einzeln einrühren.
+> Mehl mit Backpulver mischen und abwechselnd mit der Milch unterrühren.
+> Ein Drittel des Teigs mit Kakao und einem Schuss Milch verrühren.
+> Hellen und dunklen Teig abwechselnd in eine gefettete Gugelhupfform füllen, mit einer Gabel durchziehen.
+> Bei 170 °C etwa 50 Minuten backen (Stäbchenprobe).
+
+# apfelkuchen|Versunkener Apfelkuchen|60|kv|s
+- Mehl|mehl|250|g
+- Butter|butter|150|g
+- Zucker|zucker|150|g
+- Eier|eier|3|Stk|w60
+- Backpulver|backpulver|1|Stk|w16
+- Äpfel|apfel|4|Stk|w150
+- Zimt|zimt|0|g|b
+> Butter mit Zucker schaumig rühren, Eier einrühren, Mehl mit Backpulver unterheben.
+> Teig in eine gefettete Springform streichen.
+> Äpfel schälen, vierteln, oben einschneiden und in den Teig drücken.
+> Mit Zimtzucker bestreuen und bei 180 °C etwa 40 Minuten backen.
+
+# schokomuffins|Schokomuffins|35|kv|s
+- Mehl|mehl|250|g
+- Zucker|zucker|120|g
+- Eier|eier|2|Stk|w60
+- Milch|milch|200|ml
+- Butter oder Öl|butter|100|g
+- Kakao|backkakao/kakao/!getränk|30|g
+- Backpulver|backpulver|1|Stk|w16
+- Schokotropfen|schoko/!milch/!creme/!keks/!riegel|100|g|o
+> Ofen auf 180 °C vorheizen, 12 Muffinförmchen vorbereiten.
+> Mehl, Kakao, Backpulver und Zucker mischen.
+> Eier, Milch und geschmolzene Butter verquirlen und kurz unter die trockenen Zutaten rühren.
+> Schokotropfen unterheben, Teig einfüllen und 20–22 Minuten backen.
+
+# vanillekipferl|Vanillekipferl|60|kv|s
+- Mehl|mehl|280|g
+- Butter|butter|200|g
+- Mandeln oder Nüsse gemahlen|gemahlen/mandel/haselnuss/!waffel/!creme/!riegel|100|g
+- Staubzucker|staubzucker/puderzucker|70|g
+- Vanillezucker|vanillezucker/vanillin|3|Stk|w8
+> Mehl, kalte Butter, Nüsse und 70 g Staubzucker rasch zu einem Mürbteig kneten, 30 Minuten kühlen.
+> Teig zu Rollen formen, kleine Stücke abschneiden und zu Kipferl biegen.
+> Bei 170 °C etwa 12 Minuten hell backen.
+> Noch warm in Vanillezucker mit Staubzucker wälzen.
+
+# linzer|Linzer Augen|80|kv|s
+- Mehl|mehl|300|g
+- Butter|butter|200|g
+- Staubzucker|staubzucker/puderzucker|100|g
+- Eier|eier|1|Stk|w60
+- Ribiselmarmelade|ribisel/johannisbeer/marmelade|150|g
+- Vanillezucker|vanillezucker/vanillin|1|Stk|ow8
+> Mehl, Butter, Staubzucker, Dotter und Vanillezucker zu einem Mürbteig kneten, 30 Minuten kühlen.
+> 3 mm dünn ausrollen, Kreise ausstechen, bei der Hälfte drei Löcher ausstechen.
+> Bei 170 °C etwa 10 Minuten hell backen.
+> Böden mit Marmelade bestreichen, Deckel mit Staubzucker bestreuen und aufsetzen.
+
+# kokosbusserl|Kokosbusserl|40|kv|s
+- Eier (nur Eiklar)|eier|3|Stk|w60
+- Kokosflocken|kokosraspel/kokosflocken|200|g
+- Zucker|zucker|150|g
+- Oblaten|oblate|30|Stk|ow2
+> Eiklar mit einer Prise Salz steif schlagen, Zucker nach und nach einrieseln lassen.
+> Kokosflocken vorsichtig unterheben.
+> Kleine Häufchen auf Oblaten oder Backpapier setzen.
+> Bei 150 °C etwa 20 Minuten hell backen.
+
+# brownies|Brownies|45|kv|s
+- Schokolade (Zartbitter)|zartbitter/kochschokolade/schokolade/!milch/!creme/!keks/!riegel|200|g
+- Butter|butter|150|g
+- Zucker|zucker|180|g
+- Eier|eier|3|Stk|w60
+- Mehl|mehl|100|g
+- Nüsse|nuss/nüsse/walnuss/haselnuss/!creme/!nougat/!riegel/!gemahlen/!waffel/!butter/!erdnuss|80|g|o
+> Schokolade mit Butter schmelzen, etwas abkühlen lassen.
+> Eier mit Zucker verrühren, Schokobutter einrühren.
+> Mehl und gehackte Nüsse unterheben.
+> In eine gefettete Form (ca. 20 × 30 cm) füllen und bei 180 °C 25 Minuten backen – innen soll es noch saftig sein.
+
+# biskuitroulade|Biskuitroulade mit Marmelade|35|kv|s
+- Eier|eier|4|Stk|w60
+- Zucker|zucker|100|g
+- Mehl|mehl|100|g
+- Marmelade|marmelade|200|g
+- Staubzucker|staubzucker/puderzucker|20|g|o
+> Eier mit Zucker und 2 EL warmem Wasser 8 Minuten sehr schaumig schlagen.
+> Mehl vorsichtig unterheben.
+> Auf ein Blech mit Backpapier streichen und bei 200 °C 8–10 Minuten backen.
+> Auf ein bezuckertes Tuch stürzen, Papier abziehen, mit Marmelade bestreichen und einrollen.
+
+# tiramisu|Tiramisu|25|v|s
+- Biskotten|biskotten/löffelbiskuit|200|g
+- Mascarpone|mascarpone|500|g
+- Eier|eier|3|Stk|w60
+- Zucker|zucker|80|g
+- Kaffee|kaffee/espresso|0|g|b
+- Kakao|backkakao/kakao/!getränk|15|g
+> 300 ml starken Kaffee kochen und abkühlen lassen.
+> Eier mit Zucker cremig schlagen, Mascarpone unterrühren.
+> Biskotten kurz in Kaffee tauchen und eine Schicht in eine Form legen, die Hälfte der Creme darauf.
+> Wiederholen, mit Kakao bestauben und mindestens 4 Stunden kühlen.
+
+# schokopudding|Schokoladepudding|15|kvs|s
+- Milch|milch|750|ml
+- Kakao|backkakao/kakao/!getränk|30|g
+- Zucker|zucker|80|g
+- Speisestärke|stärke/maizena/puddingpulver|50|g
+> 150 ml Milch mit Stärke, Kakao und Zucker glatt rühren.
+> Restliche Milch aufkochen, Mischung einrühren.
+> Unter Rühren eine Minute köcheln lassen.
+> In Schälchen füllen und auskühlen lassen.
+
+# obstsalat|Obstsalat|15|kvs|s
+- Äpfel|apfel|2|Stk|w150
+- Bananen|banane|2|Stk|w120
+- Orangen|orange/!saft|2|Stk|w200
+- Weintrauben|traube/!saft|200|g
+- Beeren|beeren|150|g|o
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+> Obst waschen, schälen wo nötig und klein schneiden.
+> Mit Zitronensaft beträufeln, damit nichts braun wird.
+> Vorsichtig mischen und nach Wunsch mit Honig süßen.
+
+# apfelmus|Apfelmus selbstgemacht|25|kvs|s
+- Äpfel|apfel|1000|g|w150
+- Zucker|zucker|40|g|o
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+- Zimt|zimt|0|g|b
+> Äpfel schälen, entkernen und in Stücke schneiden.
+> Mit 100 ml Wasser, Zucker und etwas Zitronensaft 15 Minuten weich dünsten.
+> Mit dem Stabmixer pürieren oder mit der Gabel zerdrücken.
+> Mit Zimt abschmecken.
+
+# eapfsalat|Erdäpfelsalat|40|v|l
+- Erdäpfel (speckig)|erdaepfel|1000|g|w100
+- Zwiebel|zwiebel|1|Stk|w80
+- Gemüsebrühe|bruehe|0|g|b
+- Essig|essig/!gurk|0|ml|b
+- Senf|senf|0|g|b
+- Schnittlauch|schnittlauch|0|g|b
+> Erdäpfel in der Schale kochen, noch warm schälen und in dünne Scheiben schneiden.
+> 250 ml heiße Brühe mit Essig, Öl, Senf, Salz und Pfeffer verrühren.
+> Mit fein gehackter Zwiebel über die Erdäpfel gießen und vorsichtig mischen.
+> 30 Minuten ziehen lassen, mit Schnittlauch servieren.
+
+# krautsalat|Krautsalat|20|v|l
+- Weißkraut|weißkraut/kraut/kohl/!sauer/!rot/!blau|600|g|w1000
+- Essig|essig/!gurk|0|ml|b
+- Kümmel|kümmel|0|g|b
+- Speck|speck|80|g|o
+> Kraut fein hobeln, salzen und kräftig durchkneten.
+> Mit Essig, Öl, Kümmel und etwas Zucker marinieren.
+> Nach Wunsch gerösteten Speck mit dem heißen Fett darübergeben.
+> 30 Minuten ziehen lassen.
+
+# gurkensalat|Gurkensalat|10|vs|l
+- Gurke|gurke/!essig|2|Stk|w400
+- Sauerrahm|sauerrahm|100|g|o
+- Essig|essig/!gurk|0|ml|b
+- Knoblauch|knoblauch|0|g|b
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+> Gurken hauchdünn hobeln, salzen und 10 Minuten ziehen lassen, ausdrücken.
+> Mit Essig, Öl, Knoblauch und Pfeffer marinieren.
+> Nach Wunsch Sauerrahm unterrühren, mit Paprikapulver bestreuen.
+
+# caprese|Paradeiser mit Mozzarella|10|vs|l
+- Paradeiser|paradeiser|500|g|w80
+- Mozzarella|mozzarella|250|g
+- Basilikum|basilikum|0|g|b
+- Balsamico|balsamico|0|ml|b
+- Brot|brot/!knäcke|4|Stk|ow60
+> Paradeiser und Mozzarella in Scheiben schneiden.
+> Abwechselnd auf einen Teller legen.
+> Mit Salz, Pfeffer, Olivenöl, Balsamico und Basilikum anrichten.
+
+# nudelsalat|Nudelsalat|25|k|l
+- Nudeln (Fusilli)|nudeln|400|g
+- Schinken oder Extrawurst|schinken/extrawurst|200|g
+- Erbsen|erbsen/!kicher/!snack|150|g
+- Mais|mais/!stärke/!grieß/!polenta/!chips|140|g|o
+- Mayonnaise|mayonnaise/mayo|120|g
+- Joghurt|joghurt|150|g
+- Essiggurkerl|essiggurk/gurkerl|100|g|o
+> Nudeln kochen, Erbsen die letzten 2 Minuten mitkochen, abschrecken.
+> Schinken und Gurkerl klein würfeln.
+> Mayonnaise mit Joghurt, Salz, Pfeffer und etwas Gurkerlwasser verrühren.
+> Alles mischen und mindestens 30 Minuten ziehen lassen.
+
+# thunsalat|Thunfischsalat mit Ei|15|s|l
+- Thunfisch|thunfisch|300|g
+- Eier|eier|4|Stk|w60
+- Salat|salat|1|Stk|w250
+- Paradeiser|paradeiser|250|g|w80
+- Mais|mais/!stärke/!grieß/!polenta/!chips|140|g|o
+- Zwiebel|zwiebel|1|Stk|ow80
+- Essig|essig/!gurk|0|ml|b
+> Eier 9 Minuten hart kochen, abschrecken und vierteln.
+> Salat zupfen, Paradeiser schneiden, Zwiebel in Ringe.
+> Thunfisch abtropfen und darauf verteilen, Mais dazu.
+> Mit Essig, Öl, Salz und Pfeffer marinieren, Eier darauf.
+
+# caesar|Caesar Salad mit Huhn|25||l
+- Hühnerbrust|huhn|400|g
+- Salat (Römersalat)|römer/salat|2|Stk|w300
+- Parmesan|parm|60|g
+- Toastbrot oder Brot|toast/brot/!knäcke|4|Stk|w25
+- Joghurt oder Mayonnaise|mayonnaise/mayo/joghurt/!frucht/!kinder/!trink|150|g
+- Zitrone|zitrone/!saft/!tee|1|Stk|ow100
+- Knoblauch|knoblauch|0|g|b
+> Huhn salzen und in Öl je Seite 5 Minuten braten, in Streifen schneiden.
+> Brot würfeln und in Öl zu Croutons rösten.
+> Für das Dressing Mayonnaise mit Zitrone, Knoblauch und der Hälfte des geriebenen Parmesan verrühren.
+> Salat zupfen, mit Dressing mischen, Huhn, Croutons und Parmesan darauf.
+
+# linsensalat|Linsensalat mit Feta|30|v|l
+- Linsen|linse|250|g
+- Paprika|paprika|1|Stk|w150
+- Gurke|gurke/!essig|1|Stk|ow400
+- Feta|feta/schafkäse/hirtenkäse|150|g|o
+- Zwiebel|zwiebel|1|Stk|ow80
+- Essig|essig/!gurk|0|ml|b
+> Linsen in ungesalzenem Wasser bissfest kochen (ca. 20 Minuten), abseihen.
+> Gemüse klein würfeln.
+> Mit Essig, Öl, Salz, Pfeffer und etwas Senf marinieren.
+> Feta darüberbröseln.
+
+# rotruebensalat|Rote-Rüben-Salat|10|vs|l
+- Rote Rüben (gekocht)|rote rübe/rote bete/rande|500|g
+- Kren|kren|0|g|b
+- Essig|essig/!gurk|0|ml|b
+- Kümmel|kümmel|0|g|b
+- Zwiebel|zwiebel|1|Stk|ow80
+> Rote Rüben in Scheiben oder Stifte schneiden.
+> Mit Essig, Öl, Kümmel, Salz und etwas Zucker marinieren.
+> Nach Wunsch frisch geriebenen Kren und Zwiebelringe dazu.
+
+# wurstsalat|Wurstsalat|15|s|l
+- Extrawurst oder Fleischwurst|extrawurst/fleischwurst/lyoner/wurst/!salami|400|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Essiggurkerl|essiggurk/gurkerl|150|g
+- Käse|scheibenkaese|150|g|o
+- Brot|brot/!knäcke|4|Stk|ow60
+- Essig|essig/!gurk|0|ml|b
+> Wurst und Käse in feine Streifen schneiden.
+> Zwiebel in dünne Ringe, Gurkerl in Scheiben schneiden.
+> Mit Essig, Öl, Gurkerlwasser, Salz und Pfeffer marinieren.
+> 15 Minuten ziehen lassen, mit Brot servieren.
+
+# eiersalat|Eiersalat|20|kv|l
+- Eier|eier|8|Stk|w60
+- Mayonnaise|mayonnaise/mayo|80|g
+- Joghurt|joghurt|100|g
+- Essiggurkerl|essiggurk/gurkerl|60|g|o
+- Schnittlauch|schnittlauch|0|g|b
+- Brot|brot/!knäcke|4|Stk|ow60
+> Eier 10 Minuten hart kochen, abschrecken, schälen und würfeln.
+> Mayonnaise mit Joghurt, Senf, Salz und Pfeffer verrühren.
+> Eier und gehackte Gurkerl untermischen, Schnittlauch dazu.
+> Auf Brot servieren.
+
+# bohnensalat|Bohnensalat mit Zwiebel|10|vs|l
+- Bohnen (Käferbohnen oder Kidney)|käferbohne/bohne/kidney/!grün/!kaffee/!fisole|500|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Kürbiskernöl|kürbiskernöl/kernöl|0|ml|b
+- Essig|essig/!gurk|0|ml|b
+> Bohnen abspülen und abtropfen lassen.
+> Zwiebel fein schneiden.
+> Mit Essig, Kernöl, Salz und Pfeffer marinieren und 10 Minuten ziehen lassen.
+
+# brettl|Brettljause|15|s|a
+- Brot|brot/!knäcke|4|Stk|w60
+- Speck oder Schinken|speck/schinken/selch|200|g
+- Wurst|extrawurst/salami/wurst|150|g
+- Käse|scheibenkaese|150|g
+- Essiggurkerl|essiggurk/gurkerl|100|g|o
+- Paradeiser|paradeiser|200|g|ow80
+- Kren|kren|0|g|b
+> Brot in Scheiben schneiden.
+> Speck, Wurst und Käse aufschneiden und auf einem Brett anrichten.
+> Mit Gurkerl, Paradeisern, Kren und Butter servieren.
+
+# bruschetta|Bruschetta|15|vs|a
+- Baguette oder Weißbrot|baguette/ciabatta/weißbrot/brot/!knäcke|300|g
+- Paradeiser|paradeiser|400|g|w80
+- Knoblauch|knoblauch|0|g|b
+- Basilikum|basilikum|0|g|b
+> Brot in Scheiben schneiden und im Ofen oder in der Pfanne rösten.
+> Mit einer halbierten Knoblauchzehe einreiben.
+> Paradeiser klein würfeln, mit Olivenöl, Salz und Basilikum mischen.
+> Auf die Brote verteilen und sofort servieren.
+
+# toasthawaii|Toast Hawaii|20|ks|a
+- Toastbrot|toast/!aufstrich|8|Stk|w25
+- Schinken|schinken|150|g
+- Ananas (Dose)|ananas|340|g
+- Käse in Scheiben|scheibenkaese|150|g
+- Butter|butter|20|g|o
+> Ofen auf 200 °C vorheizen.
+> Toast dünn mit Butter bestreichen, mit Schinken, Ananasringen und Käse belegen.
+> 10–12 Minuten überbacken, bis der Käse schmilzt.
+
+# ofenkartoffel|Ofenkartoffel mit Sauerrahm|60|kv|a
+- Erdäpfel (groß)|erdaepfel|1200|g|w300
+- Sauerrahm|sauerrahm|250|g
+- Topfen|topfen/quark|100|g|o
+- Schnittlauch|schnittlauch|0|g|b
+- Knoblauch|knoblauch|0|g|b
+> Ofen auf 200 °C vorheizen, Erdäpfel waschen, mehrmals einstechen und in Alufolie wickeln.
+> 50–60 Minuten backen, bis sie weich sind.
+> Sauerrahm mit Topfen, Knoblauch, Salz und Schnittlauch verrühren.
+> Erdäpfel kreuzweise aufschneiden, etwas auseinanderdrücken und füllen.
+
+# nachos|Überbackene Nachos|15|ks|a
+- Tortilla-Chips|nacho/tortilla chips/tortillachips|200|g
+- Geriebener Käse|reiskaese|150|g
+- Mais|mais/!stärke/!grieß/!polenta|140|g|o
+- Kidneybohnen|kidney/bohnen/!kaffee|200|g|o
+- Sauerrahm|sauerrahm|150|g|o
+> Ofen auf 200 °C vorheizen.
+> Chips auf einem Blech verteilen, Mais und Bohnen darüber.
+> Mit Käse bestreuen und 6–8 Minuten überbacken.
+> Mit Sauerrahm servieren.
+
+# quesadilla|Quesadillas|20|ks|a
+- Tortillas|tortilla/wrap|8|Stk|w40
+- Geriebener Käse|reiskaese|200|g
+- Schinken oder Huhn|schinken/hühner/huhn/!nugget|150|g|o
+- Paprika|paprika|1|Stk|ow150
+- Mais|mais/!stärke/!grieß/!polenta/!chips|140|g|o
+> Eine Tortilla in eine trockene Pfanne legen, halbseitig mit Käse und Füllung belegen.
+> Zuklappen und bei mittlerer Hitze je Seite 2 Minuten braten, bis der Käse schmilzt.
+> In Dreiecke schneiden und mit Sauerrahm oder Salsa servieren.
+
+# hummus|Hummus mit Gemüsesticks|15|vs|a
+- Kichererbsen|kichererbse|500|g
+- Sesammus (Tahini)|tahin|60|g|o
+- Zitrone|zitrone/!saft/!tee|1|Stk|w100
+- Karotten|karotte/möhre/!saft|3|Stk|w80
+- Gurke|gurke/!essig|1|Stk|w400
+- Knoblauch|knoblauch|0|g|b
+> Kichererbsen abtropfen lassen, etwas Flüssigkeit aufheben.
+> Mit Tahini, Zitronensaft, Knoblauch, Olivenöl, Salz und 3–4 EL Flüssigkeit cremig pürieren.
+> Karotten und Gurke in Sticks schneiden.
+> Hummus mit Olivenöl und Paprikapulver servieren.
+
+# ofengemfeta|Ofengemüse mit Feta|40|v|h
+- Erdäpfel|erdaepfel|600|g|w100
+- Paprika|paprika|2|Stk|w150
+- Zucchini|zucchini|1|Stk|w300
+- Zwiebel|zwiebel|1|Stk|w80
+- Feta|feta/schafkäse/hirtenkäse|200|g
+- Rosmarin|rosmarin/thymian|0|g|b
+> Ofen auf 200 °C vorheizen.
+> Erdäpfel in Spalten, übriges Gemüse in grobe Stücke schneiden.
+> Mit Olivenöl, Salz und Rosmarin auf einem Blech mischen und 25 Minuten backen.
+> Feta darüberbröseln und weitere 10 Minuten backen.
+
+# pofesen|Pofesen|25|kv|s
+- Toastbrot oder Weißbrot|toast/weißbrot/brioche/semmel/!knäcke|8|Stk|w25
+- Powidl oder Marmelade|powidl/marmelade/konfitüre|150|g
+- Milch|milch|250|ml
+- Eier|eier|2|Stk|w60
+- Zimt|zimt|0|g|b
+> Je zwei Scheiben Brot mit Powidl zusammensetzen.
+> Kurz in Milch tauchen, dann in verquirltem Ei wenden.
+> In heißem Öl beidseitig goldbraun backen.
+> Mit Zimtzucker bestreuen.
+
+# bratkart|Bratkartoffeln mit Spiegelei|30|kv|h
+- Erdäpfel (gekocht)|erdaepfel|1000|g|w100
+- Zwiebel|zwiebel|1|Stk|w80
+- Eier|eier|4|Stk|w60
+- Speck|speck|100|g|o
+- Kümmel|kümmel|0|g|b
+> Erdäpfel kochen (oder Reste vom Vortag nehmen), schälen und in Scheiben schneiden.
+> In einer großen Pfanne in Öl ohne viel Wenden knusprig braten.
+> Zwiebel und Speck dazu, mit Kümmel, Salz und Pfeffer würzen.
+> Spiegeleier braten und darauf legen.
+
+# pizzatoast|Pizzatoast|15|ks|a
+- Toastbrot|toast/!aufstrich|8|Stk|w25
+- Passierte Paradeiser oder Ketchup|passiert/ketchup|150|g
+- Salami oder Schinken|salami/schinken|120|g
+- Geriebener Käse|reiskaese|120|g
+- Oregano|oregano|0|g|b
+> Ofen auf 200 °C vorheizen.
+> Toast mit Paradeisersauce bestreichen, mit Oregano würzen.
+> Mit Salami belegen und mit Käse bestreuen.
+> 8–10 Minuten überbacken.
+
+# reisfleisch|Reisfleisch|50|k|h
+- Schweine- oder Putenfleisch|schwein/pute/hühner/huhn/gulasch/!speck/!schmalz/!schinken/!wurst/!nugget|500|g
+- Reis|reis|300|g
+- Zwiebeln|zwiebel|2|Stk|w80
+- Paprika|paprika|1|Stk|ow150
+- Tomatenmark|tomatenmark/paradeismark|20|g|o
+- Paprikapulver|paprikapulver/edelsüß|0|g|b
+- Parmesan|parm|40|g|o
+> Zwiebeln würfeln und goldbraun rösten, Paprikapulver und Tomatenmark kurz mitrösten.
+> Fleischwürfel dazu, mit 600 ml Wasser aufgießen, würzen und 20 Minuten dünsten.
+> Reis und Paprika dazugeben, zugedeckt 20 Minuten bei kleiner Hitze garen.
+> Mit Parmesan bestreut servieren.
+
+# eiernudeln|Eiernudeln mit Schinken|15|ks|h
+- Nudeln|nudeln|400|g
+- Eier|eier|4|Stk|w60
+- Schinken|schinken|150|g|o
+- Butter|butter|20|g
+- Schnittlauch|schnittlauch|0|g|b
+> Nudeln kochen und abseihen.
+> Schinken in Butter kurz anbraten, Nudeln dazu.
+> Verquirlte, gesalzene Eier darübergießen und unter Wenden stocken lassen.
+> Mit Schnittlauch servieren.
+
+# gemuesereis|Gemüsereis mit Erbsen|25|kv|h
+- Reis|reis|300|g
+- Erbsen|erbsen/!kicher/!snack|200|g
+- Karotten|karotte/möhre/!saft|2|Stk|w80
+- Mais|mais/!stärke/!grieß/!polenta/!chips|140|g|o
+- Zwiebel|zwiebel|1|Stk|w80
+- Gemüsebrühe|bruehe|0|g|b
+> Zwiebel und Karotten würfeln und in Öl anschwitzen.
+> Reis kurz mitrösten, mit 600 ml Brühe aufgießen.
+> Zugedeckt 15 Minuten bei kleiner Hitze garen.
+> Erbsen und Mais unterheben, 5 Minuten ziehen lassen.
+
+# fisolen|Fisolen mit Erdäpfeln und Speck|35|k|h
+- Fisolen (grüne Bohnen)|fisole/grüne bohne/brechbohne|600|g
+- Erdäpfel|erdaepfel|600|g|w100
+- Speck|speck|120|g
+- Zwiebel|zwiebel|1|Stk|w80
+- Sauerrahm|sauerrahm|150|g|o
+> Erdäpfel kochen.
+> Fisolen putzen und in Salzwasser 8 Minuten kochen.
+> Speck und Zwiebel anbraten, Fisolen dazu und durchschwenken.
+> Mit Erdäpfeln und nach Wunsch Sauerrahm servieren.
+
+# karfiolgratin|Karfiol überbacken|35|kv|h
+- Karfiol|karfiol/blumenkohl|800|g|w800
+- Milch|milch|400|ml
+- Butter|butter|30|g
+- Mehl|mehl|30|g
+- Geriebener Käse|reiskaese|120|g
+- Schinken|schinken|100|g|o
+> Karfiol in Röschen teilen und in Salzwasser 6 Minuten vorkochen.
+> Butter schmelzen, Mehl einrühren, Milch dazu und zu einer Béchamel kochen, mit Salz und Muskat würzen.
+> Karfiol und Schinken in eine Form geben, Sauce darüber, mit Käse bestreuen.
+> Bei 200 °C 20 Minuten überbacken.
+
+# zucchinipuffer|Zucchinipuffer mit Joghurt-Dip|30|kv|h
+- Zucchini|zucchini|2|Stk|w300
+- Eier|eier|2|Stk|w60
+- Mehl|mehl|60|g
+- Feta oder Parmesan|feta/parm|80|g|o
+- Joghurt|joghurt|250|g
+- Knoblauch|knoblauch|0|g|b
+> Zucchini grob reiben, salzen, 10 Minuten ziehen lassen und gut ausdrücken.
+> Mit Eiern, Mehl und zerbröseltem Feta vermischen.
+> Löffelweise in Öl flach drücken und je Seite 3 Minuten braten.
+> Joghurt mit Knoblauch und Salz verrühren und dazu servieren.
+
+# kaesekrainer|Käsekrainer mit Senf und Brot|15|ks|a
+- Käsekrainer|käsekrainer/krainer/wuerstel|4|Stk|w100
+- Brot oder Semmeln|brot/!knäcke|4|Stk|w60
+- Senf|senf|0|g|b
+- Kren|kren|0|g|b
+- Essiggurkerl|essiggurk/gurkerl|80|g|o
+> Würstel in der Pfanne oder am Grill rundum 8–10 Minuten braten.
+> Mit Brot, Senf, Kren und Gurkerl servieren.
+`;
+(function(){
+  const CAT0 = {bolo:'h',kaiser:'s',palat:'s',eapfgul:'h',curry:'h',risotto:'h',lachs:'h',fischst:'h',lasagne:'h',pesto:'h',toast:'a',eiernock:'h',kaesp:'h',chili:'h',wraps:'h',dal:'h',couscous:'l',griech:'l',polenta:'h',gnocchi:'h',shakshuka:'h',brokauf:'h',schnitzel:'h',topfcreme:'s',porridge:'f',banbrot:'s',apfelradl:'s',karsuppe:'u',laibchen:'h',nuggets:'h',thunpasta:'h',sauerkr:'h',ruehrei:'f',fuellpap:'h',spinat:'h'};
+  RECIPES.forEach(r => r.cat = CAT0[r.id] || 'h');
+  let r = null;
+  RECIPE_TXT.split('\n').forEach(line => {
+    line = line.trim(); if(!line) return;
+    if(line.startsWith('# ')){ const [id, name, min, tags, cat] = line.slice(2).split('|'); r = {id, name, min:+min, tags:tags||'', cat:cat||'h', ing:[], steps:[]}; RECIPES.push(r); }
+    else if(line.startsWith('- ') && r){ const [label, kw, amt, unit, opt] = line.slice(2).split('|'); r.ing.push(I(label, kw, +amt, unit, opt||'')); }
+    else if(line.startsWith('> ') && r) r.steps.push(line.slice(2));
+  });
+})();
+const COOK_CATS = [['all','Alle Arten'],['h','Hauptgericht'],['u','Suppe'],['l','Salat'],['f','Frühstück'],['s','Süß & Backen'],['a','Jause']];
+
 /* Zutaten gegen den Vorrat prüfen */
+const kwCache = new Map();
 function kwMatch(name, kw){
-  const n = String(name).toLowerCase(), parts = kw.toLowerCase().split('/');
-  if(parts.some(t => t[0]==='!' && n.includes(t.slice(1)))) return false;
-  return parts.some(t => t[0]!=='!' && t && n.includes(t));
+  let k = kwCache.get(kw);
+  if(!k){ const parts = kw.toLowerCase().split('/').map(x=>x.trim()).filter(Boolean); k = {pos:parts.filter(t=>t[0]!=='!'), neg:parts.filter(t=>t[0]==='!').map(t=>t.slice(1))}; kwCache.set(kw, k); }
+  const n = String(name).toLowerCase();
+  for(const t of k.neg) if(n.includes(t)) return false;
+  for(const t of k.pos) if(n.includes(t)) return true;
+  return false;
 }
 /* Bedarf in der Einheit des Produkts; null = nicht umrechenbar */
 function needIn(p, ing, amt){
@@ -1675,6 +3177,8 @@ function cookPlans(){
 function tplCook(){ return `
   <div id="cookTop"></div>
   <div class="cook-bar">
+    <input class="input" id="cookQ" type="search" placeholder="Rezept oder Zutat suchen …" autocomplete="off" oninput="ui.cookQ=this.value;updCookList()">
+    <div class="seg seg-sm" id="cookCat"></div>
     <div class="seg seg-sm" id="cookSeg"></div>
     <div class="portions"><button class="iconbtn sm" onclick="setPortions(-1)" aria-label="Weniger Portionen">−</button><b id="cookPort"></b><button class="iconbtn sm" onclick="setPortions(1)" aria-label="Mehr Portionen">+</button></div>
   </div>
@@ -1683,15 +3187,25 @@ const COOK_FILTERS = [['all','Alle'],['ready','Sofort'],['rescue','Rettet'],['qu
 function updCook(){
   const plans = cookPlans(), f = ui.cook || 'all';
   $('cookSeg').innerHTML = COOK_FILTERS.map(([k,l]) => '<button aria-pressed="'+(f===k)+'" onclick="ui.cook=\''+k+'\';updCook()">'+l+'</button>').join('');
+  const cc = ui.cookCat || 'all';
+  $('cookCat').innerHTML = COOK_CATS.map(([k,l]) => '<button aria-pressed="'+(cc===k)+'" onclick="ui.cookCat=\''+k+'\';updCook()">'+l+'</button>').join('');
+  if($('cookQ') && $('cookQ').value !== (ui.cookQ||'') && document.activeElement !== $('cookQ')) $('cookQ').value = ui.cookQ||'';
   $('cookPort').textContent = (cfg.portions||4)+' Portionen';
   const best = plans.find(x => x.rescue.length && x.pct >= 0.75) || plans.find(x => x.ready);
   $('cookTop').innerHTML = !inStock().length
     ? '<div class="mike-card">'+mikeSVG('thinking','bob')+'<div class="mike-body"><div class="mike-name">Mike</div><p class="mike-text">Erst wenn etwas im Vorrat ist, kann ich Gerichte vorschlagen. Scann, was du einräumst.</p></div></div>'
     : best ? '<div class="mike-card">'+mikeSVG('happy','bob')+'<div class="mike-body"><div class="mike-name">Mike</div><p class="mike-text">'+cookTipText(best)+'</p><div class="mike-acts"><button class="btn small primary" onclick="openRecipe(\''+best.r.id+'\')">Rezept ansehen</button></div></div></div>'
     : '<div class="mike-card">'+mikeSVG('thinking','bob')+'<div class="mike-body"><div class="mike-name">Mike</div><p class="mike-text">Für ein ganzes Gericht fehlt gerade überall etwas. Unten siehst du, was am wenigsten fehlt – das Fehlende kommt mit einem Tipp auf die Einkaufsliste.</p></div></div>';
+  updCookList();
+}
+function updCookList(){
+  const plans = cookPlans(), f = ui.cook || 'all', cc = ui.cookCat || 'all', q = (ui.cookQ||'').trim().toLowerCase();
   const test = {all:()=>true, ready:x=>x.ready, rescue:x=>x.rescue.length>0, quick:x=>x.r.min<=20, veg:x=>x.r.tags.includes('v'), kids:x=>x.r.tags.includes('k')}[f];
-  const list = plans.filter(test);
-  $('cookList').innerHTML = list.length ? list.map(recipeCard).join('') : '<div class="empty"><strong>Nichts in diesem Filter</strong>Probier „Alle“.</div>';
+  const list = plans.filter(x => test(x) && (cc==='all' || x.r.cat===cc) && (!q || x.r.name.toLowerCase().includes(q) || x.r.ing.some(i => i.label.toLowerCase().includes(q))));
+  const shown = list.slice(0, ui.cookMore ? 999 : 40);
+  $('cookList').innerHTML = list.length
+    ? '<p class="hint" style="margin:0 2px">'+list.length+' Rezept'+(list.length===1?'':'e')+'</p>'+shown.map(recipeCard).join('')+(list.length > shown.length ? '<button class="btn block" onclick="ui.cookMore=true;updCookList()">Alle '+list.length+' anzeigen</button>' : '')
+    : '<div class="empty"><strong>Nichts gefunden</strong>Anderen Filter oder anderes Suchwort probieren.</div>';
 }
 function cookTipText(x){
   const names = x.rescue.slice(0,2).map(r => esc(pname(r.pid)));

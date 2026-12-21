@@ -788,7 +788,7 @@ async function loadAll(){
   const noCount = new Set(X.products.filter(isNone).map(p=>p.id));
   ['due','expired','missing'].forEach(k => X.vol[k] = X.vol[k].filter(x=>!noCount.has(x.pid) && !(k!=='missing' && neverSet.has(x.pid))));
   X.shop = sl.map(i=>{ const pid = i.product_id ? +i.product_id : null, p = pid && X.products.find(x=>x.id===pid); let a = +i.amount||1;
-    if(p && (!i.qu_id || +i.qu_id===p.qs) && p.size) a = Math.max(1, Math.round(a*p.f/p.size*10)/10);   // Lagereinheit → Packungen
+    if(p && p.size) a = Math.max(1, Math.ceil(a*p.f/p.size - 0.001));   // Grocy speichert die Menge immer in der Lagereinheit (qu_id ist nur Anzeige) → ganze Packungen
     return {id:+i.id, product_id:pid, note:i.note||'', amount:a, done:+i.done===1}; });
   /* Eine Buchung kann in Grocy mehrere Zeilen erzeugen (gleiche Transaktion) – hier zu einer zusammenfassen */
   const known = new Set(X.products.map(p=>p.id)), byTx = new Map();
@@ -1269,7 +1269,7 @@ function updShop(){
       const name = shopName(i), have = i.product_id && !isNone(prod(i.product_id)) ? (D.stock[i.product_id]?.amount||0) : null, sid = "'"+esc(i.id)+"'";
       return '<div class="row">'+
         '<button class="glyph" style="border:0;background:'+(i.done?'var(--ok)':'var(--surface-2)')+';color:'+(i.done?'#fff':'var(--muted)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done?ICON.check:'')+'</button>'+
-        '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span></div>'+
+        '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub" style="white-space:normal">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span></div>'+
         (i.done ? '' : '<div class="stepper"><button aria-label="Weniger" onclick="shopAmt('+sid+',-1)">'+ICON.minus+'</button><button aria-label="Mehr" onclick="shopAmt('+sid+',1)">'+ICON.plus+'</button></div>')+'</div>';
     }).join('') + '</div>').join('');
   const n = D.shop.filter(i=>i.done && i.product_id && !isNone(prod(i.product_id))).length;
@@ -1662,7 +1662,7 @@ function editProd(pid){
       '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="edSize" type="text" inputmode="decimal" value="'+esc(String(+sizeVal.toFixed(3)).replace('.',','))+'"></label>'+
       '<label class="field"><span>Einheit</span><select class="input" id="edUnit">'+opt(units, selUnit)+'</select></label>'+
       '<label class="field"><span>Verpackung</span><select class="input" id="edPack">'+opt(packs.map(([id,v])=>[id, v.name]), packSel)+'</select></label>'+
-      '<label class="field"><span>Mindestbestand (Pkg.)</span><input class="input" id="edMin" type="text" inputmode="decimal" value="'+esc(String(p.size ? +(p.min/p.size).toFixed(2) : 0).replace('.',','))+'"></label>'+
+      '<label class="field"><span>Mindestbestand (Pkg.)</span><input class="input" id="edMin" type="text" inputmode="decimal" onfocus="this.select()" value="'+esc(String(p.size ? +(p.min/p.size).toFixed(2) : 0).replace('.',','))+'"></label>'+
       '<label class="field"><span>Lagerort</span><select class="input" id="edLoc">'+opt(Object.entries(D.locations), p.location_id)+'</select></label>'+
       '<label class="field"><span>Kategorie</span><select class="input" id="edGroup">'+opt([['','– keine –']].concat(Object.entries(D.groups)), p.group_id||'')+'</select></label>'+
     '</div>'+
@@ -4993,7 +4993,7 @@ function showNew(code){
       '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="newSize" type="text" inputmode="decimal" value="1"></label>'+
       '<label class="field"><span>Einheit</span><select class="input" id="newUnit"><option value="kg">kg</option><option value="g">g</option><option value="l" selected>l</option><option value="ml">ml</option><option value="Stk">Stück</option></select></label>'+
       '<label class="field"><span>Verpackung</span><select class="input" id="newPack">'+opts(D.units, null, v => unitInfo(v.name)[0]==='Stk').replace(/(<option value="\d+")(>Packung<)/, '$1 selected$2')+'</select></label>'+
-      '<label class="field"><span>Mindestbestand</span><input class="input" id="newMin" type="text" inputmode="decimal" value="0" placeholder="Packungen"></label>'+
+      '<label class="field"><span>Mindestbestand</span><input class="input" id="newMin" type="text" inputmode="decimal" value="" placeholder="0"></label>'+
       '<label class="field"><span>Lagerort</span><select class="input" id="newLoc">'+opts(D.locations).replace('value="'+cfg.defLoc+'"', 'value="'+cfg.defLoc+'" selected')+'</select></label>'+
       '<label class="field"><span>Kategorie</span><select class="input" id="newGroup">'+opts(D.groups,'– keine –')+'</select></label>'+
     '</div><p class="hint">Mindestbestand in Packungen.</p>'+

@@ -995,6 +995,8 @@ function mikeTips(){
   if(miss.length){ const x = miss[0], p = prod(x.pid);
     tips.push({mood:'neutral', text: miss.length===1 ? esc(pname(x.pid))+' wird knapp: noch '+esc(qty(x.pid, D.stock[x.pid]?.amount||0))+', Minimum '+esc(qty(x.pid, p.min))+'.' : miss.length+' Produkte sind unter dem Mindestbestand, z. B. '+esc(pname(x.pid))+' mit nur noch '+esc(qty(x.pid, D.stock[x.pid]?.amount||0))+'.',
     acts:[[miss.length===1 ? 'Auf die Liste' : 'Alle auf die Liste', miss.length===1 ? 'toShop('+x.pid+')' : 'addMissing()','primary']]}); }
+  const odd = isDemo() ? [] : D.products.filter(p => p.unit!=='Stk' && p.size===1 && p.qs!==p.qp);
+  if(odd.length) tips.unshift({mood:'worried', text:'Bei '+esc(odd.slice(0,3).map(p=>p.name).join(', '))+(odd.length>3 ? ' und '+(odd.length-3)+' weiteren' : '')+' stimmt die Packungsgröße nicht: 1 '+esc(odd[0].pack)+' = 1 '+odd[0].unit+'. Bitte einmal richtig eintragen.', acts:[['Korrigieren','editProd('+odd[0].id+')','primary']]});
   const top = topUsage(30)[0];
   if(top){ const [pid, a] = top; tips.push({mood:'happy', text:'Am meisten geht '+esc(pname(pid))+': '+esc(qty(pid, a))+' in 30 Tagen, also ca. '+esc(qty(pid, a/30*7))+' pro Woche.', acts:[['Ansehen','openProd('+pid+')']]}); }
   if(F.waste.val > 0) tips.push({mood:'wink', text:'Diesen Monat '+esc(mixQty(F.waste))+' weggeworfen, rund '+fmtMoney2(F.waste.val)+'. Mit „Läuft bald ab“ siehst du früh, was dran ist.', acts:[['Filter öffnen',"goStock('due')"]]});
@@ -1646,6 +1648,16 @@ async function saveProd(pid){
   saveLocal(); renderAll(); openProd(pid); toast('Gespeichert');
   if(!isDemo()) syncAll();
 }
+/* Packungsgröße in Grocy setzen. Grocy legt bei neuen Produkten selbst „1 Packung = 1“ an – die muss geändert, nicht neu angelegt werden. */
+async function setPackSize(pid, qp, qs, factor, create){
+  const get = async () => ((await api('/objects/quantity_unit_conversions'))||[]).find(c => +c.product_id===pid && +c.from_qu_id===qp && +c.to_qu_id===qs);
+  const c = await get();
+  if(c){ if(Math.abs(+c.factor - factor) > 1e-6) await api('/objects/quantity_unit_conversions/'+c.id, 'PUT', {factor}); }
+  else if(create) await api('/objects/quantity_unit_conversions', 'POST', {product_id:pid, from_qu_id:qp, to_qu_id:qs, factor});
+  else return;
+  const now = await get();
+  if(!now || Math.abs(+now.factor - factor) > 1e-6){ const e = new Error('Packungsgröße wurde nicht gespeichert'); e.own = true; throw e; }
+}
 async function grocySaveProduct(p, v){
   const ids = Object.keys(D.units).map(Number);
   let qs = p.qs, f = p.f || 1;
@@ -1665,12 +1677,7 @@ async function grocySaveProduct(p, v){
     catch(e){ lastErr = e; if(e.status!==400) throw e; }
   }
   if(used < 0) throw lastErr;
-  if(qp!==qs){
-    const convs = await api('/objects/quantity_unit_conversions').catch(()=>[]);
-    const c = (convs||[]).find(c => +c.product_id===p.id && +c.from_qu_id===qp && +c.to_qu_id===qs);
-    if(c){ if(Math.abs(+c.factor - factor) > 1e-6) await api('/objects/quantity_unit_conversions/'+c.id, 'PUT', {factor}); }
-    else if(used===1 || used===3) await api('/objects/quantity_unit_conversions', 'POST', {product_id:p.id, from_qu_id:qp, to_qu_id:qs, factor});
-  }
+  if(qp!==qs) await setPackSize(p.id, qp, qs, factor, used===1 || used===3);
   if(v.code !== v.oldCode){
     const bcs = await api('/objects/product_barcodes');
     if(v.oldCode){ const b = bcs.find(b => +b.product_id===p.id && b.barcode===v.oldCode); if(b) await api('/objects/product_barcodes/'+b.id, 'DELETE'); }
@@ -4908,8 +4915,8 @@ async function createProduct(){
       let r = null, used = -1;
       for(let k=0; k<variants.length && !r; k++){ try{ r = await api('/objects/products','POST', variants[k]); used = k; }catch(e){ if(e.status!==400 || k===variants.length-1) throw e; } }
       pid = +r.created_object_id;
-      if(qs!==qp && used===1) await api('/objects/quantity_unit_conversions','POST',{product_id:pid, from_qu_id:qp, to_qu_id:qs, factor}).catch(()=>{});
       await api('/objects/product_barcodes','POST',{product_id:pid, barcode:newCode});
+      if(qs!==qp) await setPackSize(pid, qp, qs, factor, used===1);
     }catch(e){ toast(e.config || e.status===undefined ? 'Anlegen geht nur online' : 'Fehler: '+e.message); return; }
   }
   D.products.push({id:pid, name, location_id:loc, group_id:grp, unit, f, size, pack:pk.name, packPl:pk.plural||pk.name, stk:'', stkPl:'', min, shelf:0, price:0, never, mode, desc:descWithMode('', mode)});

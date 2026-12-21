@@ -76,6 +76,29 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .row-amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .row-amt small{display:block;font-weight:400;font-size:var(--t-s);color:var(--muted)}
 .glyph{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;font-family:var(--f-display);font-weight:700;font-size:var(--t-l);color:#fff}
+.glyph.emo{background:var(--surface-2);font-size:22px;line-height:1}
+.packbtn .glyph.emo{font-size:19px}.mike-head .glyph.emo{font-size:22px}
+.searchrow{display:flex;gap:10px;align-items:center}.searchrow .input{flex:1;min-width:0}
+.viewseg{flex:none;width:96px}.viewseg button{display:grid;place-items:center;padding:7px 0}.viewseg svg{width:20px;height:20px}
+.loc-head{display:flex;align-items:center;gap:8px;font-family:var(--f-display);font-weight:700;font-size:var(--t-xl);margin:8px 4px -4px}
+.loc-head small{font-family:var(--f-body);font-weight:600;font-size:var(--t-s);color:var(--muted);background:var(--surface-2);border-radius:var(--r-pill);padding:2px 9px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;align-items:stretch;text-align:left;min-width:0;padding:14px;border:1px solid var(--card-border);border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow);transition:transform .14s}
+.tile:active{transform:scale(.97)}
+.tile-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;min-height:46px;margin-bottom:6px}
+.tile-emo{font-size:38px;line-height:1.15}.tile .chip{font-size:var(--t-xs);white-space:nowrap}.chip.mute{background:var(--surface-2);color:var(--muted)}
+.tile b{font-size:var(--t-l);line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tile-amt{color:var(--muted);font-size:var(--t-m);margin-top:2px}
+.tile .fill{display:block;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin-top:auto}.tile .fill i{display:block;height:100%;border-radius:3px}
+.tile-amt+.fill{margin-top:auto;transform:translateY(4px)}.tile-amt{padding-bottom:8px}
+.tile.out .tile-emo{opacity:.35;filter:grayscale(1)}
+.shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px;padding:16px 0 12px;background:var(--surface);border:1px solid var(--card-border);border-radius:var(--r-lg);box-shadow:var(--shadow);overflow:hidden}
+.sitem{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;border:0;background:none;padding:0;min-width:0}.sitem:active .semo i{transform:scale(1.12)}
+.semo{display:flex;align-items:flex-end;justify-content:center;width:100%;height:50px;padding-bottom:1px;border-bottom:6px solid #BC8F63;font-size:34px;line-height:1.15}.semo i{font-style:normal;transition:transform .14s}.semo i+i{margin-left:-14px}.semo .part{opacity:.5}.semo .gone{opacity:.28;filter:grayscale(1)}
+.semo em{font-style:normal;font-weight:700;font-size:var(--t-m);margin-left:3px}
+.sname{font-size:var(--t-s);line-height:1.25;margin-top:7px;padding:0 6px;text-align:center;max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.sstate{font-size:var(--t-xs);font-weight:600;color:var(--muted);margin-top:1px}.sstate.bad{color:var(--bad)}.sstate.warn{color:var(--warn)}.sstate.info{color:var(--info)}.sstate.ok{color:var(--ok)}
+.emopick{display:flex;gap:4px;overflow-x:auto;padding:4px 0;scrollbar-width:none}.emopick button{flex:none;width:44px;height:44px;border:0;border-radius:12px;background:var(--surface-2);font-size:24px;padding:0}
 .group-head{font-size:var(--t-s);font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:4px 4px -8px}
 .empty{padding:22px 18px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:10px;align-items:center}
 .empty strong{color:var(--fg);font-size:var(--t-input)}
@@ -433,7 +456,7 @@ let D = EMPTY();
 let queue = LS.get('queue', []);
 let lastSync = LS.get('lastSync', null);
 let online = false, tab = 'dash', tipIdx = 0;
-let ui = {filter:'all', sort:'name', q:'', logFilter:'all', period:30, metric:'g', cook:'all'};
+let ui = {filter:'all', sort:'loc', q:'', logFilter:'all', period:30, metric:'g', cook:'all'};
 const isDemo = () => cfg.mode === 'demo';
 const DKEY = () => isDemo() ? 'demo3' : 'data2';
 
@@ -458,7 +481,6 @@ function daysUntil(d){ if(!d || d.startsWith('2999')) return null; return Math.r
 function dueText(n){ if(n===null) return ''; if(n<-1) return 'seit '+(-n)+' Tagen abgelaufen'; if(n===-1) return 'seit gestern abgelaufen'; if(n===0) return 'heute'; if(n===1) return 'morgen'; return 'in '+n+' Tagen'; }
 function fmtDate(d){ if(!d || d.startsWith('2999')) return 'unbegrenzt'; return new Date(d.slice(0,10)+'T00:00:00').toLocaleDateString('de-AT',{day:'numeric',month:'short',year:'numeric'}); }
 function ago(ts){ const m = Math.round((Date.now()-parseTs(ts))/60000); if(m<1) return 'gerade eben'; if(m<60) return 'vor '+m+' Min.'; const h=Math.round(m/60); if(h<24) return 'vor '+h+' Std.'; const d=Math.round(h/24); return d===1 ? 'gestern' : 'vor '+d+' Tagen'; }
-function glyph(pid){ const p = prod(pid) || {}; const c = 'var(--c'+(((p.group_id||0)*3)%14)+')'; return '<span class="glyph" style="background:'+c+'">'+esc((p.name||'?').trim().charAt(0).toUpperCase())+'</span>'; }
 function countUp(el, to, fmt){
   if(!el) return; const from = +(el.dataset.v||0); el.dataset.v = to; fmt = fmt || (n=>Math.round(n).toLocaleString('de-AT'));
   if(from===to || matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent = fmt(to); return; }
@@ -1188,8 +1210,76 @@ function weekChart(){
 
 /* ---------- Vorrat ---------- */
 function goStock(f){ ui.filter = f; ui.q = ''; if(tab!=='stock') showTab('stock'); else renderAll(); closeSheet(true); }
+/* ---------- Symbole: aus dem Namen erraten, sonst aus der Kategorie; pro Produkt änderbar ---------- */
+const EMO = [
+  [/elf ?bar|vape|\bpods?\b|liquid|zigarett|tabak/,'💨'], [/zahnpasta|zahncreme|zahnb[üu]rst/,'🪥'], [/windel|pampers/,'👶'], [/feuchtt|k[üu]chenrolle|klopapier|toilettenpapier|taschent[üu]ch|serviette/,'🧻'],
+  [/shampoo|duschgel|sp[üu]lung|bodylotion|creme? dusch/,'🧴'], [/seife|sp[üu]lmittel|tabs|waschmittel|weichsp|reiniger|entkalker/,'🧼'], [/schwamm|schw[äa]mme/,'🧽'], [/m[üu]lls[äa]ck|m[üu]llbeutel/,'🗑️'], [/batterie/,'🔋'], [/kerze/,'🕯️'], [/gl[üu]hbirne|lampe/,'💡'], [/pflaster|tablette|ibuprofen|aspirin|vitamin/,'💊'],
+  [/katzen/,'🐱'], [/hunde/,'🐶'],
+  [/vanilleeis|eiscreme|speiseeis|cornetto|magnum/,'🍨'], [/eistee/,'🧋'], [/ketchup|tomatenmark|passiert|passata|sugo|sch[äa]lte tomaten|gesch[äa]lt/,'🥫'],
+  [/gummib|haribo|bonbon|zuckerl|lutscher|fruchtgummi/,'🍬'], [/keks|cookie|waffel|biskotte/,'🍪'], [/schoko|nutella|nougat|kakao|milka|praline|snickers|twix/,'🍫'], [/chips|pringles|flips|nachos/,'🍟'], [/salzstange|brezel|soletti/,'🥨'], [/popcorn/,'🍿'], [/riegel/,'🍫'], [/kuchen|torte|muffin|strudel/,'🍰'], [/pudding/,'🍮'],
+  [/hafermilch|haferdrink|oat/,'🌾'], [/mandel|almond|nuss|n[üu]sse|cashew|pistazie|studentenfutter|erdnuss/,'🥜'], [/kokos/,'🥥'], [/joghurt|jogurt|yogh?urt|skyr|topfen|quark|sauerrahm|schlagobers|sahne|cr[èe]me fra|cottage|quetschie/,'🥣'], [/buttermilch|milch(?!reis)|\bmilk|kefir|ayran/,'🥛'],
+  [/k[äa]se|gouda|emmentaler|mozzarella|feta|parmesan|cheddar|camembert|brie\b|tilsiter|bergk/,'🧀'],
+  [/spaghetti|penne|fusilli|nudel|(?<!zahn)pasta|lasagne|tagliatelle|makkaroni|sp[äa]tzle|gnocchi|tortellini|ravioli/,'🍝'], [/ramen/,'🍜'],
+  [/pizza/,'🍕'], [/pommes/,'🍟'], [/nugget|h[üu]hn|h[äa]hn|chicken|pute(?!nschinken)/,'🍗'], [/wurst|frankfurter|w[üu]rst|salami|hot ?dog|cevap|sucuk/,'🌭'], [/schinken|speck|bacon/,'🥓'], [/faschiert|hackfleisch|rind|steak|schwein|schnitzel|fleisch|lamm|burger|kalb/,'🥩'], [/thunfisch|lachs|fisch|sardine|forelle|garnele|shrimp/,'🐟'],
+  [/mehl|germ|hefe|backpulver|grie[sß]|polenta/,'🌾'], [/zucker|salz\b/,'🧂'], [/pfeffer|pulver|oregano|curry|gew[üu]rz|zimt|basilikum getr|kr[äa]utersalz/,'🧂'],
+  [/oliven[öo]l|sonnenblumen[öo]l|raps[öo]l|\b[öo]l\b/,'🫒'], [/essig(?!gurk)|balsamico|sojasauce|sauce|so[sß]e|mayo|senf|pesto|ajvar|dressing|sirup/,'🍶'],
+  [/saft|nektar|smoothie|capri/,'🧃'], [/wasser|mineral|sodawasser|r[öo]merquelle|v[öo]slauer/,'💧'], [/cola|fanta|sprite|limo|spezi|almdudler|red ?bull|energy|tonic/,'🥤'], [/kaffee|espresso|nespresso|coffee|cappuccino/,'☕'], [/tee\b|\btee/,'🍵'],
+  [/\bbier|radler|\bm[äa]rzen|pils/,'🍺'], [/prosecco|sekt|champagner/,'🍾'], [/wein(?!traub|essig)/,'🍷'], [/vodka|wodka|gin\b|\brum\b|whisk|raki|schnaps|lik[öo]r|aperol/,'🥃'],
+  [/toast|brot(?!aufstrich)|br[öo]tchen|semmel|weckerl/,'🍞'], [/croissant|kipferl/,'🥐'], [/baguette/,'🥖'], [/tortilla|wrap|fladen/,'🫓'], [/m[üu]sli|cornflakes|haferflocken|cereal|granola/,'🥣'],
+  [/risotto|\breis|basmati|reis\b|couscous|bulgur|quinoa/,'🍚'], [/bohne|linsen|kichererbse|erbse/,'🫘'], [/mais\b|kukuruz/,'🌽'], [/suppe|br[üu]he|bouillon|eintopf/,'🍲'],
+  [/marmelade|konfit[üu]re|honig/,'🍯'], [/erd[äa]pfel|kartoffel/,'🥔'], [/zwiebel/,'🧅'], [/knoblauch/,'🧄'], [/karotte|m[öo]hre/,'🥕'], [/paradeiser|tomate/,'🍅'], [/gurk/,'🥒'], [/paprika|pfefferoni/,'🫑'], [/chili/,'🌶️'], [/salat|spinat|kraut|kohl|rucola/,'🥬'], [/brokkoli|karfiol/,'🥦'], [/zucchini/,'🥒'], [/champignon|pilz/,'🍄'], [/avocado/,'🥑'], [/ingwer/,'🫚'], [/r[üu]ben|rettich/,'🫜'], [/olive/,'🫒'], [/melanzani|aubergine/,'🍆'], [/k[üu]rbis/,'🎃'],
+  [/erdbeer/,'🍓'], [/heidelbeer|blaubeer|beere/,'🫐'], [/traube/,'🍇'], [/banane/,'🍌'], [/apfel|[äa]pfel/,'🍎'], [/orange|mandarine|clementine/,'🍊'], [/zitrone|limette/,'🍋'], [/birne/,'🍐'], [/pfirsich|marille|nektarine/,'🍑'], [/ananas/,'🍍'], [/melone/,'🍉'], [/mango/,'🥭'], [/kiwi/,'🥝'], [/kirsch/,'🍒'],
+  [/butter|margarine/,'🧈'], [/\beier\b|\bei\b|freilandeier|bioeier/,'🥚'], [/\beis\b/,'🍨'], [/baby|brei|hipp/,'🍼']
+];
+const EMO_GRP = [[/alkohol/,'🍷'],[/getr[äa]nk/,'🥤'],[/milch|k[äa]se|eier/,'🥛'],[/fleisch|wurst|fisch/,'🥩'],[/obst|gem[üu]se/,'🥕'],[/brot|geb[äa]ck|backware/,'🍞'],[/s[üu][sß]|snack/,'🍬'],[/tiefk[üu]hl/,'🧊'],[/nudel|reis|getreide/,'🍝'],[/fr[üu]hst/,'🥣'],[/konserve|vorrat/,'🥫'],[/gew[üu]rz|[öo]le/,'🧂'],[/back/,'🌾'],[/baby|kind/,'🍼'],[/drogerie|k[öo]rper/,'🧴'],[/haushalt|reinig/,'🧽'],[/apotheke|gesund/,'💊'],[/tier/,'🐾']];
+const EMO_LOC = [[/k[üu]hlschrank/,'❄️'],[/tief|gefrier/,'🧊'],[/speis|vorrat/,'🏠'],[/k[üu]che/,'🍳'],[/keller/,'🪜'],[/bad|wc/,'🛁'],[/garage/,'🚗'],[/balkon|garten/,'🪴']];
+const EMO_PICK = '🥛 🥣 🧀 🧈 🥚 🍞 🥐 🥩 🍗 🌭 🥓 🐟 🍝 🍚 🥫 🫘 🍲 🍕 🧊 🍎 🍌 🍊 🍋 🍓 🍇 🥔 🥕 🍅 🥒 🥬 🧅 🧂 🌾 🫒 🍶 🍯 🥜 🍫 🍪 🍬 🍟 🥤 🧃 💧 ☕ 🍵 🍺 🍷 🥃 💨 👶 🍼 🧻 🧴 🧼 🧽 🪥 🗑️ 🔋 💊 🐾 📦'.split(' ');
+const hit = (tab, t) => { const x = tab.find(([re]) => re.test(t)); return x ? x[1] : ''; };
+const guessIcon = p => hit(EMO, String(p.name||'').toLowerCase()) || hit(EMO_GRP, String(D.groups[p.group_id]||'').toLowerCase()) || '📦';
+const ICON_RE = /\s*\[Symbol: ([^\]]*)\]/;
+const iconFromDesc = d => { const m = ICON_RE.exec(String(d||'')); return m ? m[1].trim() : ''; };
+const descWithIcon = (d, ic) => (String(d||'').replace(ICON_RE, '') + (ic ? ' [Symbol: '+ic+']' : '')).trim();
+const oneIcon = v => { v = String(v||'').replace(/[\[\]<>&"']/g,'').trim(); if(!v) return ''; try{ return [...new Intl.Segmenter('de',{granularity:'grapheme'}).segment(v)][0].segment; }catch(e){ return Array.from(v).slice(0,2).join(''); } };
+const icon = p => p ? iconFromDesc(p.desc) || guessIcon(p) : '📦';
+const locIcon = n => hit(EMO_LOC, String(n).toLowerCase()) || '📍';
+const locRank = n => { const k = EMO_LOC.findIndex(([re]) => re.test(String(n).toLowerCase())); return k < 0 ? 99 : k; };
+function glyph(pid){ return '<span class="glyph emo" aria-hidden="true">'+esc(icon(prod(pid)))+'</span>'; }
+
+/* ---------- Bestand: Kacheln und Regal ---------- */
+const stockView = () => cfg.view==='shelf' ? 'shelf' : 'grid';
+function setView(v){ cfg.view = v; LS.set('cfg', cfg); updStock(); }
+/* „3 × 1 l“, „2 Packungen“ oder die genaue Restmenge */
+function amtText(p, a){
+  const n = a/p.size, whole = Math.abs(n-Math.round(n)) < 0.001;
+  if(!(a > 0)) return 'nichts da';
+  if(isPack(p) || simplePack(p)) return fmtDec(n,1)+' '+packName(p, n);
+  if(!whole) return qty(p.id, a);
+  const one = fmtBase(p.size, p.unit, p.unit==='Stk' ? stkLabel(p, p.size) : '');
+  return Math.round(n)===1 ? one : fmtDec(n,0)+' × '+one;
+}
+function stockState(p){
+  const s = D.stock[p.id] || {amount:0}, n = daysUntil(s.bbd);
+  if(isNone(p)) return ['', 'nicht gezählt'];
+  if(s.amount > 0 && n!==null && n<0) return ['bad', '⚠️ abgelaufen'];
+  if(s.amount > 0 && n!==null && n<=(cfg.days||5)) return ['warn', '⏰ '+dueText(n)];
+  if(p.min && s.amount < p.min) return onList(p.id) ? ['info', '🛒 auf der Liste'] : ['bad', s.amount > 0 ? '🛒 wird knapp' : '🛒 fehlt'];
+  if(s.amount > 0 && s.opened > 0) return ['ok', '👐 offen'];
+  return ['', ''];
+}
+function stockTile(p){
+  const a = D.stock[p.id]?.amount||0, [c, t] = stockState(p), none = isNone(p);
+  const r = p.min ? a/p.min : a/p.size, col = !p.min || r >= 1 ? 'var(--ok)' : r >= .5 ? 'var(--warn)' : 'var(--bad)';
+  return '<button class="tile'+(none || a > 0 ? '' : ' out')+'" onclick="openProd('+p.id+')"><span class="tile-top"><span class="tile-emo" aria-hidden="true">'+esc(icon(p))+'</span>'+(t ? '<span class="chip '+(c||'mute')+'">'+esc(t)+'</span>' : '')+'</span>'+
+    '<b>'+esc(p.name)+'</b>'+(none ? '' : '<span class="tile-amt">'+esc(amtText(p, a))+'</span><i class="fill"><i style="width:'+Math.max(a > 0 ? 6 : 0, Math.min(100, r*100)).toFixed(0)+'%;background:'+col+'"></i></i>')+'</button>';
+}
+function shelfItem(p){
+  const a = D.stock[p.id]?.amount||0, n = a/p.size, full = Math.floor(n+.001), part = n-full > .001, show = full > 4 ? 3 : Math.min(4, full + (part ? 1 : 0)), ic = esc(icon(p)), [c, t] = stockState(p);
+  let e = ''; for(let k=0;k<show;k++) e += '<i'+(part && k===show-1 && full < 4 ? ' class="part"' : '')+'>'+ic+'</i>';
+  if(!show) e = '<i class="'+(isNone(p) ? '' : 'gone')+'">'+ic+'</i>';
+  return '<button class="sitem" onclick="openProd('+p.id+')" aria-label="'+esc(p.name+', '+(isNone(p) ? 'nicht gezählt' : amtText(p, a)))+'"><span class="semo" aria-hidden="true">'+e+(full > 4 ? '<em>×'+fmtDec(full,0)+'</em>' : '')+'</span><span class="sname">'+esc(p.name)+'</span>'+(t ? '<span class="sstate '+c+'">'+esc(t)+'</span>' : '')+'</button>';
+}
 function tplStock(){ return `
-  <input class="input" id="search" type="search" placeholder="${D.products.length} Produkte durchsuchen …" value="${esc(ui.q)}" oninput="ui.q=this.value;updStock()" autocomplete="off">
+  <div class="searchrow"><input class="input" id="search" type="search" placeholder="${D.products.length} Produkte durchsuchen …" value="${esc(ui.q)}" oninput="ui.q=this.value;updStock()" autocomplete="off"><div class="seg viewseg" id="viewSeg"></div></div>
   <div class="chips" id="filterChips"></div>
   <div class="seg seg-sm" id="sortSeg"></div>
   <div id="stockList" class="stack"></div>`; }
@@ -1199,33 +1289,25 @@ function updStock(){
   const test = {all:has, due:p=>dueS.has(p.id), expired:p=>expS.has(p.id), missing:p=>missS.has(p.id), opened:p=>has(p) && (D.stock[p.id]?.opened||0)>0, empty:p=>!isNone(p) && !has(p), none:isNone};
   Object.keys(D.locations).forEach(id => test['loc'+id] = p => p.location_id===+id && has(p));
   const opts = [['all','Alle'],['due','Läuft bald ab'],['expired','Abgelaufen'],['missing','Wird knapp'],['opened','Angebrochen']]
-    .concat(Object.entries(D.locations).map(([id,n])=>['loc'+id, n])).concat([['empty','Leer'],['none','Nicht gezählt']]);
+    .concat(Object.entries(D.locations).map(([id,n])=>['loc'+id, locIcon(n)+' '+n])).concat([['empty','Leer'],['none','Nicht gezählt']]);
   $('filterChips').innerHTML = opts.map(([k,l])=>'<button class="qchip" aria-pressed="'+(ui.filter===k)+'" onclick="ui.filter=\''+k+'\';updStock()">'+esc(l)+'<b>'+D.products.filter(test[k]).length+'</b></button>').join('');
-  $('sortSeg').innerHTML = [['name','A–Z'],['bbd','Ablauf'],['loc','Lagerort'],['val','Wert']].map(([k,l])=>'<button aria-pressed="'+(ui.sort===k)+'" onclick="ui.sort=\''+k+'\';updStock()">'+l+'</button>').join('');
+  $('sortSeg').innerHTML = [['loc','Lagerort'],['name','A–Z'],['bbd','Ablauf'],['val','Wert']].map(([k,l])=>'<button aria-pressed="'+(ui.sort===k)+'" onclick="ui.sort=\''+k+'\';updStock()">'+l+'</button>').join('');
+  const shelf = stockView()==='shelf';
+  $('viewSeg').innerHTML = [['grid','Kacheln','<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'],['shelf','Regal','<path d="M4 3v18M20 3v18M4 10h16M4 18h16M8 10V6h3v4M14 18v-4h3v4"/>']].map(([k,l,d])=>'<button aria-label="'+l+'" aria-pressed="'+((k==='shelf')===shelf)+'" onclick="setView(\''+k+'\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg></button>').join('');
   const q = ui.q.trim().toLowerCase();
-  let list = D.products.filter(p => q ? p.name.toLowerCase().includes(q) : (test[ui.filter]||test.all)(p));
+  let list = D.products.filter(p => q ? p.name.toLowerCase().includes(q) : (test[ui.filter]||test.all)(p) || (shelf && ui.filter==='all' && !isNone(p) && p.min > 0 && !has(p)));   // im Regal bleiben leere Plätze sichtbar
   const bbdN = p => daysUntil(D.stock[p.id]?.bbd) ?? 9999;
   if(ui.sort==='bbd') list.sort((a,b)=>bbdN(a)-bbdN(b));
   if(ui.sort==='val') list.sort((a,b)=>(D.stock[b.id]?.value||0)-(D.stock[a.id]?.value||0));
   const box = $('stockList');
   if(!list.length){ box.innerHTML = '<div class="list"><div class="empty">'+mikeSVG('wave','empty-mk bob')+'<strong>'+(D.products.length ? 'Nichts gefunden' : 'Noch keine Produkte')+'</strong><span>'+(D.products.length ? 'Anderen Filter probieren.' : 'In den Einstellungen Grocy verbinden oder die Demo starten.')+'</span></div></div>'; return; }
+  const wrap = l => shelf ? '<div class="shelf">'+l.map(shelfItem).join('')+'<span class="sitem"><span class="semo"></span></span>'.repeat((3-l.length%3)%3)+'</div>' : '<div class="tiles">'+l.map(stockTile).join('')+'</div>';
   if(ui.sort==='loc'){
     const g = {}; list.forEach(p => { const n = D.locations[p.location_id]||'Ohne Ort'; (g[n] = g[n] || []).push(p); });
-    box.innerHTML = Object.keys(g).sort((a,b)=>a.localeCompare(b,'de')).map(n=>'<div class="group-head">'+esc(n)+' · '+g[n].length+'</div><div class="list">'+g[n].map(stockRow).join('')+'</div>').join('');
-  } else box.innerHTML = '<div class="list">'+list.map(stockRow).join('')+'</div>';
+    box.innerHTML = Object.keys(g).sort((a,b)=>locRank(a)-locRank(b) || a.localeCompare(b,'de')).map(n=>'<div class="loc-head"><span aria-hidden="true">'+locIcon(n)+'</span>'+esc(n)+'<small>'+g[n].length+'</small></div>'+wrap(g[n])).join('');
+  } else box.innerHTML = wrap(list);
 }
 const packCount = p => { const n = (D.stock[p.id]?.amount||0)/p.size; return 'noch '+fmtDec(n,1)+' '+(n===1 ? p.pack : p.packPl); };
-function stockRow(p){
-  if(isNone(p)) return '<div class="row tap">'+glyph(p.id)+'<div class="row-main" onclick="openProd('+p.id+')"><span class="row-title">'+esc(p.name)+'</span><span class="row-sub">wird nicht gezählt</span></div><button class="btn small" onclick="toShop('+p.id+')"'+(onList(p.id)?' disabled':'')+'>'+(onList(p.id)?'Auf der Liste':'Auf die Liste')+'</button></div>';
-  const s = D.stock[p.id] || {amount:0}, n = daysUntil(s.bbd), chips = [];
-  if(n!==null && n<0) chips.push('<span class="chip bad">abgelaufen</span>');
-  else if(n!==null && n<=(cfg.days||5)) chips.push('<span class="chip warn">'+esc(dueText(n))+'</span>');
-  if(p.min && s.amount < p.min) chips.push('<span class="chip info">knapp</span>');
-  if(s.amount > 0 && s.opened > 0) chips.push('<span class="chip ok">offen</span>');
-  const sub = chips.join('') || esc(packsText(p.id, s.amount) || D.locations[p.location_id] || '');
-  return '<div class="row tap">'+glyph(p.id)+'<div class="row-main" onclick="openProd('+p.id+')"><span class="row-title">'+esc(p.name)+'</span><span class="row-sub">'+sub+'</span></div>'+
-    '<div class="stepper"><button aria-label="'+esc(p.pack)+' ausbuchen" onclick="quick('+p.id+',-1)">'+ICON.minus+'</button><span class="row-amt">'+esc(qty(p.id, s.amount))+'<small>'+esc(simplePack(p) ? '' : 'à '+fmtBase(p.size, p.unit, p.unit==='Stk' ? stkLabel(p,p.size) : ''))+'</small></span><button aria-label="'+esc(p.pack)+' einbuchen" onclick="quick('+p.id+',1)">'+ICON.plus+'</button></div></div>';
-}
 
 /* ---------- Einkauf ---------- */
 function tplShop(){ return `
@@ -1656,8 +1738,10 @@ function editProd(pid){
   const packs = Object.entries(D.units).filter(([id,v]) => unitInfo(v.name)[0]==='Stk');
   const packSel = (packs.find(([id,v]) => v.name===p.pack) || packs[0] || [''])[0];
   const opt = (pairs, sel) => pairs.map(([v,l]) => '<option value="'+esc(v)+'"'+(String(v)===String(sel) ? ' selected' : '')+'>'+esc(l)+'</option>').join('');
+  const own = iconFromDesc(p.desc);
   openSheet('Bearbeiten',
     '<label class="field"><span>Name</span><input class="input" id="edName" value="'+esc(p.name)+'"></label>'+
+    '<div class="field"><span>Symbol</span><div style="display:flex;gap:10px;align-items:center"><input class="input" id="edIcon" aria-label="Symbol" autocomplete="off" style="width:64px;flex:none;text-align:center;font-size:24px" value="'+esc(own)+'" placeholder="'+esc(guessIcon(p))+'"><div class="emopick">'+EMO_PICK.map(e=>'<button type="button" onclick="$(\'edIcon\').value=\''+e+'\'">'+e+'</button>').join('')+'</div></div><p class="hint">Leer lassen = automatisch.</p></div>'+
     '<div class="btngrid">'+
       '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="edSize" type="text" inputmode="decimal" value="'+esc(String(+sizeVal.toFixed(3)).replace('.',','))+'"></label>'+
       '<label class="field"><span>Einheit</span><select class="input" id="edUnit">'+opt(units, selUnit)+'</select></label>'+
@@ -1681,14 +1765,14 @@ async function saveProd(pid){
   const min = (parseFloat(String($('edMin').value).replace(',','.')) || 0) * size;
   const code = $('edCode').value.trim(), oldCode = Object.keys(D.barcodes).find(k=>D.barcodes[k]===pid) || '';
   if(code && D.barcodes[code] && D.barcodes[code]!==pid){ toast('Barcode gehört schon zu „'+pname(D.barcodes[code])+'“'); return; }
-  const unitChanged = unit !== p.unit;
+  const unitChanged = unit !== p.unit, desc = descWithIcon(p.desc, oneIcon($('edIcon').value));
   if(unitChanged && (D.stock[pid]?.amount||0) > 0){ toast('Einheit nur bei Bestand 0 änderbar'); return; }
   const btn = $('edSave'); btn.disabled = true; btn.textContent = 'Speichere …';
   if(!isDemo()){
-    try{ await grocySaveProduct(p, {name, loc, grp, unit, size, packId, min, code, oldCode, unitChanged}); }
+    try{ await grocySaveProduct(p, {name, loc, grp, unit, size, packId, min, code, oldCode, unitChanged, desc}); }
     catch(e){ btn.disabled = false; btn.textContent = 'Speichern'; toast(e.config || e.status===undefined && !e.own ? 'Ändern geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return; }
   }
-  Object.assign(p, {name, location_id:loc, group_id:grp, unit, size, pack:pk.name, packPl:pk.plural||pk.name, min});
+  Object.assign(p, {name, location_id:loc, group_id:grp, unit, size, pack:pk.name, packPl:pk.plural||pk.name, min, desc});
   if(unitChanged){ p.stk = ''; p.stkPl = ''; }
   if(code !== oldCode){ if(oldCode) delete D.barcodes[oldCode]; if(code) D.barcodes[code] = pid; }
   D.products.sort((a,b)=>a.name.localeCompare(b.name,'de'));
@@ -1716,6 +1800,7 @@ async function grocySaveProduct(p, v){
   }
   const qp = v.packId || qs, factor = qp===qs ? 1 : +(v.size/f).toFixed(4);
   const body = {name:v.name, location_id:v.loc, product_group_id:v.grp, min_stock_amount:+(v.min/f).toFixed(4), qu_id_purchase:qp};
+  if(v.desc !== undefined && v.desc !== (p.desc||'')) body.description = v.desc;
   if(v.unitChanged) body.qu_id_stock = qs;
   const cp = v.unitChanged ? {qu_id_consume:qs, qu_id_price:qs} : {};
   const variants = [Object.assign({qu_factor_purchase_to_stock:factor}, cp, body), Object.assign({}, cp, body), Object.assign({qu_factor_purchase_to_stock:factor}, body), Object.assign({}, body)];

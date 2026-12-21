@@ -1,6 +1,6 @@
 // Offline-Speicher für die Vorrats-App: liefert die Seite auch ohne Netz aus.
 // Grocy-Anfragen (/api) werden nie zwischengespeichert.
-const CACHE = 'vorrat-v5';
+const CACHE = 'vorrat-v6';
 const FILES = ['./', './vorrat.html'];
 
 self.addEventListener('install', e => {

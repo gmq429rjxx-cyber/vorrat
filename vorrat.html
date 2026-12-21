@@ -231,6 +231,8 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .flow .in{color:var(--ok);font-weight:600}.flow .wst{color:var(--bad);font-weight:600}.flow .z{color:var(--muted)}
 .qrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .legend b{font-size:10px;margin-right:4px}
+.btn.dangerfill{background:var(--bad);border-color:var(--bad);color:#fff}
+.field select:disabled{opacity:.6}
 .legend{flex-wrap:wrap;gap:6px 14px}.legend span{white-space:nowrap}
 .mike-head .glyph{display:grid;flex:none;color:#fff;font-size:var(--t-l);line-height:1}
 .bigstep .val b{font-size:var(--t-d1)}
@@ -276,6 +278,7 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 let mikeSeq = 0;
 const mikeGearSafe = () => '';
 const GEAR_SVG = {};
+const markGoalSeen = id => { try { const l = JSON.parse(localStorage.getItem('kb-goal-seen') || '[]'); if (!l.includes(id)) { l.push(id); localStorage.setItem('kb-goal-seen', JSON.stringify(l.slice(-50))); } } catch (_) {} };
 const MK_C = {body:'#C9773F', dark:'#A95A2A', light:'#F4CDA5', mask:'#EDB384', eye:'#FFF8EF', ink:'#2A1C14', beak:'#E8A23A', lid:'#BC6A35', lidline:'#6E3818'};
 const MK_EL = [37, 46], MK_ER = [63, 46];
 function mikeSVG(mood, cls){
@@ -327,6 +330,7 @@ const MIKE_FACE = {
   sleepy:{eyes:() => MK_SHUT(MK_EL) + MK_SHUT(MK_ER),
     extra:'<text class="mk-z" x="80" y="26" font-size="15" font-weight="700" fill="currentColor">z</text><text class="mk-z" x="90" y="14" font-size="11" font-weight="700" fill="currentColor">z</text>'},
 };
+
 </script>
 <script>
 /* =================================================================
@@ -659,12 +663,16 @@ async function api(path, method='GET', body){
 }
 
 async function loadAll(){
-  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log] = await Promise.all([
+  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log, srvTime] = await Promise.all([
     api('/objects/products'), api('/objects/product_barcodes'), api('/objects/locations'),
     api('/objects/product_groups'), api('/objects/quantity_units'), api('/objects/quantity_unit_conversions').catch(()=>[]),
     api('/stock'), api('/stock/volatile?due_soon_days='+(cfg.days||5)), api('/objects/shopping_list'),
-    api('/objects/stock_log?order=id:desc&limit=800')
+    api('/objects/stock_log?order=id:desc&limit=800'), api('/system/time').catch(()=>null)
   ]);
+  /* Grocy speichert Zeiten in der Zeitzone des Servers (am Pi meist UTC). Abweichung zur Uhr des Handys messen und ausgleichen. */
+  const tl = srvTime && (srvTime.time_local_sqlite3 || srvTime.time_local);
+  const skew = tl && !isNaN(parseTs(tl)) ? Math.round((Date.now() - parseTs(tl).getTime())/900000)*900000 : 0;
+  const fixTs = ts => skew ? localTs(new Date(parseTs(ts).getTime() + skew)) : ts;
   const X = EMPTY();
   bcs.forEach(b => X.barcodes[b.barcode] = +b.product_id);
   locs.forEach(l => X.locations[+l.id] = l.name);
@@ -690,7 +698,16 @@ async function loadAll(){
   X.shop = sl.map(i=>{ const pid = i.product_id ? +i.product_id : null, p = pid && X.products.find(x=>x.id===pid); let a = +i.amount||1;
     if(p && (!i.qu_id || +i.qu_id===p.qs) && p.size) a = Math.max(1, Math.round(a*p.f/p.size*10)/10);   // Lagereinheit → Packungen
     return {id:+i.id, product_id:pid, note:i.note||'', amount:a, done:+i.done===1}; });
-  X.log = log.map(l=>{ const pid = +l.product_id; return {id:+l.id, pid, amount:+l.amount*F(pid), type:l.transaction_type, ts:l.row_created_timestamp, undone:+l.undone===1, spoiled:+l.spoiled===1, val: l.price ? Math.abs(+l.amount)*(+l.price) : null}; });
+  /* Eine Buchung kann in Grocy mehrere Zeilen erzeugen (gleiche Transaktion) – hier zu einer zusammenfassen */
+  const known = new Set(X.products.map(p=>p.id)), byTx = new Map();
+  X.log = [];
+  log.forEach(l=>{
+    const pid = +l.product_id; if(!known.has(pid)) return;
+    const r = {id:+l.id, tx:l.transaction_id || null, pid, amount:+l.amount*F(pid), type:l.transaction_type, ts:fixTs(l.row_created_timestamp), undone:+l.undone===1, spoiled:+l.spoiled===1, val: l.price ? Math.abs(+l.amount)*(+l.price) : null};
+    const key = r.tx ? [r.tx, r.pid, r.type, r.spoiled, r.undone].join('|') : null;
+    if(key && byTx.has(key)){ const a = byTx.get(key); a.amount += r.amount; a.val = (a.val===null || r.val===null) ? null : a.val + r.val; return; }
+    if(key) byTx.set(key, r); X.log.push(r);
+  });
   D = X;
   D.log.forEach(l => { if(l.val===null) l.val = Math.abs(l.amount)*unitPrice(l.pid); });
 }
@@ -742,7 +759,7 @@ function applyLocal(op){
 }
 
 function enqueue(op, silent){
-  applyLocal(op);
+  const before = D.nextLog; applyLocal(op); if(D.nextLog > before) op._logId = D.nextLog - 1;
   if(!isDemo() && op.type!=='undo'){
     const tmp = (op.type==='shopDelete' || op.type==='shopDone') && String(op.id).startsWith('tmp');
     if(op.type==='shopDelete' && tmp) queue = queue.filter(o=>o.tmp!==op.id);
@@ -791,7 +808,7 @@ async function syncAll(manual){
     if(e.config){ if(manual) toast('Bitte zuerst den API-Schlüssel eintragen'); }
     else if(e.status===401) toast('API-Schlüssel ungültig');
     else if(manual) toast('Grocy nicht erreichbar – Buchungen bleiben gespeichert');
-  }finally{ syncing = false; renderAll(); }
+  }finally{ syncing = false; renderAll(); if(online && queue.length) setTimeout(syncAll, 50); }
 }
 
 /* =================================================================
@@ -1082,7 +1099,7 @@ function logRows(list){
     const [t,c] = l.spoiled ? ['weggeworfen','bad'] : (TYPE[l.type]||[l.type,'mute']);
     const amt = l.type==='product-opened' ? qty(l.pid, Math.abs(l.amount)) : (l.amount>0 ? '+' : '')+qty(l.pid, l.amount);
     return '<div class="row">'+glyph(l.pid)+'<div class="row-main" onclick="openProd('+l.pid+')"><span class="row-title">'+esc(pname(l.pid))+'</span><span class="row-sub"><span class="chip '+c+'">'+t+'</span>'+esc(ago(l.ts))+'</span></div>'+
-      '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><span class="row-amt" style="color:'+(l.amount>0 && l.type!=='product-opened' ?'var(--ok)':'var(--fg)')+'">'+esc(amt)+'</span><button class="linkbtn" style="font-size:var(--t-s)" onclick="undoBooking('+l.id+')">Rückgängig</button></div></div>';
+      '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><span class="row-amt" style="color:'+(l.amount>0 && l.type!=='product-opened' ?'var(--ok)':'var(--fg)')+'">'+esc(amt)+'</span><button class="linkbtn" style="font-size:var(--t-s)" onclick="openBooking('+l.id+')">Ändern</button></div></div>';
   }).join('');
 }
 function tplLog(){ return `<div class="seg" id="logSeg"></div><div id="logList" class="stack"></div>`; }
@@ -1103,17 +1120,59 @@ function quick(pid, dir){
   const p = prod(pid), have = D.stock[pid]?.amount||0;
   if(dir<0 && have <= 0){ toast('Nichts mehr da'); return; }
   const amount = dir>0 ? p.size : Math.min(p.size, have);
-  enqueue({type: dir>0 ? 'add' : 'consume', pid, amount});
-  toast((dir>0 ? '+' : '−')+qty(pid, amount)+' '+pname(pid), 'Rückgängig', ()=>enqueue({type: dir>0 ? 'consume' : 'add', pid, amount}));
+  const op = {type: dir>0 ? 'add' : 'consume', pid, amount};
+  enqueue(op);
+  toast((dir>0 ? '+' : '−')+qty(pid, amount)+' '+pname(pid), 'Rückgängig', ()=>undoOp(op));
 }
 function spoilAll(pid){
   const a = D.stock[pid]?.amount||0; if(a<=0) return;
-  enqueue({type:'consume', pid, amount:a, spoiled:true}); toast(qty(pid,a)+' '+pname(pid)+' als entsorgt gebucht', 'Rückgängig', ()=>enqueue({type:'add', pid, amount:a}));
+  const op = {type:'consume', pid, amount:a, spoiled:true};
+  enqueue(op); toast(qty(pid,a)+' '+pname(pid)+' als entsorgt gebucht', 'Rückgängig', ()=>undoOp(op));
 }
-async function undoBooking(id){
-  if(isDemo()){ enqueue({type:'undo', id}); toast('Rückgängig gemacht'); return; }
-  try{ await api('/stock/bookings/'+id+'/undo','POST',{}); toast('Rückgängig gemacht'); syncAll(); }
-  catch(e){ toast(e.config ? 'Nicht verbunden' : 'Geht nur online: '+e.message); }
+/* Buchung löschen = in Grocy rückgängig machen (ganze Transaktion). Bestand wird dadurch korrigiert, es entsteht keine Gegenbuchung. */
+async function undoBooking(id, silent, noSync){
+  const l = D.log.find(x=>x.id===id); if(!l || l.undone) return false;
+  if(isDemo()){ enqueue({type:'undo', id}); if(!silent) toast('Buchung gelöscht'); return true; }
+  try{
+    await api(l.tx ? '/stock/transactions/'+encodeURIComponent(l.tx)+'/undo' : '/stock/bookings/'+id+'/undo', 'POST', {});
+    applyLocal({type:'undo', id}); saveLocal(); renderAll();
+    if(!silent) toast('Buchung gelöscht');
+    if(!noSync) syncAll(); return true;
+  }catch(e){ toast(e.config || e.status===undefined ? 'Löschen geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return false; }
+}
+/* „Rückgängig“ im Hinweis nach einer Schnellbuchung: echte Löschung statt Gegenbuchung */
+async function undoOp(op){
+  if(isDemo()){ if(op._logId){ await undoBooking(op._logId, true); toast('Rückgängig gemacht'); } return; }
+  const pull = () => { const i = queue.indexOf(op); if(i < 0) return false; queue.splice(i,1); applyLocal({type: op.type==='add' ? 'consume' : 'add', pid:op.pid, amount:op.amount}); saveLocal(); renderAll(); toast('Rückgängig gemacht'); return true; };
+  if(!syncing && pull()) return;
+  for(let i=0; i<50 && syncing; i++) await new Promise(r=>setTimeout(r,200));
+  if(pull()) return;
+  const type = op.type==='add' ? 'purchase' : 'consume', t0 = Date.now() - 30*60000;
+  const l = D.log.find(x=>!x.undone && x.pid===op.pid && x.type===type && parseTs(x.ts).getTime() >= t0);
+  if(!l){ toast('Buchung nicht gefunden – bitte im Verlauf löschen'); return; }
+  if(await undoBooking(l.id, true)) toast('Rückgängig gemacht');
+}
+function openBooking(id){
+  const l = D.log.find(x=>x.id===id); if(!l) return;
+  const [t,c] = l.spoiled ? ['weggeworfen','bad'] : (TYPE[l.type]||[l.type,'mute']);
+  const editable = l.type==='purchase' || l.type==='consume';
+  const when = parseTs(l.ts).toLocaleString('de-AT',{weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  openSheet('Buchung',
+    '<div class="mike-head">'+glyph(l.pid)+'<div><b>'+esc(pname(l.pid))+'</b><span>'+esc(when)+' · '+esc(ago(l.ts))+'</span></div></div>'+
+    '<section class="panel"><dl class="facts"><dt>Art</dt><dd><span class="chip '+c+'">'+t+'</span></dd><dt>Menge</dt><dd>'+esc(qty(l.pid, Math.abs(l.amount)))+'</dd>'+(l.val ? '<dt>Wert</dt><dd>'+fmtMoney2(l.val)+'</dd>' : '')+'</dl></section>'+
+    '<div id="bkActs" class="stack" style="gap:8px">'+
+      (editable ? '<button class="btn block" onclick="editBooking('+id+')">Menge ändern</button>' : '')+
+      '<button class="btn danger block" onclick="askDeleteBooking('+id+')">Buchung löschen</button>'+
+    '</div><p class="hint">Löschen macht die Buchung ungeschehen – der Bestand wird automatisch korrigiert, es bleibt keine Gegenbuchung stehen.</p>');
+}
+function askDeleteBooking(id){
+  const l = D.log.find(x=>x.id===id); if(!l) return;
+  $('bkActs').innerHTML = '<p style="margin:0;font-weight:600">Diese Buchung wirklich löschen?</p><div class="btngrid"><button class="btn" onclick="openBooking('+id+')">Abbrechen</button><button class="btn dangerfill" onclick="doDeleteBooking('+id+')">Löschen</button></div>';
+}
+async function doDeleteBooking(id){ if(await undoBooking(id)) closeSheet(); }
+function editBooking(id){
+  const l = D.log.find(x=>x.id===id); if(!l) return;
+  bookSheet(l.pid, null, l.type==='purchase' ? 'add' : 'consume', {replace:id, amount:Math.abs(l.amount), spoiled:l.spoiled});
 }
 
 /* =================================================================
@@ -1165,6 +1224,7 @@ function openProd(pid){
         '<button class="btn" onclick="toShop('+pid+')"'+(onList(pid)?' disabled':'')+'>'+(onList(pid)?'Auf der Liste':'Auf die Liste')+'</button>'+
         '<button class="btn" onclick="prodInventory('+pid+')">Bestand korrigieren</button>'+
       '</div>'+
+      '<div class="btngrid"><button class="btn" onclick="editProd('+pid+')">Bearbeiten</button><button class="btn danger" onclick="askDeleteProd('+pid+')">Produkt löschen</button></div>'+
       '<div class="group-head" style="margin:4px 4px -6px">Buchungen</div><div class="list">'+(logRows(log.slice(0,6)) || '<div class="empty">Keine Buchungen.</div>')+'</div>';
   };
   openSheet(pname(pid), '', {refresh:draw}); draw();
@@ -1188,9 +1248,10 @@ function bookSheet(pid, code, mode, opts){
   opts = opts || {}; scanMode = mode || scanMode;
   const p = pid ? prod(pid) : null, have = pid ? (D.stock[pid]?.amount||0) : 0;
   const consume = scanMode==='consume', canBase = p && !simplePack(p);
-  pending = {pid, code, bbd:'', price:'', spoiled:!!opts.spoiled,
+  pending = {pid, code, bbd:'', price:'', spoiled:!!opts.spoiled, replace:opts.replace || null,
     inPacks: !canBase || !consume,
     val: !canBase || !consume ? 1 : (p.unit==='Stk' ? 1 : Math.min(p.size, have || p.size))};
+  if(opts.amount && p){ const packs = opts.amount/p.size, whole = Math.abs(packs - Math.round(packs)) < 1e-6; pending.inPacks = !canBase || whole; pending.val = pending.inPacks ? +packs.toFixed(3) : opts.amount; }
   openSheet(consume ? 'Ausbuchen' : 'Einbuchen', ''); drawBook();
 }
 function drawBook(){
@@ -1203,10 +1264,11 @@ function drawBook(){
     const opts = p.unit==='Stk' ? [1,2,3,6,10] : p.unit==='g' ? [50,100,250,500,1000] : [100,250,500,1000,1500];
     chips = opts.filter(v => v < p.size*3 && (!consume || v <= have)).map(v=>'<button class="qchip" aria-pressed="'+(P.val===v)+'" onclick="pending.val='+v+';drawBook()">'+esc(qty(P.pid, v))+'</button>').join('');
   }
-  if(consume && p && have) chips += '<button class="qchip" aria-pressed="'+(Math.abs(base-have)<0.001)+'" onclick="pending.inPacks=false;pending.val='+(canBase ? have : have)+';drawBook()">Alles ('+esc(qty(P.pid, have))+')</button>';
-  $('sheetTitle').textContent = consume ? (P.spoiled ? 'Wegwerfen' : 'Ausbuchen') : 'Einbuchen';
+  if(consume && p && have && !P.replace) chips += '<button class="qchip" aria-pressed="'+(Math.abs(base-have)<0.001)+'" onclick="pending.inPacks=false;pending.val='+(canBase ? have : have)+';drawBook()">Alles ('+esc(qty(P.pid, have))+')</button>';
+  $('sheetTitle').textContent = P.replace ? 'Buchung ändern' : consume ? (P.spoiled ? 'Wegwerfen' : 'Ausbuchen') : 'Einbuchen';
   $('sheetBody').innerHTML =
-    '<div class="seg"><button aria-pressed="'+!consume+'" onclick="scanMode=\'add\';bookSheet('+(P.pid||'null')+','+(P.code ? "'"+esc(P.code)+"'" : 'null')+',\'add\')">＋ Einbuchen</button><button aria-pressed="'+consume+'" onclick="scanMode=\'consume\';bookSheet('+(P.pid||'null')+','+(P.code ? "'"+esc(P.code)+"'" : 'null')+',\'consume\')">− Ausbuchen</button></div>'+
+    (P.replace ? '<p class="hint" style="margin:0">Neue Menge eintragen. Die alte Buchung wird dabei gelöscht und durch die neue ersetzt.</p>' : '')+
+    '<div class="seg"'+(P.replace ? ' hidden' : '')+'><button aria-pressed="'+!consume+'" onclick="scanMode=\'add\';bookSheet('+(P.pid||'null')+','+(P.code ? "'"+esc(P.code)+"'" : 'null')+',\'add\')">＋ Einbuchen</button><button aria-pressed="'+consume+'" onclick="scanMode=\'consume\';bookSheet('+(P.pid||'null')+','+(P.code ? "'"+esc(P.code)+"'" : 'null')+',\'consume\')">− Ausbuchen</button></div>'+
     '<div class="mike-head">'+(p ? glyph(P.pid) : '')+'<div><b>'+esc(p ? p.name : 'Barcode '+P.code)+'</b><span>'+(p ? 'Daheim: '+esc(qty(P.pid, have))+(packDef(p) ? ' · '+esc(packDef(p)) : '') : 'Offline – wird bei Verbindung gebucht')+'</span></div></div>'+
     (canBase ? '<div class="seg seg-sm"><button aria-pressed="'+P.inPacks+'" onclick="setPU(true)">in '+esc(p.packPl)+'</button><button aria-pressed="'+!P.inPacks+'" onclick="setPU(false)">in '+(p.unit==='g' ? 'Gramm' : p.unit==='ml' ? 'Milliliter' : 'Stück')+'</button></div>' : '')+
     '<div class="bigstep stepper"><button aria-label="Weniger" onclick="stepAmount(-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(valTxt)+'</b><span>'+esc(valSub)+'</span></div><button aria-label="Mehr" onclick="stepAmount(1)">'+ICON.plus+'</button></div>'+
@@ -1215,7 +1277,7 @@ function drawBook(){
       ? '<div class="btngrid"><label class="field"><span>Ablaufdatum</span><input class="input" type="date" value="'+esc(P.bbd)+'" oninput="pending.bbd=this.value"></label><label class="field"><span>Preis pro '+esc(p ? p.pack : 'Packung')+'</span><input class="input" type="number" step="0.01" min="0" inputmode="decimal" value="'+esc(P.price)+'" placeholder="optional" oninput="pending.price=this.value"></label></div>'
       : '<label class="hint" style="display:flex;gap:10px;align-items:center"><input type="checkbox" '+(P.spoiled?'checked':'')+' onchange="pending.spoiled=this.checked;$(\'sheetTitle\').textContent=this.checked?\'Wegwerfen\':\'Ausbuchen\'" style="width:20px;height:20px"> verdorben / weggeworfen</label>')+
     '<button class="btn primary block" onclick="confirmBooking()">'+(consume ? esc(qty(P.pid, base).replace('−',''))+' ausbuchen' : (p ? '+'+esc(qty(P.pid, base)) : fmtDec(P.val,1)+' ×')+' einbuchen')+'</button>'+
-    '<button class="btn block" onclick="confirmBooking(true)">Buchen &amp; nächstes scannen</button>';
+    (P.replace ? '' : '<button class="btn block" onclick="confirmBooking(true)">Buchen &amp; nächstes scannen</button>');
 }
 function setPU(inPacks){
   const P = pending, p = prod(P.pid); if(P.inPacks===inPacks) return;
@@ -1228,20 +1290,156 @@ function stepAmount(d){
   else { const st = baseStep(p, d>0 ? P.val : P.val-1); P.val = Math.max(st, Math.round((P.val + d*st)/st)*st); }
   drawBook();
 }
-function confirmBooking(next){
+let booking = false;
+async function confirmBooking(next){
+  if(booking) return;
   const P = pending, p = P.pid ? prod(P.pid) : null, consume = scanMode==='consume';
   const price = parseFloat(String(P.price).replace(',','.')) || null, bbd = P.bbd || null;
   if(p){
-    const amount = P.inPacks ? P.val*p.size : P.val, have = D.stock[P.pid]?.amount||0;
+    const amount = P.inPacks ? P.val*p.size : P.val;
+    if(P.replace){
+      const old = D.log.find(l=>l.id===P.replace), have0 = D.stock[P.pid]?.amount||0;
+      const haveAfter = have0 - (old ? old.amount : 0);   // Bestand, wenn die alte Buchung weg ist
+      if(consume && amount > haveAfter + 0.001){ toast('Nur '+qty(P.pid, haveAfter)+' verfügbar'); return; }
+      if(!consume && haveAfter < -0.001){ toast('Davon ist schon etwas verbraucht – bitte zuerst diese Buchungen ändern'); return; }
+      booking = true; const ok = await undoBooking(P.replace, true, true); booking = false;
+      if(!ok) return;
+    }
+    const have = D.stock[P.pid]?.amount||0;
     if(consume && amount > have + 0.001){ toast('Nur '+qty(P.pid, have)+' daheim'); return; }
-    enqueue(consume ? {type:'consume', pid:P.pid, amount:Math.min(amount, have), spoiled:P.spoiled} : {type:'add', pid:P.pid, amount, bbd, price}, true);
-    toast((consume ? (P.spoiled ? 'Weggeworfen: ' : 'Ausgebucht: ') : 'Eingebucht: ') + qty(P.pid, amount).replace('−','') + ' ' + p.name);
+    const op = consume ? {type:'consume', pid:P.pid, amount:Math.min(amount, have), spoiled:P.spoiled} : {type:'add', pid:P.pid, amount, bbd, price};
+    enqueue(op, true);
+    if(P.replace) toast('Buchung geändert: '+qty(P.pid, amount).replace('−','')+' '+p.name);
+    else toast((consume ? (P.spoiled ? 'Weggeworfen: ' : 'Ausgebucht: ') : 'Eingebucht: ') + qty(P.pid, amount).replace('−','') + ' ' + p.name, 'Rückgängig', ()=>undoOp(op));
   } else {
     enqueue(consume ? {type:'consumeBarcode', code:P.code, amount:P.val, spoiled:P.spoiled} : {type:'addBarcode', code:P.code, amount:P.val, bbd, price}, true);
     toast('Vorgemerkt: '+P.val+' × '+P.code);
   }
   pending = null; renderAll();
   if(next) openScan(); else closeSheet();
+}
+
+/* ---------- Produkt bearbeiten ---------- */
+const baseOf = u => (u==='kg' || u==='g') ? 'g' : (u==='l' || u==='ml') ? 'ml' : 'Stk';
+function editProd(pid){
+  const p = prod(pid); if(!p) return;
+  const have = D.stock[pid]?.amount||0, locked = have > 0;
+  const code = Object.keys(D.barcodes).find(k=>D.barcodes[k]===pid) || '';
+  let selUnit = 'Stk', sizeVal = p.size;
+  if(p.unit==='g'){ if(p.size >= 1000 && p.size % 100 === 0){ selUnit = 'kg'; sizeVal = p.size/1000; } else selUnit = 'g'; }
+  if(p.unit==='ml'){ if(p.size >= 1000 && p.size % 100 === 0){ selUnit = 'l'; sizeVal = p.size/1000; } else selUnit = 'ml'; }
+  const units = [['kg','kg'],['g','g'],['l','l'],['ml','ml'],['Stk','Stück']].filter(([k]) => !locked || baseOf(k)===p.unit);
+  const packs = Object.entries(D.units).filter(([id,v]) => unitInfo(v.name)[0]==='Stk');
+  const packSel = (packs.find(([id,v]) => v.name===p.pack) || packs[0] || [''])[0];
+  const opt = (pairs, sel) => pairs.map(([v,l]) => '<option value="'+esc(v)+'"'+(String(v)===String(sel) ? ' selected' : '')+'>'+esc(l)+'</option>').join('');
+  openSheet('Bearbeiten',
+    '<label class="field"><span>Name</span><input class="input" id="edName" value="'+esc(p.name)+'"></label>'+
+    '<div class="btngrid">'+
+      '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="edSize" type="text" inputmode="decimal" value="'+esc(String(+sizeVal.toFixed(3)).replace('.',','))+'"></label>'+
+      '<label class="field"><span>Einheit</span><select class="input" id="edUnit">'+opt(units, selUnit)+'</select></label>'+
+      '<label class="field"><span>Verpackung</span><select class="input" id="edPack">'+opt(packs.map(([id,v])=>[id, v.name]), packSel)+'</select></label>'+
+      '<label class="field"><span>Mindestbestand (Pkg.)</span><input class="input" id="edMin" type="text" inputmode="decimal" value="'+esc(String(p.size ? +(p.min/p.size).toFixed(2) : 0).replace('.',','))+'"></label>'+
+      '<label class="field"><span>Lagerort</span><select class="input" id="edLoc">'+opt(Object.entries(D.locations), p.location_id)+'</select></label>'+
+      '<label class="field"><span>Kategorie</span><select class="input" id="edGroup">'+opt([['','– keine –']].concat(Object.entries(D.groups)), p.group_id||'')+'</select></label>'+
+    '</div>'+
+    '<label class="field"><span>Barcode</span><input class="input" id="edCode" inputmode="numeric" value="'+esc(code)+'" placeholder="leer = ohne Barcode"></label>'+
+    (locked ? '<p class="hint">Die Grundeinheit (Gewicht, Volumen, Stück) lässt sich nur ändern, wenn nichts mehr im Bestand ist.</p>' : '')+
+    '<button class="btn primary block" id="edSave" onclick="saveProd('+pid+')">Speichern</button>'+
+    '<button class="btn block" onclick="openProd('+pid+')">Abbrechen</button>');
+}
+async function saveProd(pid){
+  const p = prod(pid); if(!p) return;
+  const name = $('edName').value.trim(); if(!name){ toast('Bitte einen Namen eingeben'); return; }
+  const rawSize = parseFloat(String($('edSize').value).replace(',','.')); if(!(rawSize > 0)){ toast('Bitte den Inhalt angeben'); return; }
+  const sel = $('edUnit').value, unit = baseOf(sel), size = (sel==='kg' || sel==='l') ? rawSize*1000 : rawSize;
+  const packId = +$('edPack').value || null, pk = (packId && D.units[packId]) || {name:p.pack, plural:p.packPl};
+  const loc = +$('edLoc').value, grp = $('edGroup').value ? +$('edGroup').value : null;
+  const min = (parseFloat(String($('edMin').value).replace(',','.')) || 0) * size;
+  const code = $('edCode').value.trim(), oldCode = Object.keys(D.barcodes).find(k=>D.barcodes[k]===pid) || '';
+  if(code && D.barcodes[code] && D.barcodes[code]!==pid){ toast('Barcode gehört schon zu „'+pname(D.barcodes[code])+'“'); return; }
+  const unitChanged = unit !== p.unit;
+  if(unitChanged && (D.stock[pid]?.amount||0) > 0){ toast('Einheit nur bei Bestand 0 änderbar'); return; }
+  const btn = $('edSave'); btn.disabled = true; btn.textContent = 'Speichere …';
+  if(!isDemo()){
+    try{ await grocySaveProduct(p, {name, loc, grp, unit, size, packId, min, code, oldCode, unitChanged}); }
+    catch(e){ btn.disabled = false; btn.textContent = 'Speichern'; toast(e.config || e.status===undefined && !e.own ? 'Ändern geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return; }
+  }
+  Object.assign(p, {name, location_id:loc, group_id:grp, unit, size, pack:pk.name, packPl:pk.plural||pk.name, min});
+  if(unitChanged){ p.stk = ''; p.stkPl = ''; }
+  if(code !== oldCode){ if(oldCode) delete D.barcodes[oldCode]; if(code) D.barcodes[code] = pid; }
+  D.products.sort((a,b)=>a.name.localeCompare(b.name,'de'));
+  if(isDemo()) D.vol = computeVol(D);
+  saveLocal(); renderAll(); openProd(pid); toast('Gespeichert');
+  if(!isDemo()) syncAll();
+}
+async function grocySaveProduct(p, v){
+  const ids = Object.keys(D.units).map(Number);
+  let qs = p.qs, f = p.f || 1;
+  if(v.unitChanged){
+    const baseId = v.unit==='Stk' ? ids.find(id => /^(stk|stück|stueck|st)\.?$/i.test(D.units[id].name)) : ids.find(id => { const [u,ff] = unitInfo(D.units[id].name); return u===v.unit && ff===1; });
+    if(!baseId && v.unit!=='Stk'){ const e = new Error('In Grocy fehlt die Einheit „'+(v.unit==='g' ? 'g' : 'ml')+'“'); e.own = true; throw e; }
+    qs = baseId || v.packId || qs; f = 1;
+  }
+  const qp = v.packId || qs, factor = qp===qs ? 1 : +(v.size/f).toFixed(4);
+  const body = {name:v.name, location_id:v.loc, product_group_id:v.grp, min_stock_amount:+(v.min/f).toFixed(4), qu_id_purchase:qp};
+  if(v.unitChanged) body.qu_id_stock = qs;
+  const cp = v.unitChanged ? {qu_id_consume:qs, qu_id_price:qs} : {};
+  const variants = [Object.assign({qu_factor_purchase_to_stock:factor}, cp, body), Object.assign({}, cp, body), Object.assign({qu_factor_purchase_to_stock:factor}, body), Object.assign({}, body)];
+  let used = -1, lastErr = null;
+  for(let k=0; k<variants.length && used<0; k++){
+    try{ await api('/objects/products/'+p.id, 'PUT', variants[k]); used = k; }
+    catch(e){ lastErr = e; if(e.status!==400) throw e; }
+  }
+  if(used < 0) throw lastErr;
+  if(qp!==qs){
+    const convs = await api('/objects/quantity_unit_conversions').catch(()=>[]);
+    const c = (convs||[]).find(c => +c.product_id===p.id && +c.from_qu_id===qp && +c.to_qu_id===qs);
+    if(c){ if(Math.abs(+c.factor - factor) > 1e-6) await api('/objects/quantity_unit_conversions/'+c.id, 'PUT', {factor}); }
+    else if(used===1 || used===3) await api('/objects/quantity_unit_conversions', 'POST', {product_id:p.id, from_qu_id:qp, to_qu_id:qs, factor});
+  }
+  if(v.code !== v.oldCode){
+    const bcs = await api('/objects/product_barcodes');
+    if(v.oldCode){ const b = bcs.find(b => +b.product_id===p.id && b.barcode===v.oldCode); if(b) await api('/objects/product_barcodes/'+b.id, 'DELETE'); }
+    if(v.code) await api('/objects/product_barcodes', 'POST', {product_id:p.id, barcode:v.code});
+  }
+  p.qs = qs; p.qp = qp; p.f = f;
+}
+
+/* ---------- Produkt löschen ---------- */
+function askDeleteProd(pid){
+  const p = prod(pid); if(!p) return;
+  const have = D.stock[pid]?.amount||0, nLog = D.log.filter(l=>l.pid===pid).length;
+  openSheet('Produkt löschen',
+    '<div class="mike-head">'+glyph(pid)+'<div><b>'+esc(p.name)+'</b><span>'+(have ? 'Bestand: '+esc(qty(pid, have)) : 'kein Bestand')+'</span></div></div>'+
+    '<p style="margin:0">Das Produkt wird endgültig gelöscht – samt Bestand, Barcode, Einträgen auf der Einkaufsliste'+(nLog ? ' und '+nLog+' Buchungen im Verlauf' : '')+'. Das lässt sich nicht rückgängig machen.</p>'+
+    '<button class="btn dangerfill block" id="delBtn" onclick="deleteProduct('+pid+')">Endgültig löschen</button>'+
+    '<button class="btn block" onclick="openProd('+pid+')">Abbrechen</button>');
+}
+function dropLocal(pid){
+  D.products = D.products.filter(x=>x.id!==pid); delete D.stock[pid];
+  Object.keys(D.barcodes).forEach(k=>{ if(D.barcodes[k]===pid) delete D.barcodes[k]; });
+  D.shop = D.shop.filter(i=>i.product_id!==pid); D.log = D.log.filter(l=>l.pid!==pid);
+  queue = queue.filter(o=>o.pid!==pid);
+  if(isDemo()) D.vol = computeVol(D); else { ['due','expired','missing'].forEach(k=>D.vol[k] = D.vol[k].filter(x=>x.pid!==pid)); }
+}
+async function deleteProduct(pid){
+  const p = prod(pid); if(!p) return;
+  const btn = $('delBtn'); if(btn){ btn.disabled = true; btn.textContent = 'Lösche …'; }
+  if(!isDemo()){
+    try{
+      queue = queue.filter(o=>o.pid!==pid); saveLocal();
+      if((D.stock[pid]?.amount||0) > 0) await api('/stock/products/'+pid+'/inventory', 'POST', {new_amount:0}).catch(()=>{});
+      const [sl, bcs] = await Promise.all([api('/objects/shopping_list'), api('/objects/product_barcodes')]);
+      for(const i of sl.filter(i=>+i.product_id===pid)) await api('/objects/shopping_list/'+i.id, 'DELETE');
+      for(const b of bcs.filter(b=>+b.product_id===pid)) await api('/objects/product_barcodes/'+b.id, 'DELETE');
+      await api('/objects/products/'+pid, 'DELETE');
+    }catch(e){
+      if(btn){ btn.disabled = false; btn.textContent = 'Endgültig löschen'; }
+      toast(e.config || e.status===undefined ? 'Löschen geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); syncAll(); return;
+    }
+  }
+  dropLocal(pid); saveLocal(); closeSheet(); renderAll(); toast('„'+p.name+'“ gelöscht');
+  if(!isDemo()) syncAll();
 }
 
 /* ---------- Scannen ---------- */

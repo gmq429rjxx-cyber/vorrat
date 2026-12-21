@@ -757,12 +757,13 @@ async function loadAll(){
     return {id:+i.id, product_id:pid, note:i.note||'', amount:a, done:+i.done===1}; });
   /* Eine Buchung kann in Grocy mehrere Zeilen erzeugen (gleiche Transaktion) – hier zu einer zusammenfassen */
   const known = new Set(X.products.map(p=>p.id)), byTx = new Map();
-  X.log = [];
+  X.log = []; X.edits = [];
   log.forEach(l=>{
     const pid = +l.product_id; if(!known.has(pid)) return;
-    const r = {id:+l.id, tx:l.transaction_id || null, pid, amount:+l.amount*F(pid), type:l.transaction_type, ts:fixTs(l.row_created_timestamp), undone:+l.undone===1, spoiled:+l.spoiled===1, val: l.price ? Math.abs(+l.amount)*(+l.price) : null};
+    if(/^stock-edit/.test(l.transaction_type)){ if(+l.undone!==1 && l.transaction_type==='stock-edit-new') X.edits.push({id:+l.id, tx:l.transaction_id, sid:l.stock_id}); return; }
+    const r = {id:+l.id, tx:l.transaction_id || null, pid, amount:+l.amount*F(pid), type:l.transaction_type, ts:fixTs(l.row_created_timestamp), undone:+l.undone===1, spoiled:+l.spoiled===1, sids:[l.stock_id], val: l.price ? Math.abs(+l.amount)*(+l.price) : null};
     const key = r.tx ? [r.tx, r.pid, r.type, r.spoiled, r.undone].join('|') : null;
-    if(key && byTx.has(key)){ const a = byTx.get(key); a.amount += r.amount; a.val = (a.val===null || r.val===null) ? null : a.val + r.val; return; }
+    if(key && byTx.has(key)){ const a = byTx.get(key); a.amount += r.amount; a.sids.push(l.stock_id); a.val = (a.val===null || r.val===null) ? null : a.val + r.val; return; }
     if(key) byTx.set(key, r); X.log.push(r);
   });
   D = X;
@@ -830,7 +831,7 @@ function enqueue(op, silent){
 async function runOp(op){
   const p = op.pid ? prod(op.pid) : null;
   const g = a => p ? +(a/(p.f||1)).toFixed(4) : a;                        // Grundeinheit → Grocy-Lagereinheit
-  const gp = pr => p && pr ? +(pr/(p.size/(p.f||1))).toFixed(4) : pr;     // Preis/Packung → Preis/Lagereinheit
+  const gp = pr => p && pr ? +(pr/(p.size/(p.f||1))).toFixed(7) : pr;     // Preis/Packung → Preis/Lagereinheit
   const extras = b => { if(op.bbd) b.best_before_date = op.bbd; if(op.price) b.price = gp(op.price); return b; };
   switch(op.type){
     case 'add': {
@@ -1288,11 +1289,102 @@ function spoilAll(pid){
   enqueue(op); toast(qty(pid,a)+' '+pname(pid)+' als entsorgt gebucht', 'Rückgängig', ()=>undoOp(op));
 }
 /* Buchung löschen = in Grocy rückgängig machen (ganze Transaktion). Bestand wird dadurch korrigiert, es entsteht keine Gegenbuchung. */
+/* ---------- Einzelne Bestände (Grocy: stock entries) ---------- */
+const fetchEntries = pid => api('/stock/products/'+pid+'/entries');
+const sumEntries = a => (a||[]).reduce((t,e)=>t+(+e.amount||0), 0);
+const putEntry = (e, bbd, price) => api('/stock/entry/'+e.id, 'PUT', {amount:+e.amount, best_before_date:bbd || NEVER, price, open:+e.open===1, purchased_date:e.purchased_date, location_id:e.location_id, shopping_location_id:e.shopping_location_id, note:e.note});
+/* Buchung in Grocy rückgängig machen und danach prüfen, ob der Bestand stimmt.
+   Grocy fasst gleiche Einkäufe zusammen und würde sonst beim Löschen des einen auch den anderen entfernen.
+   Wurden Datum oder Preis später geändert, muss diese Änderung zuerst zurück und danach wieder drauf. */
+async function serverUndo(l){
+  const p = prod(l.pid), f = (p && p.f) || 1, undo = () => api(l.tx ? '/stock/transactions/'+encodeURIComponent(l.tx)+'/undo' : '/stock/bookings/'+l.id+'/undo', 'POST', {});
+  const before = await fetchEntries(l.pid), target = Math.max(0, sumEntries(before) - l.amount/f), sids = new Set(l.sids||[]);
+  const snap = before.find(e=>sids.has(e.stock_id)) || before[0] || null;
+  const edits = (D.edits||[]).filter(e => e.id > l.id && sids.has(e.sid)).sort((a,b)=>b.id-a.id);
+  let err = null, touched = false;
+  if(l.type==='product-opened') return undo();
+  try{ for(const e of edits){ await api('/stock/transactions/'+encodeURIComponent(e.tx)+'/undo', 'POST', {}); touched = true; } await undo(); }catch(e){ err = e; }
+  if(err && !touched) throw err;
+  let now = await fetchEntries(l.pid);
+  if(touched && snap){ for(const e of now.filter(e=>sids.has(e.stock_id))) await putEntry(e, snap.best_before_date, snap.price===null || snap.price==='' ? null : +snap.price); now = await fetchEntries(l.pid); }
+  const want = err ? sumEntries(before) : target;
+  if(Math.abs(sumEntries(now) - want) > 0.001){
+    const b = {new_amount:+want.toFixed(4)};
+    if(snap){ b.best_before_date = snap.best_before_date || NEVER; if(snap.price!==null && snap.price!=='') b.price = +snap.price; if(snap.location_id) b.location_id = +snap.location_id; }
+    await api('/stock/products/'+l.pid+'/inventory', 'POST', b);
+  }
+  if(err) throw err;
+}
+const batches = {};      // pid → {key, list:[{e, amount, bbd, price}]}  (amount in Grundeinheit, price pro Packung)
+async function loadBatches(pid){
+  const p = prod(pid), st = D.stock[pid]; if(!p) return [];
+  if(isDemo()) return st && st.amount ? [{e:null, amount:st.amount, bbd:st.bbd, price:st.value ? st.value/st.amount*p.size : null}] : [];
+  const f = p.f || 1;
+  return (await fetchEntries(pid)).map(e => ({e, amount:+e.amount*f, bbd:e.best_before_date, price:e.price===null || e.price==='' ? null : +e.price*p.size/f}));
+}
+const batchKey = pid => (D.stock[pid]?.amount||0)+'|'+(D.stock[pid]?.bbd||'')+'|'+(D.stock[pid]?.value||0);
+const hasDate = b => b && !String(b).startsWith('2999');
+function batchBox(pid){
+  const p = prod(pid); if(!((D.stock[pid]?.amount||0) > 0)) return '';
+  const c = batches[pid], fresh = c && c.key===batchKey(pid);
+  if(!fresh && !(c && c.loading)){
+    batches[pid] = {key:'', loading:true, list:c ? c.list : []};
+    loadBatches(pid).then(list => { batches[pid] = {key:batchKey(pid), list}; const box = $('batchBox'); if(box && +box.dataset.pid===pid) box.innerHTML = batchRows(pid); })
+      .catch(() => { batches[pid] = {key:batchKey(pid), list:[], off:true}; const box = $('batchBox'); if(box && +box.dataset.pid===pid) box.innerHTML = batchRows(pid); });
+  }
+  return '<div class="group-head" style="margin:4px 4px -6px">Im Bestand</div><div class="list" id="batchBox" data-pid="'+pid+'">'+batchRows(pid)+'</div>';
+}
+function batchRows(pid){
+  const p = prod(pid), c = batches[pid]; if(!p) return '';
+  if(!c || (c.loading && !c.list.length)) return '<div class="empty">Lade …</div>';
+  if(c.off) return '<div class="empty">Datum und Preis lassen sich nur mit Verbindung zu Grocy ändern.</div>';
+  return c.list.map((b,i) => '<div class="row"><div class="row-main"><span class="row-title">'+esc(qty(pid, b.amount))+(packsText(pid, b.amount) ? ' · '+esc(packsText(pid, b.amount)) : '')+'</span><span class="row-sub">'+(p.never ? 'läuft nicht ab' : hasDate(b.bbd) ? 'bis '+esc(fmtDate(b.bbd)) : 'kein Ablaufdatum')+' · '+(b.price ? esc(fmtMoney2(b.price))+' pro '+esc(p.pack) : 'kein Preis')+'</span></div><button class="btn small" onclick="editBatch('+pid+','+i+')">Ändern</button></div>').join('');
+}
+let batchBusy = false;
+function editBatch(pid, i){
+  const p = prod(pid), b = batches[pid] && batches[pid].list[i]; if(!p || !b) return;
+  if(queue.some(o=>o.pid===pid)){ toast('Erst werden noch Buchungen übertragen – gleich nochmal probieren'); syncAll(); return; }
+  openSheet('Datum & Preis',
+    '<div class="mike-head">'+glyph(pid)+'<div><b>'+esc(p.name)+'</b><span>'+esc(qty(pid, b.amount))+' im Bestand</span></div></div>'+
+    '<div class="btngrid">'+(p.never ? '<div class="field"><span>Ablaufdatum</span><div class="input" style="display:flex;align-items:center;color:var(--muted)">läuft nicht ab</div></div>'
+      : '<label class="field"><span>Ablaufdatum (leer = keines)</span><input class="input" type="date" id="btBbd" value="'+(hasDate(b.bbd) ? esc(String(b.bbd).slice(0,10)) : '')+'"></label>')+
+    '<label class="field"><span>Preis pro '+esc(p.pack)+'</span><input class="input" type="text" inputmode="decimal" id="btPrice" placeholder="optional" value="'+(b.price ? esc(b.price.toFixed(2).replace('.',',')) : '')+'"></label></div>'+
+    '<p class="hint">Gilt für diese '+esc(qty(pid, b.amount))+'. Die Menge änderst du im Verlauf oder mit „Bestand korrigieren“.</p>'+
+    '<button class="btn primary block" id="btSave" onclick="saveBatch('+pid+','+i+')">Speichern</button><button class="btn block" onclick="openProd('+pid+')">Abbrechen</button>');
+}
+async function saveBatch(pid, i){
+  const p = prod(pid), b = batches[pid] && batches[pid].list[i]; if(!p || !b || batchBusy) return;
+  const raw = $('btPrice').value.trim(), price = raw==='' ? null : parseFloat(raw.replace(',','.'));
+  if(price!==null && !(price >= 0)){ toast('Preis nicht verstanden, z. B. 2,49'); return; }
+  const bbd = p.never ? NEVER : ($('btBbd').value || NEVER);
+  if(isDemo()){ const st = D.stock[pid]; st.bbd = bbd; st.value = price===null ? 0 : st.amount/p.size*price; D.vol = computeVol(D); }
+  else {
+    batchBusy = true; $('btSave').disabled = true; $('btSave').textContent = 'Speichere …';
+    try{
+      const cur = (await fetchEntries(pid)).find(e=>+e.id===+b.e.id);           // aktuelle Menge holen, falls inzwischen gebucht wurde
+      if(!cur) throw Object.assign(new Error('Dieser Bestand ist inzwischen aufgebraucht'), {status:400});
+      await putEntry(cur, bbd, price===null ? null : +(price/(p.size/(p.f||1))).toFixed(6));
+    }catch(e){ batchBusy = false; if($('btSave')){ $('btSave').disabled = false; $('btSave').textContent = 'Speichern'; } toast(e.config || e.status===undefined ? 'Ändern geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return; }
+    batchBusy = false;
+  }
+  delete batches[pid]; saveLocal();
+  if(!isDemo()) await syncAll();
+  renderAll(); openProd(pid); toast('Gespeichert');
+}
+/* Zu welchem Bestand gehört die Buchung? Gibt es nur einen, ist es der. */
+const batchOf = (l, list) => { const i = list.findIndex(b=>b.e && (l.sids||[]).includes(b.e.stock_id)); return i < 0 && list.length===1 ? 0 : i; };
+async function editBookingBatch(id){
+  const l = D.log.find(x=>x.id===id); if(!l) return;
+  let list; try{ list = await loadBatches(l.pid); }catch(e){ toast('Ändern geht nur mit Verbindung zu Grocy'); return; }
+  const i = batchOf(l, list);
+  if(i < 0 || !list[i]){ toast('Davon ist nichts mehr im Bestand'); return; }
+  batches[l.pid] = {key:batchKey(l.pid), list}; editBatch(l.pid, i);
+}
 async function undoBooking(id, silent, noSync){
   const l = D.log.find(x=>x.id===id); if(!l || l.undone) return false;
   if(isDemo()){ enqueue({type:'undo', id}); if(!silent) toast('Buchung gelöscht'); return true; }
   try{
-    await api(l.tx ? '/stock/transactions/'+encodeURIComponent(l.tx)+'/undo' : '/stock/bookings/'+id+'/undo', 'POST', {});
+    await serverUndo(l);
     applyLocal({type:'undo', id}); saveLocal(); renderAll();
     if(!silent) toast('Buchung gelöscht');
     if(!noSync) syncAll(); return true;
@@ -1319,6 +1411,7 @@ function openBooking(id){
     '<div class="mike-head">'+glyph(l.pid)+'<div><b>'+esc(pname(l.pid))+'</b><span>'+esc(when)+' · '+esc(ago(l.ts))+'</span></div></div>'+
     '<section class="panel"><dl class="facts"><dt>Art</dt><dd><span class="chip '+c+'">'+t+'</span></dd><dt>Menge</dt><dd>'+esc(qty(l.pid, Math.abs(l.amount)))+'</dd>'+(l.val ? '<dt>Wert</dt><dd>'+fmtMoney2(l.val)+'</dd>' : '')+'</dl></section>'+
     '<div id="bkActs" class="stack" style="gap:8px">'+
+      (l.type==='purchase' ? '<button class="btn primary block" onclick="editBookingBatch('+id+')">Datum &amp; Preis ändern</button>' : '')+
       (editable ? '<button class="btn block" onclick="editBooking('+id+')">Menge ändern</button>' : '')+
       '<button class="btn danger block" onclick="askDeleteBooking('+id+')">Buchung löschen</button>'+
     '</div><p class="hint">Löschen macht die Buchung ungeschehen – der Bestand wird automatisch korrigiert, es bleibt keine Gegenbuchung stehen.</p>');
@@ -1328,9 +1421,12 @@ function askDeleteBooking(id){
   $('bkActs').innerHTML = '<p style="margin:0;font-weight:600">Diese Buchung wirklich löschen?</p><div class="btngrid"><button class="btn" onclick="openBooking('+id+')">Abbrechen</button><button class="btn dangerfill" onclick="doDeleteBooking('+id+')">Löschen</button></div>';
 }
 async function doDeleteBooking(id){ if(await undoBooking(id)) closeSheet(); }
-function editBooking(id){
+async function editBooking(id){
   const l = D.log.find(x=>x.id===id); if(!l) return;
+  let keep = null;
+  if(l.type==='purchase'){ try{ const list = await loadBatches(l.pid); keep = list[batchOf(l, list)]; }catch(e){} }
   bookSheet(l.pid, null, l.type==='purchase' ? 'add' : 'consume', {replace:id, amount:Math.abs(l.amount), spoiled:l.spoiled});
+  if(keep && pending){ pending.bbd = hasDate(keep.bbd) ? String(keep.bbd).slice(0,10) : ''; pending.price = keep.price ? keep.price.toFixed(2) : ''; drawBook(); }
 }
 
 /* =================================================================
@@ -1397,6 +1493,7 @@ function openProd(pid){
         '<button class="btn" onclick="prodInventory('+pid+')">Bestand korrigieren</button>'+
       '</div>'+
       '<div class="btngrid"><button class="btn" onclick="editProd('+pid+')">Bearbeiten</button><button class="btn danger" onclick="askDeleteProd('+pid+')">Produkt löschen</button></div>'+
+      batchBox(pid)+
       '<div class="group-head" style="margin:4px 4px -6px">Buchungen</div><div class="list">'+(logRows(log.slice(0,6)) || '<div class="empty">Keine Buchungen.</div>')+'</div>';
   };
   openSheet(pname(pid), '', {refresh:draw}); draw();

@@ -1490,19 +1490,70 @@ function showNew(code){
   const opts = (obj, none, filter) => (none ? '<option value="">'+none+'</option>' : '') + Object.entries(obj).filter(([id,v])=>!filter || filter(v)).map(([id,v])=>'<option value="'+id+'">'+esc(typeof v==='string'?v:v.name)+'</option>').join('');
   openSheet('Neues Produkt',
     '<p class="hint">Barcode '+esc(code)+' ist noch unbekannt. Einmal anlegen, ab dann reicht der Scan.</p>'+
-    '<div class="field"><span>Name</span><div style="display:flex;gap:8px"><input class="input" id="newName" placeholder="z. B. Vollmilch">'+(isDemo()?'':'<button class="btn" onclick="lookupName()">Vorschlag</button>')+'</div></div>'+
+    '<div id="offInfo" class="panel" style="display:flex;gap:12px;align-items:center;padding:12px"><span class="hint" style="margin:0">Suche im Internet nach dem Produkt …</span></div>'+
+    '<div class="field"><span>Name</span><div style="display:flex;gap:8px"><input class="input" id="newName" placeholder="z. B. Vollmilch"><button class="btn" onclick="lookupName(true)">Nachschlagen</button></div></div>'+
     '<div class="btngrid">'+
-      '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="newSize" type="number" min="0" step="any" inputmode="decimal" value="1"></label>'+
+      '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="newSize" type="text" inputmode="decimal" value="1"></label>'+
       '<label class="field"><span>Einheit</span><select class="input" id="newUnit"><option value="kg">kg</option><option value="g">g</option><option value="l" selected>l</option><option value="ml">ml</option><option value="Stk">Stück</option></select></label>'+
       '<label class="field"><span>Verpackung</span><select class="input" id="newPack">'+opts(D.units, null, v => unitInfo(v.name)[0]==='Stk').replace(/(<option value="\d+")(>Packung<)/, '$1 selected$2')+'</select></label>'+
-      '<label class="field"><span>Mindestbestand</span><input class="input" id="newMin" type="number" min="0" step="1" value="0" placeholder="Packungen"></label>'+
+      '<label class="field"><span>Mindestbestand</span><input class="input" id="newMin" type="text" inputmode="decimal" value="0" placeholder="Packungen"></label>'+
       '<label class="field"><span>Lagerort</span><select class="input" id="newLoc">'+opts(D.locations)+'</select></label>'+
       '<label class="field"><span>Kategorie</span><select class="input" id="newGroup">'+opts(D.groups,'– keine –')+'</select></label>'+
     '</div><p class="hint">Mindestbestand in Packungen.</p><button class="btn primary block" onclick="createProduct()">Anlegen &amp; weiter</button>');
+  lookupName(false);
 }
-async function lookupName(){
-  try{ const r = await api('/stock/barcodes/external-lookup/'+encodeURIComponent(newCode)); if(r && r.name) $('newName').value = r.name; else toast('Kein Vorschlag gefunden'); }
-  catch(e){ toast('Kein Vorschlag – Lookup-Plugin in Grocy nicht aktiv?'); }
+/* ---------- Produktdaten aus Open Food Facts (freie Datenbank, nur der Barcode wird gesendet) ---------- */
+const offCache = {};
+async function offFetch(code){
+  if(code in offCache) return offCache[code];
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 8000);
+  try{
+    const r = await fetch('https://world.openfoodfacts.org/api/v2/product/'+encodeURIComponent(code)+'.json?lc=de&fields=product_name,product_name_de,generic_name_de,brands,quantity,product_quantity,product_quantity_unit,image_front_small_url,image_front_thumb_url', {signal:ctl.signal});
+    if(r.status===404){ offCache[code] = null; return null; }
+    const j = await r.json(); return offCache[code] = (j && j.status===1 && j.product) ? j.product : null;
+  } finally { clearTimeout(t); }
+}
+/* "500 g", "1,5 l", "6 x 0,33 l", "75 cl", "10 Stück" → {size, unit} in g / ml / Stk */
+function parseOffQty(p){
+  const n = +p.product_quantity, u = String(p.product_quantity_unit||'').toLowerCase();
+  if(n > 0 && (u==='g' || u==='ml')) return {size:n, unit:u};
+  const q = String(p.quantity||'').toLowerCase().replace(/(\d),(\d)/g, '$1.$2');
+  let m = q.match(/(\d+)\s*[x×*]\s*([\d.]+)\s*(kg|g|l|cl|ml)\b/), mult = 1, val, un;
+  if(m){ mult = +m[1]; val = +m[2]; un = m[3]; }
+  else { m = q.match(/([\d.]+)\s*(kg|g|l|cl|ml|stück|stk|st\.?)(?![a-z])/); if(!m) return null; val = +m[1]; un = m[2]; }
+  if(!(val > 0)) return null;
+  const k = {kg:['g',1000], g:['g',1], l:['ml',1000], cl:['ml',10], ml:['ml',1]}[un] || ['Stk',1];
+  return {size: Math.round(val*k[1]*mult*100)/100, unit: k[0]};
+}
+async function lookupName(manual){
+  const code = newCode, box = $('offInfo'); if(!code) return;
+  const show = html => { if(box && newCode===code) box.innerHTML = html; };
+  if(manual) show('<span class="hint" style="margin:0">Suche …</span>');
+  let p = null, failed = false;
+  try{ p = await offFetch(code); }catch(e){ failed = true; }
+  if(newCode!==code || !$('newName')) return;
+  if(!p){
+    let name = null;
+    if(!isDemo()){ try{ const r = await api('/stock/barcodes/external-lookup/'+encodeURIComponent(code)); name = r && r.name; }catch(e){} }
+    if(name){ if(manual || !$('newName').value.trim()) $('newName').value = name; show('<span class="hint" style="margin:0">Name über Grocy gefunden. Inhalt bitte selbst eintragen.</span>'); return; }
+    show('<span class="hint" style="margin:0">'+(failed ? 'Keine Verbindung zur Produktdatenbank – bitte selbst ausfüllen.' : 'Nicht in Open Food Facts gefunden – bitte selbst ausfüllen.')+'</span>');
+    return;
+  }
+  const name = (p.product_name_de || p.product_name || p.generic_name_de || '').trim();
+  const brand = String(p.brands||'').split(',')[0].trim();
+  const q = parseOffQty(p);
+  if(name && (manual || !$('newName').value.trim())) $('newName').value = name;
+  if(q){
+    let sel = q.unit, v = q.size;
+    if(q.unit==='g' && v >= 1000){ sel = 'kg'; v = v/1000; }
+    if(q.unit==='ml' && v >= 1000){ sel = 'l'; v = v/1000; }
+    $('newSize').value = String(+v.toFixed(3)).replace('.', ',');
+    $('newUnit').value = sel;
+  }
+  const img = p.image_front_small_url || p.image_front_thumb_url;
+  show((img && /^https:\/\//.test(img) ? '<img src="'+esc(img)+'" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:#fff;flex:none">' : '')+
+    '<div style="min-width:0"><b style="display:block">'+esc(name || 'Ohne Namen')+'</b><span class="hint" style="margin:0">'+esc([brand, p.quantity].filter(Boolean).join(' · ') || '–')+'</span>'+
+    '<span class="hint" style="margin:2px 0 0;display:block;font-size:11px">Aus Open Food Facts übernommen – bitte kurz prüfen.</span></div>');
 }
 async function createProduct(){
   const name = $('newName').value.trim(); if(!name){ toast('Bitte einen Namen eingeben'); return; }
@@ -1510,7 +1561,7 @@ async function createProduct(){
   const sel = $('newUnit').value, unit = sel==='kg' || sel==='g' ? 'g' : sel==='l' || sel==='ml' ? 'ml' : 'Stk';
   const size = sel==='kg' || sel==='l' ? rawSize*1000 : rawSize;
   const packId = +$('newPack').value, pk = D.units[packId] || {name:'Packung', plural:'Packungen'};
-  const loc = +$('newLoc').value, grp = $('newGroup').value ? +$('newGroup').value : null, min = (+$('newMin').value||0)*size;
+  const loc = +$('newLoc').value, grp = $('newGroup').value ? +$('newGroup').value : null, min = (parseFloat(String($('newMin').value).replace(',','.'))||0)*size;
   let pid, f = 1;
   if(isDemo()){
     pid = Math.max(0, ...D.products.map(p=>p.id)) + 1;

@@ -263,6 +263,40 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .steps li{cursor:pointer;padding:2px 0;transition:opacity .15s}
 .steps li.done{opacity:.4;text-decoration:line-through}
 .steps li::marker{font-weight:700;color:var(--accent)}
+#start,#easy{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 18px calc(16px + env(safe-area-inset-bottom,0px));background:radial-gradient(90% 420px at 50% 8%,var(--glow),transparent 100%) no-repeat,var(--bg);overflow-y:auto}
+#easy{z-index:46;gap:14px}
+body.start-open{overflow:hidden}
+.intro-x{align-self:flex-end;flex:none}
+.intro-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:12px 0 24px}
+.intro-mid .mike{width:96px;height:96px;margin-bottom:10px}
+.intro-hi{margin:0;font-size:var(--t-h3);color:var(--muted);font-family:var(--f-display);font-weight:600}
+#start h1{margin:0 0 6px;font-family:var(--f-display);font-size:var(--t-h1);line-height:1.15;font-weight:700;letter-spacing:-.01em;max-width:20ch}
+.intro-free{margin:6px 0 0;color:var(--muted)}.intro-free b{color:var(--fg)}
+.intro-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:360px;margin-top:22px}
+.intro-chip{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 12px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--shadow);transition:transform .14s}
+.intro-chip.wide{width:100%;max-width:400px;margin-top:4px}
+.intro-chip svg{width:20px;height:20px;flex:none;color:var(--muted)}
+.intro-chip:active,.easybtn:active{transform:scale(.97)}
+.easybtn{display:flex;align-items:center;gap:18px;width:100%;max-width:400px;min-height:112px;margin-top:10px;padding:18px 22px;border:0;border-radius:var(--r-lg);text-align:left;transition:transform .14s;box-shadow:var(--shadow)}
+.easybtn.in{background:var(--ok-soft);color:var(--ok)}.easybtn.out{background:var(--warn-soft);color:var(--warn)}
+.easybtn svg{width:44px;height:44px;flex:none}
+.easybtn b{display:block;font-family:var(--f-display);font-size:var(--t-d1);line-height:1.1}
+.easybtn small{font-size:var(--t-l);color:var(--fg);opacity:.8}
+.easyfoot{display:flex;align-items:center;gap:16px;font-size:var(--t-m);color:var(--muted);max-width:400px;width:100%;margin:0 auto}.easyfoot span{flex:1}
+.easyhead{display:flex;align-items:center;justify-content:space-between}
+.easyhead b{font-family:var(--f-display);font-size:var(--t-d1)}
+#easy.in .easyhead b{color:var(--ok)}#easy.out .easyhead b{color:var(--warn)}
+.easyres{display:flex;flex-direction:column;gap:12px}
+.easyhint{text-align:center;font-size:var(--t-xl);color:var(--muted);margin:14px 0}
+.easycard{display:flex;align-items:center;gap:16px;padding:18px;border-radius:var(--r-lg);background:var(--surface-2)}
+.easycard div{min-width:0;display:flex;flex-direction:column}.easycard b{font-size:var(--t-h3);line-height:1.2;overflow-wrap:anywhere}.easycard div span{color:var(--muted)}
+.easyic{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:28px;font-weight:700;color:#fff;background:var(--muted)}
+.easycard.ok{background:var(--ok-soft)}.easycard.ok .easyic{background:var(--ok)}
+.easycard.warn,.easycard.ask{background:var(--warn-soft)}.easycard.warn .easyic,.easycard.ask .easyic{background:var(--warn)}
+.easyback{display:none;position:fixed;z-index:31;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:528px;margin:0 auto;min-height:56px;border:0;border-radius:var(--r-pill);background:var(--accent);color:var(--accent-fg);font-weight:700;font-size:var(--t-xl)}
+body.easy .tabbar{display:none}body.easy .easyback{display:block}
+@media (prefers-reduced-motion:no-preference){#start:not(.still){animation:startin .28s ease-out}#start:not(.still) .intro-mid>*{animation:startup .45s cubic-bezier(.2,.8,.2,1) both}.easycard{animation:startup .25s ease-out}}
+@keyframes startin{from{opacity:0}}@keyframes startup{from{opacity:0;transform:translateY(10px)}}
 .packgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .packbtn{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--fg);font:inherit;text-align:left;transition:transform .12s}
 .packbtn:active{transform:scale(.96)}
@@ -293,6 +327,7 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
   <main id="view"></main>
 </div>
 
+<button class="easyback" onclick="easyHome()">‹ Zurück zum Start</button>
 <div class="tabbar"><nav aria-label="Bereiche">
   <div class="pill">
     <button class="tab" data-tab="dash" onclick="showTab('dash')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Übersicht</span></button>
@@ -393,7 +428,7 @@ const LS = {
   set(k, v){ try{ localStorage.setItem('vorrat_'+k, JSON.stringify(v)); }catch(e){} }
 };
 let cfg = Object.assign({mode:'demo', base:'', key:'', days:5, cur:'EUR', theme:'auto'}, LS.get('cfg', {}));
-const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1});
+const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1, unknown:[]});
 let D = EMPTY();
 let queue = LS.get('queue', []);
 let lastSync = LS.get('lastSync', null);
@@ -716,11 +751,11 @@ async function api(path, method='GET', body){
 }
 
 async function loadAll(){
-  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log, srvTime] = await Promise.all([
+  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log, srvTime, tasks] = await Promise.all([
     api('/objects/products'), api('/objects/product_barcodes'), api('/objects/locations'),
     api('/objects/product_groups'), api('/objects/quantity_units'), api('/objects/quantity_unit_conversions').catch(()=>[]),
     api('/stock'), api('/stock/volatile?due_soon_days='+(cfg.days||5)), api('/objects/shopping_list'),
-    api('/objects/stock_log?order=id:desc&limit=800'), api('/system/time').catch(()=>null)
+    api('/objects/stock_log?order=id:desc&limit=800'), api('/system/time').catch(()=>null), api('/objects/tasks').catch(()=>[])
   ]);
   /* Grocy speichert Zeiten in der Zeitzone des Servers (am Pi meist UTC). Abweichung zur Uhr des Handys messen und ausgleichen. */
   const tl = srvTime && (srvTime.time_local_sqlite3 || srvTime.time_local);
@@ -766,6 +801,7 @@ async function loadAll(){
     if(key && byTx.has(key)){ const a = byTx.get(key); a.amount += r.amount; a.sids.push(l.stock_id); a.val = (a.val===null || r.val===null) ? null : a.val + r.val; return; }
     if(key) byTx.set(key, r); X.log.push(r);
   });
+  X.unknown = (tasks||[]).filter(t => +t.done!==1 && String(t.name||'').startsWith(UNK)).map(t => { const [dir, ...n] = String(t.description||'').split('|'); return {id:+t.id, code:t.name.slice(UNK.length).trim(), dir:dir==='raus' ? 'raus' : 'rein', name:n.join('|')}; });
   D = X;
   D.log.forEach(l => { if(l.val===null) l.val = Math.abs(l.amount)*unitPrice(l.pid); });
 }
@@ -801,6 +837,8 @@ function applyLocal(op){
     }
     case 'shopAdd': D.shop.push({id:op.tmp, product_id:op.pid||null, note:op.pid ? '' : op.note, amount:op.amount, done:false}); break;
     case 'shopDone': { const i = D.shop.find(x=>String(x.id)===String(op.id)); if(i) i.done = op.done; break; }
+    case 'unknown': (D.unknown = D.unknown||[]).push({id:op.tmp, code:op.code, dir:op.dir, name:op.name}); break;
+    case 'unknownDone': D.unknown = (D.unknown||[]).filter(u=>String(u.id)!==String(op.id)); break;
     case 'shopNote': { const i = D.shop.find(x=>String(x.id)===String(op.id)); if(i) i.note = op.note; break; }
     case 'shopDelete': D.shop = D.shop.filter(x=>String(x.id)!==String(op.id)); break;
     case 'addMissing': D.vol.missing.filter(m=>!onList(m.pid)).forEach((m,i)=>{ const pp = prod(m.pid); D.shop.push({id:'tmp'+Date.now()+'_'+i, product_id:m.pid, note:'', amount:Math.max(1, Math.ceil(m.missing/(pp?.size||1))), done:false}); }); break;
@@ -821,7 +859,8 @@ function enqueue(op, silent){
   const before = D.nextLog; applyLocal(op); if(D.nextLog > before) op._logId = D.nextLog - 1;
   if(!isDemo() && op.type!=='undo'){
     const tmp = (op.type==='shopDelete' || op.type==='shopDone') && String(op.id).startsWith('tmp');
-    if(op.type==='shopDelete' && tmp) queue = queue.filter(o=>o.tmp!==op.id);
+    if(op.type==='unknownDone' && isNaN(+op.id)) queue = queue.filter(o=>o.tmp!==op.id);
+    else if(op.type==='shopDelete' && tmp) queue = queue.filter(o=>o.tmp!==op.id);
     else if(!tmp) queue.push(op);
   }
   saveLocal(); if(!silent) renderAll();
@@ -843,10 +882,16 @@ async function runOp(op){
     case 'consume': return api('/stock/products/'+op.pid+'/consume','POST',{amount:g(op.amount), spoiled:!!op.spoiled});
     case 'open': return api('/stock/products/'+op.pid+'/open','POST',{amount:g(op.amount)});
     case 'inventory': return api('/stock/products/'+op.pid+'/inventory','POST',{new_amount:g(op.amount)});
-    case 'addBarcode': return api('/stock/products/by-barcode/'+encodeURIComponent(op.code)+'/add','POST',extras({amount:op.amount}));
-    case 'consumeBarcode': return api('/stock/products/by-barcode/'+encodeURIComponent(op.code)+'/consume','POST',{amount:op.amount, spoiled:!!op.spoiled});
+    case 'addBarcode': case 'consumeBarcode': {      // offline gescannt: Menge ist in Packungen, erst jetzt ist das Produkt bekannt
+      const r = await api('/stock/products/by-barcode/'+encodeURIComponent(op.code)), id = +r.product.id;
+      if(!prod(id)) await loadAll();
+      const q = prod(id), amount = op.amount*(q ? q.size : 1);
+      return runOp(op.type==='addBarcode' ? {type:'add', pid:id, amount, bbd:op.bbd, price:op.price} : {type:'consume', pid:id, amount, spoiled:op.spoiled});
+    }
     case 'shopAdd': return api('/objects/shopping_list','POST', p ? {product_id:op.pid, amount:+(op.amount*p.size/(p.f||1)).toFixed(4), qu_id:p.qs} : {note:op.note, amount:op.amount});
     case 'shopDone': return api('/objects/shopping_list/'+op.id,'PUT',{done:op.done?1:0});
+    case 'unknown': return api('/objects/tasks','POST',{name:UNK+op.code, description:op.dir+'|'+op.name});
+    case 'unknownDone': return api('/objects/tasks/'+op.id,'DELETE');
     case 'shopNote': return api('/objects/shopping_list/'+op.id,'PUT',{note:op.note});
     case 'shopAmount': { const i = D.shop.find(x=>String(x.id)===String(op.id)), pp = i && i.product_id && prod(i.product_id); return api('/objects/shopping_list/'+op.id,'PUT', pp ? {amount:+(op.amount*pp.size/(pp.f||1)).toFixed(4), qu_id:pp.qs} : {amount:op.amount}); }
     case 'shopDelete': return api('/objects/shopping_list/'+op.id,'DELETE');
@@ -997,6 +1042,8 @@ function mikeTips(){
     acts:[[miss.length===1 ? 'Auf die Liste' : 'Alle auf die Liste', miss.length===1 ? 'toShop('+x.pid+')' : 'addMissing()','primary']]}); }
   const odd = isDemo() ? [] : D.products.filter(p => p.unit!=='Stk' && p.size===1 && p.qs!==p.qp);
   if(odd.length) tips.unshift({mood:'worried', text:'Bei '+esc(odd.slice(0,3).map(p=>p.name).join(', '))+(odd.length>3 ? ' und '+(odd.length-3)+' weiteren' : '')+' stimmt die Packungsgröße nicht: 1 '+esc(odd[0].pack)+' = 1 '+odd[0].unit+'. Bitte einmal richtig eintragen.', acts:[['Korrigieren','editProd('+odd[0].id+')','primary']]});
+  const unk = unknownGroups();
+  if(unk.length) tips.unshift({mood:'thinking', text: unk.length===1 ? '„'+esc(unk[0].name || unk[0].code)+'“ wurde gescannt, ist aber noch nicht angelegt.' : unk.length+' gescannte Barcodes sind noch nicht angelegt.', acts:[['Jetzt anlegen','openUnknown()','primary']]});
   const top = topUsage(30)[0];
   if(top){ const [pid, a] = top; tips.push({mood:'happy', text:'Am meisten geht '+esc(pname(pid))+': '+esc(qty(pid, a))+' in 30 Tagen, also ca. '+esc(qty(pid, a/30*7))+' pro Woche.', acts:[['Ansehen','openProd('+pid+')']]}); }
   if(F.waste.val > 0) tips.push({mood:'wink', text:'Diesen Monat '+esc(mixQty(F.waste))+' weggeworfen, rund '+fmtMoney2(F.waste.val)+'. Mit „Läuft bald ab“ siehst du früh, was dran ist.', acts:[['Filter öffnen',"goStock('due')"]]});
@@ -1035,6 +1082,7 @@ function renderHeader(){
     const t = lastSync ? new Date(lastSync).toLocaleString('de-AT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : 'nie';
     $('modeLine').textContent = (online ? 'Grocy verbunden' : 'Offline')+' · '+t+(queue.length ? ' · '+queue.length+' offen' : '');
   }
+  drawStart();
   $('mikeBtn').innerHTML = mikeSVG(mikeTips()[0].mood, 'mini');
   $('banner').innerHTML = isDemo() && tab==='dash' ? '<div class="banner">Demo-Modus: Alles ausprobieren, nichts geht an Grocy.<button class="linkbtn" onclick="openSettings()">Grocy verbinden</button></div>' : '';
 }
@@ -1736,7 +1784,7 @@ async function openScan(mode){
   setMode(scanMode); startCamera();
 }
 function setMode(m){ scanMode = m; const s = $('modeSeg'); if(s) s.innerHTML = '<button aria-pressed="'+(m==='add')+'" onclick="setMode(\'add\')">＋ Einbuchen</button><button aria-pressed="'+(m==='consume')+'" onclick="setMode(\'consume\')">− Ausbuchen</button>'; }
-async function startCamera(){
+async function startCamera(cb){
   const hint = $('scanHint'), rd = $('scanwrap');
   if(!window.isSecureContext){ rd.hidden = true; hint.textContent = 'Die Kamera braucht HTTPS. Barcode eintippen oder Produkt suchen.'; return; }
   if(typeof Html5Qrcode === 'undefined'){ rd.hidden = true; hint.textContent = 'Scanner nicht verfügbar. Barcode eintippen oder Produkt suchen.'; return; }
@@ -1744,7 +1792,7 @@ async function startCamera(){
   try{
     const F = Html5QrcodeSupportedFormats;
     scanner = new Html5Qrcode('reader', {formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128], verbose:false});
-    await scanner.start({facingMode:'environment'}, {fps:12, aspectRatio:4/3, disableFlip:true}, code => handleCode(code));
+    await scanner.start({facingMode:'environment'}, {fps:12, aspectRatio:4/3, disableFlip:true}, code => (cb || handleCode)(code));
   }catch(e){ scanner = null; rd.hidden = true; hint.textContent = 'Kamera nicht verfügbar. Barcode eintippen oder Produkt suchen.'; }
 }
 async function stopScanner(){ if(scanner){ const s = scanner; scanner = null; try{ await s.stop(); }catch(e){} try{ s.clear(); }catch(e){} } }
@@ -1764,6 +1812,133 @@ async function handleCode(code){
   if(!pid){ if(scanMode==='consume'){ toast('Barcode unbekannt'); return openScan(); } return showNew(code); }
   bookSheet(pid, code, scanMode);
 }
+
+/* =================================================================
+   Start mit Mike & Einfach-Modus
+   ================================================================= */
+const EICON = {
+  in:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
+  out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14V3M7.5 7.5 12 3l4.5 4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
+  cart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>',
+  pot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M2 10h2M20 10h2M9 6.5c0-1 1-1.2 1-2.2M13 6.5c0-1 1-1.2 1-2.2"/></svg>',
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+};
+let easyFull = false, startHiddenAt = 0;       // easyFull: „Ganze App“ bis zum nächsten Öffnen
+const isEasy = () => !!cfg.easy && !easyFull;
+function greeting(){ const h = new Date().getHours(); return h < 5 ? 'Noch wach?' : h < 11 ? 'Guten Morgen.' : h < 17 ? 'Servus.' : h < 22 ? 'Guten Abend.' : 'Noch wach?'; }
+function startInner(){
+  const due = D.vol.due.length + D.vol.expired.length, open = D.shop.filter(i=>!i.done).length;
+  const chip = (fn, icon, label) => '<button type="button" class="intro-chip" onclick="'+fn+'">'+icon+'<span>'+label+'</span></button>';
+  if(isEasy()){
+    const need = !isDemo() && !cfg.key;
+    return '<div class="intro-mid">'+mikeSVG('wave','bob')+'<p class="intro-hi">'+greeting()+'</p><h1>Was machst du gerade?</h1>'+
+      (need ? '<p class="intro-free">Noch nicht mit Grocy verbunden.</p><button class="btn primary" onclick="openSettings()">Verbinden</button>' :
+      '<button type="button" class="easybtn in" onclick="easyScan(\'add\')">'+EICON.in+'<span><b>Rein</b><small>Ich räume etwas ein</small></span></button>'+
+      '<button type="button" class="easybtn out" onclick="easyScan(\'consume\')">'+EICON.out+'<span><b>Raus</b><small>Etwas ist aufgebraucht</small></span></button>'+
+      '<button type="button" class="intro-chip wide" onclick="easyShop()">'+EICON.cart+'<span>Einkaufsliste'+(open ? ' · '+open : '')+'</span></button>')+
+      '</div><div class="easyfoot"><span>'+(isDemo() ? 'Demo' : queue.length ? queue.length+' wird noch übertragen' : online ? 'Alles gespeichert' : 'Offline – wird später übertragen')+'</span><button class="linkbtn" onclick="openSettings()">Einstellungen</button><button class="linkbtn" onclick="easyAll()">Ganze App</button></div>';
+  }
+  return '<button class="iconbtn intro-x" type="button" onclick="closeStart()" aria-label="Schließen">'+EICON.x+'</button>'+
+    '<div class="intro-mid">'+mikeSVG('wave','bob')+'<p class="intro-hi">'+greeting()+'</p><h1>Was steht im Vorrat an?</h1>'+
+    (due ? '<p class="intro-free">'+(due===1 ? '<b>1</b> Produkt läuft bald ab oder ist abgelaufen' : '<b>'+due+'</b> Produkte laufen bald ab oder sind abgelaufen')+'</p>' : '')+
+    '<div class="intro-chips">'+chip("closeStart();openScan('add')", EICON.in, 'Einbuchen')+chip("closeStart();openScan('consume')", EICON.out, 'Ausbuchen')+
+      chip("closeStart();showTab('shop')", EICON.cart, 'Einkauf'+(open ? ' · '+open : ''))+chip("closeStart();showTab('cook')", EICON.pot, 'Kochen')+'</div>'+
+    '<button type="button" class="linkbtn" style="margin-top:18px" onclick="closeStart()">Zur Übersicht</button></div>';
+}
+function showStart(){
+  if($('start')) return;
+  if(!isEasy() && cfg.intro===false) return;
+  const el = document.createElement('div'); el.id = 'start'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Start');
+  el.innerHTML = startInner(); document.body.appendChild(el); document.body.classList.add('start-open');
+}
+function drawStart(){ const el = $('start'); if(el && !$('easy')){ const h = startInner(); if(el.dataset.h !== h){ el.dataset.h = h; el.innerHTML = h; el.classList.add('still'); } } document.body.classList.toggle('easy', isEasy()); }
+function closeStart(){ const el = $('start'); if(el) el.remove(); document.body.classList.remove('start-open'); }
+function easyShop(){ closeStart(); showTab('shop'); }
+function easyHome(){ closeSheet(true); showStart(); }
+function easyAll(){ easyFull = true; closeStart(); renderAll(); showTab('dash'); toast('Beim nächsten Öffnen wieder einfach'); }
+function setEasy(on){ cfg.easy = on; easyFull = false; LS.set('cfg', cfg); closeStart(); renderAll(); if(on){ closeSheet(true); showStart(); } }
+
+/* ---------- Durchgehend scannen: jeder Barcode = 1 Packung ---------- */
+let easyMode = 'add', easyLast = {code:null, at:0}, easyHold = false, easyOp = null, audioCtx = null;
+function beep(good){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume();
+    const t = audioCtx.currentTime;
+    (good ? [[880,0],[1320,.09]] : [[220,0],[180,.14]]).forEach(([f,d]) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(.0001, t+d); g.gain.exponentialRampToValueAtTime(.25, t+d+.01); g.gain.exponentialRampToValueAtTime(.0001, t+d+.13); o.connect(g); g.connect(audioCtx.destination); o.start(t+d); o.stop(t+d+.15); });
+  }catch(e){}
+}
+async function easyScan(mode){
+  easyMode = mode; easyLast = {code:null, at:0}; easyHold = false; easyOp = null;
+  try{ audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); }catch(e){}   // Ton am iPhone nur nach Tippen erlaubt
+  if($('easy')) $('easy').remove();
+  const el = document.createElement('div'); el.id = 'easy'; el.className = mode==='add' ? 'in' : 'out';
+  el.innerHTML = '<div class="easyhead"><b>'+(mode==='add' ? 'Rein' : 'Raus')+'</b><button class="btn" onclick="easyDone()">Fertig</button></div>'+
+    '<div class="scanwrap" id="scanwrap"><div id="reader"></div><div class="scanframe"></div></div><p class="hint" id="scanHint" style="text-align:center"></p>'+
+    '<div id="easyRes" class="easyres" aria-live="polite">'+easyIdle()+'</div>';
+  document.body.appendChild(el); keepAwake(true);
+  await startCamera(easyCode);
+  if(!scanner && $('easy')) $('scanHint').innerHTML = 'Kamera geht gerade nicht.<br>Nummer eintippen: <input class="input" id="easyManual" inputmode="numeric" style="margin-top:8px" onkeydown="if(event.key===\'Enter\'){easyCode(this.value.trim());this.value=\'\'}">';
+}
+const easyIdle = () => '<p class="easyhint">Barcode in den Rahmen halten.<br>Jeder Piep bucht 1 Packung '+(easyMode==='add' ? 'ein' : 'aus')+'.</p>';
+async function easyDone(){ await stopScanner(); keepAwake(false); if($('easy')) $('easy').remove(); renderAll(); showStart(); drawStart(); }
+function easyShow(cls, title, sub, btns){ const r = $('easyRes'); if(r) r.innerHTML = '<div class="easycard '+cls+'"><span class="easyic">'+(cls==='ok' ? '✓' : cls==='ask' ? '?' : '!')+'</span><div><b>'+esc(title)+'</b><span>'+esc(sub)+'</span></div></div>'+(btns ? '<div class="btngrid">'+btns+'</div>' : ''); }
+async function easyCode(code){
+  if(!code || easyHold) return;
+  const now = Date.now(), same = easyLast.code===code && now - easyLast.at < 2500;
+  easyLast = {code, at:now}; if(same) return;                       // solange derselbe Barcode im Bild ist, nur einmal buchen
+  let pid = D.barcodes[code];
+  if(!pid && !isDemo()){
+    easyHold = true;
+    try{ const r = await api('/stock/products/by-barcode/'+encodeURIComponent(code)); pid = +r.product.id; if(!prod(pid)) await syncAll(); if(prod(pid)) D.barcodes[code] = pid; }catch(e){}
+    easyHold = false;
+  }
+  if(pid && prod(pid)) easyBook(pid); else easyUnknown(code);
+}
+function easyBook(pid){
+  const p = prod(pid), have = D.stock[pid]?.amount||0;
+  if(isNone(p)){ beep(false); return easyShow('warn', p.name, 'wird nicht gezählt', '<button class="btn" onclick="toShop('+pid+')">Auf die Einkaufsliste</button>'); }
+  if(easyMode==='consume' && have <= 0){ beep(false); return easyShow('warn', p.name, 'laut App ist nichts mehr da', '<button class="btn" onclick="toShop('+pid+')">Auf die Einkaufsliste</button>'); }
+  const op = easyMode==='add' ? {type:'add', pid, amount:p.size} : {type:'consume', pid, amount:Math.min(p.size, have)};
+  enqueue(op, true); const listed = easyMode==='consume' && autoList(pid); easyOp = {op, listed}; beep(true);
+  const left = D.stock[pid]?.amount||0;
+  easyShow('ok', p.name, (easyMode==='add' ? 'eingebucht' : 'ausgebucht')+' · jetzt '+(packsText(pid, left) || qty(pid, left))+(listed ? ' · steht auf der Einkaufsliste' : ''),
+    '<button class="btn" onclick="easyBook('+pid+')">Noch eine</button><button class="btn" onclick="easyUndo()">Rückgängig</button>');
+}
+async function easyUndo(){ if(!easyOp) return; const {op, listed} = easyOp; easyOp = null; if($('easyRes')) $('easyRes').innerHTML = '<p class="easyhint">Moment …</p>'; await undoOpen(op, listed); if($('easyRes')) $('easyRes').innerHTML = easyIdle(); }
+/* Unbekannt: merken, angelegt wird es später. Steht als Aufgabe in Grocy, damit es alle Geräte sehen. */
+async function easyUnknown(code){
+  easyHold = true; beep(false);
+  easyShow('ask', 'Kenne ich noch nicht', 'Was ist das? Ich merke es mir, angelegt wird es später.');
+  const box = document.createElement('div'); box.className = 'stack'; box.innerHTML = '<input class="input" id="easyName" placeholder="z. B. Apfelsaft (optional)" autocomplete="off"><div class="btngrid"><button class="btn" onclick="easySkip()">Überspringen</button><button class="btn primary" onclick="easyKeep(\''+esc(String(code).replace(/[^\w-]/g,''))+'\')">Merken</button></div>';
+  $('easyRes').appendChild(box);
+  if(cfg.off!==false){ try{ const o = await offFetch(code), n = o && (o.product_name_de || o.product_name); if(n && $('easyName') && !$('easyName').value) $('easyName').value = n; }catch(e){} }
+}
+function easySkip(){ easyHold = false; easyLast.at = Date.now(); $('easyRes').innerHTML = easyIdle(); }
+function easyKeep(code){
+  const name = $('easyName').value.trim().replace(/\|/g,' ').slice(0,80);
+  enqueue({type:'unknown', code, dir:easyMode==='add' ? 'rein' : 'raus', name, tmp:'u'+Date.now()}, true); beep(true);
+  easyHold = false; easyLast.at = Date.now(); easyShow('ok', name || 'Gemerkt', 'wird später angelegt');
+}
+/* ---------- Gemerkte Barcodes abarbeiten ---------- */
+const UNK = 'Vorrat-Barcode ';
+function unknownGroups(){
+  const g = {}; (D.unknown||[]).forEach(u => { const x = g[u.code] || (g[u.code] = {code:u.code, name:'', n:0}); if(u.name) x.name = u.name; x.n += u.dir==='rein' ? 1 : -1; });
+  return Object.values(g);
+}
+function openUnknown(){
+  const draw = () => { const g = unknownGroups();
+    $('sheetBody').innerHTML = (g.length ? '<p class="hint">Diese Barcodes wurden gescannt, sind aber noch nicht angelegt.</p><div class="list">'+g.map(x => '<div class="row"><div class="row-main"><span class="row-title">'+esc(x.name || 'Ohne Namen')+'</span><span class="row-sub">'+esc(x.code)+' · '+(x.n > 0 ? x.n+'× rein' : x.n < 0 ? -x.n+'× raus' : 'rein und wieder raus')+'</span></div><button class="btn small" onclick="dropUnknown(\''+esc(x.code)+'\')" aria-label="Verwerfen">✕</button><button class="btn small primary" onclick="takeUnknown(\''+esc(x.code)+'\')">'+(D.barcodes[x.code] ? 'Buchen' : 'Anlegen')+'</button></div>').join('')+'</div>' : '<div class="empty"><strong>Alles angelegt</strong></div>'); };
+  openSheet('Unbekannte Barcodes', '', {refresh:draw}); draw();
+}
+function dropUnknown(code){ (D.unknown||[]).filter(u=>u.code===code).forEach(u => enqueue({type:'unknownDone', id:u.id}, true)); renderAll(); }
+let takeN = 0;
+function takeUnknown(code){
+  const x = unknownGroups().find(g=>g.code===code); if(!x) return; takeN = Math.max(1, x.n);
+  if(D.barcodes[code]) return takeBook(D.barcodes[code], code);
+  const n = takeN; showNew(code); takeN = n; if(x.name){ $('newName').value = x.name; drawNewMode(); }
+}
+function takeBook(pid, code){ const n = takeN; takeN = 0; dropUnknown(code); if(isNone(prod(pid))) return openProd(pid); bookSheet(pid, code, 'add'); if(pending){ pending.inPacks = true; pending.val = n || 1; drawBook(); } }
 
 /* =================================================================
    Kochen: Rezeptideen aus dem, was da ist
@@ -4808,7 +4983,7 @@ function cookToShop(id){
 
 /* ---------- Neues Produkt (mit Inhalt) ---------- */
 function showNew(code){
-  newCode = code;
+  newCode = code; takeN = 0;
   const opts = (obj, none, filter) => (none ? '<option value="">'+none+'</option>' : '') + Object.entries(obj).filter(([id,v])=>!filter || filter(v)).map(([id,v])=>'<option value="'+id+'">'+esc(typeof v==='string'?v:v.name)+'</option>').join('');
   openSheet('Neues Produkt',
     '<p class="hint">Barcode '+esc(code)+' ist noch unbekannt. Einmal anlegen, ab dann reicht der Scan.</p>'+
@@ -4922,7 +5097,7 @@ async function createProduct(){
   D.products.push({id:pid, name, location_id:loc, group_id:grp, unit, f, size, pack:pk.name, packPl:pk.plural||pk.name, stk:'', stkPl:'', min, shelf:0, price:0, never, mode, desc:descWithMode('', mode)});
   D.products.sort((a,b)=>a.name.localeCompare(b.name,'de')); D.barcodes[newCode] = pid; D.stock[pid] = {amount:0, bbd:null, value:0, opened:0};
   if(isDemo()) D.vol = computeVol(D);
-  saveLocal(); renderAll(); toast('„'+name+'“ angelegt'); if(mode==='none') openProd(pid); else bookSheet(pid, newCode, 'add');
+  saveLocal(); renderAll(); toast('„'+name+'“ angelegt'); if(takeN || (D.unknown||[]).some(u=>u.code===newCode)) takeBook(pid, newCode); else if(mode==='none') openProd(pid); else bookSheet(pid, newCode, 'add');
 }
 
 /* ---------- Mike-Sheet ---------- */
@@ -4950,6 +5125,8 @@ function openSettings(){
             '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button></div>'+
             '<p class="hint">Damit Mengen stimmen: In Grocy als Lagereinheit <b>g</b>, <b>ml</b> oder <b>Stück</b> wählen und als Einkaufseinheit die Verpackung (z. B. Packung = 1000 g).</p>'+
           '</section>')+
+      '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
+      (cfg.easy ? '' : '<div class="field"><span>Beim Öffnen mit Mike starten</span><div class="seg"><button aria-pressed="'+(cfg.intro===false)+'" onclick="setCfg(\'intro\',false)">Aus</button><button aria-pressed="'+(cfg.intro!==false)+'" onclick="setCfg(\'intro\',true)">Ein</button></div></div>')+
       '<div class="field"><span>Darstellung</span><div class="seg">'+[['auto','Auto'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>'<button aria-pressed="'+(cfg.theme===k)+'" onclick="setCfg(\'theme\',\''+k+'\')">'+l+'</button>').join('')+'</div></div>'+
       '<div class="btngrid"><label class="field"><span>„Läuft bald ab“</span><select class="input" onchange="setCfg(\'days\',+this.value)">'+[2,3,5,7,10,14].map(n=>'<option value="'+n+'"'+(cfg.days===n?' selected':'')+'>'+n+' Tage</option>').join('')+'</select></label>'+
       '<label class="field"><span>Währung</span><select class="input" onchange="setCfg(\'cur\',this.value)">'+['EUR','CHF'].map(c=>'<option'+(cfg.cur===c?' selected':'')+'>'+c+'</option>').join('')+'</select></label></div>'+
@@ -4990,10 +5167,14 @@ function applyTheme(){ if(cfg.theme==='auto') delete document.documentElement.da
    ================================================================= */
 let swState = 'nur über HTTPS';
 try{ ['demo','data','demo2'].forEach(k=>localStorage.removeItem('vorrat_'+k)); }catch(e){}   // alte Datenformate ohne Mengen
-applyTheme(); loadData(); showTab('dash');
+applyTheme(); loadData(); showTab('dash'); showStart();
 if(!isDemo()) syncAll();
 window.addEventListener('online', ()=>syncAll());
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && !isDemo()) syncAll(); });
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden){ startHiddenAt = Date.now(); return; }
+  if(startHiddenAt && Date.now() - startHiddenAt > 15*60000 && $('sheet').hidden && !$('easy')){ easyFull = false; showStart(); drawStart(); }
+  if(!isDemo()) syncAll();
+});
 setInterval(()=>{ if(queue.length && !isDemo()) syncAll(); }, 60000);
 if('serviceWorker' in navigator && window.isSecureContext){
   swState = 'wird eingerichtet';

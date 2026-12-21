@@ -774,6 +774,7 @@ function applyLocal(op){
     }
     case 'shopAdd': D.shop.push({id:op.tmp, product_id:op.pid||null, note:op.pid ? '' : op.note, amount:op.amount, done:false}); break;
     case 'shopDone': { const i = D.shop.find(x=>String(x.id)===String(op.id)); if(i) i.done = op.done; break; }
+    case 'shopNote': { const i = D.shop.find(x=>String(x.id)===String(op.id)); if(i) i.note = op.note; break; }
     case 'shopDelete': D.shop = D.shop.filter(x=>String(x.id)!==String(op.id)); break;
     case 'addMissing': D.vol.missing.filter(m=>!onList(m.pid)).forEach((m,i)=>{ const pp = prod(m.pid); D.shop.push({id:'tmp'+Date.now()+'_'+i, product_id:m.pid, note:'', amount:Math.max(1, Math.ceil(m.missing/(pp?.size||1))), done:false}); }); break;
     case 'undo': {
@@ -814,6 +815,7 @@ async function runOp(op){
     case 'consumeBarcode': return api('/stock/products/by-barcode/'+encodeURIComponent(op.code)+'/consume','POST',{amount:op.amount, spoiled:!!op.spoiled});
     case 'shopAdd': return api('/objects/shopping_list','POST', p ? {product_id:op.pid, amount:+(op.amount*p.size/(p.f||1)).toFixed(4), qu_id:p.qs} : {note:op.note, amount:op.amount});
     case 'shopDone': return api('/objects/shopping_list/'+op.id,'PUT',{done:op.done?1:0});
+    case 'shopNote': return api('/objects/shopping_list/'+op.id,'PUT',{note:op.note});
     case 'shopAmount': { const i = D.shop.find(x=>String(x.id)===String(op.id)), pp = i && i.product_id && prod(i.product_id); return api('/objects/shopping_list/'+op.id,'PUT', pp ? {amount:+(op.amount*pp.size/(pp.f||1)).toFixed(4), qu_id:pp.qs} : {amount:op.amount}); }
     case 'shopDelete': return api('/objects/shopping_list/'+op.id,'DELETE');
     case 'addMissing': return api('/stock/shoppinglist/add-missing-products','POST',{});
@@ -1073,9 +1075,18 @@ function tplShop(){ return `
   <div class="btngrid"><button class="btn small" onclick="addMissing()">Knappe übernehmen</button><button class="btn small" onclick="clearDone()">Erledigte entfernen</button></div>
   <div id="shopList" class="stack"></div>
   <button class="btn primary block" id="buyBtn" onclick="bookPurchases()" hidden></button>`; }
+/* Freitext-Einträge mit Menge: "Hühnerbrust – 500 g" */
+const NOTE_RE = /^(.+?) – ([\d.,]+) (kg|g|l|ml|Stk\.)$/;
+function noteParts(note){
+  const m = String(note||'').match(NOTE_RE); if(!m) return null;
+  const n = parseFloat(m[2].replace(/\./g,'').replace(',','.')), u = m[3];
+  return {label:m[1], base: u==='kg' ? n*1000 : u==='l' ? n*1000 : n, unit: u==='kg'||u==='g' ? 'g' : u==='l'||u==='ml' ? 'ml' : 'Stk'};
+}
+function noteText(label, base, unit){ return label+' – '+(unit==='Stk' ? fmtDec(base, base%1 ? 1 : 0)+' Stk.' : fmtBase(base, unit)); }
+function shopName(i){ if(i.product_id) return pname(i.product_id); const np = noteParts(i.note); return np ? np.label : i.note; }
 function shopQty(i){
   const p = i.product_id && prod(i.product_id);
-  if(!p) return fmtDec(i.amount,1)+' ×';
+  if(!p){ const np = noteParts(i.note); if(np){ const q = np.unit==='Stk' ? fmtDec(np.base, np.base%1 ? 1 : 0)+' Stk.' : fmtBase(np.base, np.unit); return i.amount > 1 ? fmtDec(i.amount,1)+' × '+q : q; } return fmtDec(i.amount,1)+' ×'; }
   if(simplePack(p)) return fmtDec(i.amount,1)+' '+(i.amount===1 ? p.pack : p.packPl);
   return fmtDec(i.amount,1)+' '+packName(p, i.amount)+' à '+fmtBase(p.size, p.unit, p.unit==='Stk' ? stkLabel(p,p.size) : '');
 }
@@ -1091,7 +1102,7 @@ function updShop(){
   D.shop.forEach(i => { const p = i.product_id && prod(i.product_id); const g = (p && D.groups[p.group_id]) || 'Sonstiges'; (groups[g] = groups[g]||[]).push(i); });
   box.innerHTML = Object.keys(groups).sort((a,b)=>a==='Sonstiges'?1:b==='Sonstiges'?-1:a.localeCompare(b,'de')).map(g =>
     '<div class="group-head">'+esc(g)+'</div><div class="list">' + groups[g].sort((a,b)=>a.done-b.done).map(i=>{
-      const name = i.product_id ? pname(i.product_id) : i.note, have = i.product_id ? (D.stock[i.product_id]?.amount||0) : null, sid = "'"+esc(i.id)+"'";
+      const name = shopName(i), have = i.product_id ? (D.stock[i.product_id]?.amount||0) : null, sid = "'"+esc(i.id)+"'";
       return '<div class="row">'+
         '<button class="glyph" style="border:0;background:'+(i.done?'var(--ok)':'var(--surface-2)')+';color:'+(i.done?'#fff':'var(--muted)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done?ICON.check:'')+'</button>'+
         '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span></div>'+
@@ -3289,8 +3300,18 @@ function cookToShop(id){
       const packs = n2===null || !p.size ? 1 : Math.max(1, Math.ceil((n2-have)/p.size - 0.001));
       enqueue({type:'shopAdd', tmp:'tmp'+Date.now()+'_'+n, pid:p.id, amount:packs}, true); n++;
     } else {
-      if(D.shop.some(i => !i.done && !i.product_id && i.note.toLowerCase()===row.ing.label.toLowerCase())) return;
-      enqueue({type:'shopAdd', tmp:'tmp'+Date.now()+'_'+n, pid:null, note:row.ing.label, amount:1}, true); n++;
+      const unit = row.ing.unit, amt = Math.round(row.amt*100)/100, lbl = row.ing.label.toLowerCase();
+      const ex = D.shop.find(i => !i.done && !i.product_id && ((noteParts(i.note)||{}).label || i.note).toLowerCase()===lbl);
+      if(ex){
+        const np = noteParts(ex.note);
+        if(!np || np.unit!==unit) return;
+        const note = noteText(np.label, np.base + amt, unit);
+        const q = queue.find(o => o.type==='shopAdd' && o.tmp===ex.id);
+        if(q || String(ex.id).startsWith('tmp')){ if(q) q.note = note; ex.note = note; saveLocal(); }
+        else enqueue({type:'shopNote', id:ex.id, note}, true);
+        n++; return;
+      }
+      enqueue({type:'shopAdd', tmp:'tmp'+Date.now()+'_'+n, pid:null, note:noteText(row.ing.label, amt, unit), amount:1}, true); n++;
     }
   });
   renderAll();

@@ -263,9 +263,16 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .steps li{cursor:pointer;padding:2px 0;transition:opacity .15s}
 .steps li.done{opacity:.4;text-decoration:line-through}
 .steps li::marker{font-weight:700;color:var(--accent)}
+.packgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.packbtn{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--fg);font:inherit;text-align:left;transition:transform .12s}
+.packbtn:active{transform:scale(.96)}
+.packbtn .glyph{width:32px;height:32px;flex:none}
+.packbtn span:last-child{min-width:0;display:flex;flex-direction:column}
+.packbtn b{font-size:var(--t-m);line-height:1.25;overflow-wrap:anywhere}.packbtn small{font-size:var(--t-s);color:var(--muted)}
 .tipbox{background:var(--warn-soft);border-color:transparent}
 .tipbox p{margin:0 0 6px;line-height:1.45}.tipbox p:last-child{margin:0}
 .tab{padding:0 11px}
+@media (max-width:410px){.tab{padding:0 8px;gap:5px}.tab svg{width:20px;height:20px}.tabbar nav{gap:8px}}
 .btn.dangerfill{background:var(--bad);border-color:var(--bad);color:#fff}
 .field select:disabled{opacity:.6}
 .legend{flex-wrap:wrap;gap:6px 14px}.legend span{white-space:nowrap}
@@ -393,7 +400,7 @@ let lastSync = LS.get('lastSync', null);
 let online = false, tab = 'dash', tipIdx = 0;
 let ui = {filter:'all', sort:'name', q:'', logFilter:'all', period:30, metric:'g', cook:'all'};
 const isDemo = () => cfg.mode === 'demo';
-const DKEY = () => isDemo() ? 'demo2' : 'data2';
+const DKEY = () => isDemo() ? 'demo3' : 'data2';
 
 function loadData(){ D = Object.assign(EMPTY(), LS.get(DKEY(), null) || (isDemo() ? buildDemo() : {})); if(isDemo()) D.vol = computeVol(D); }
 function saveLocal(){ LS.set(DKEY(), D); LS.set('queue', queue); LS.set('lastSync', lastSync); }
@@ -669,6 +676,14 @@ function buildDemo(){
   raw.sort((a,b)=>a.d-b.d);
   X.log = raw.map((x,i)=>{ const p = byId(x.pid); return {id:i+1, pid:x.pid, amount:x.amount, type:x.type, ts:localTs(x.d), undone:false, spoiled:x.spoiled, val:+(Math.abs(x.amount)*p.price/p.size).toFixed(2)}; }).reverse();
   X.nextLog = raw.length + 1;
+  X.products.forEach(p => {
+    p.mode = p.group_id>=13 || /^Kaffeebohnen/.test(p.name) ? 'pack' : /^(Semmeln|Bananen|Häuptelsalat)$/.test(p.name) ? 'none' : 'exact';
+    const st = X.stock[p.id];
+    if(p.mode==='pack'){ st.amount = Math.floor(st.amount/p.size)*p.size; st.opened = 0; st.value = +(st.amount/p.size*p.price).toFixed(2); if(!st.amount) st.bbd = null; }
+    if(p.mode==='none'){ X.stock[p.id] = {amount:0, bbd:null, value:0, opened:0}; p.min = 0; }
+  });
+  X.log = X.log.filter(l => byId(l.pid).mode!=='none');
+  X.log.forEach(l => { const p = byId(l.pid); if(p.mode==='pack' && l.type==='consume'){ l.amount = -p.size; l.val = p.price; } });
   X.vol = computeVol(X);
   X.vol.missing.slice(0,5).forEach((m,i)=>{ const p = byId(m.pid); X.shop.push({id:'tmp'+(i+1), product_id:m.pid, note:'', amount:Math.max(1, Math.ceil(m.missing/p.size)), done:i===0}); });
   ['Backpapier','Batterien AA','Geburtstagskerzen'].forEach((n,i)=>X.shop.push({id:'tmpn'+i, product_id:null, note:n, amount:1, done:false}));
@@ -678,6 +693,7 @@ function buildDemo(){
 function computeVol(X){
   const v = {due:[], expired:[], missing:[]};
   X.products.forEach(p=>{
+    if(p.mode==='none') return;
     const s = X.stock[p.id] || {amount:0};
     if(s.amount > 0){ const n = daysUntil(s.bbd); if(n!==null && n<0) v.expired.push({pid:p.id, bbd:s.bbd}); else if(n!==null && n<=(cfg.days||5)) v.due.push({pid:p.id, bbd:s.bbd}); }
     if(p.min && s.amount < p.min) v.missing.push({pid:p.id, missing:p.min - s.amount});
@@ -723,7 +739,7 @@ async function loadAll(){
     const same = qp===qs && unit!=='Stk';
     return {id:+p.id, name:p.name, location_id:+p.location_id, group_id:p.product_group_id ? +p.product_group_id : null,
       unit, f, size:factor*f, pack: same ? 'Packung' : up.name, packPl: same ? 'Packungen' : up.plural,
-      stk: unit==='Stk' ? us.name : '', stkPl: unit==='Stk' ? us.plural : '', min:(+p.min_stock_amount||0)*f, qs, qp, price:0};
+      stk: unit==='Stk' ? us.name : '', stkPl: unit==='Stk' ? us.plural : '', min:(+p.min_stock_amount||0)*f, qs, qp, price:0, desc:p.description||'', mode:modeFromDesc(p.description)};
   }).sort((a,b)=>a.name.localeCompare(b.name,'de'));
   const F = pid => (X.products.find(p=>p.id===pid) || {f:1}).f;
   st.forEach(s => { const pid = +s.product_id, f = F(pid); X.stock[pid] = {amount:+(s.amount_aggregated ?? s.amount)*f, bbd:s.best_before_date, value:+s.value||0, opened:+(s.amount_opened_aggregated ?? s.amount_opened ?? 0)*f}; });
@@ -731,6 +747,8 @@ async function loadAll(){
   const all = [...m(vol.overdue_products), ...m(vol.due_products), ...m(vol.expired_products)];
   const seen = new Set(), uniq = arr => arr.filter(x => !seen.has(x.pid) && seen.add(x.pid));
   X.vol = {expired:uniq(all.filter(x => (daysUntil(x.bbd) ?? 0) < 0)), due:uniq(all.filter(x => (daysUntil(x.bbd) ?? 99) >= 0)), missing:m(vol.missing_products)};
+  const noCount = new Set(X.products.filter(isNone).map(p=>p.id));
+  ['due','expired','missing'].forEach(k => X.vol[k] = X.vol[k].filter(x=>!noCount.has(x.pid)));
   X.shop = sl.map(i=>{ const pid = i.product_id ? +i.product_id : null, p = pid && X.products.find(x=>x.id===pid); let a = +i.amount||1;
     if(p && (!i.qu_id || +i.qu_id===p.qs) && p.size) a = Math.max(1, Math.round(a*p.f/p.size*10)/10);   // Lagereinheit → Packungen
     return {id:+i.id, product_id:pid, note:i.note||'', amount:a, done:+i.done===1}; });
@@ -852,7 +870,62 @@ async function syncAll(manual){
 /* =================================================================
    Kennzahlen
    ================================================================= */
-const inStock = () => D.products.filter(p => (D.stock[p.id]?.amount||0) > 0);
+/* ---------- Zählweise pro Produkt ----------
+   exact = Menge genau, pack = ganze Packung beim Öffnen, none = nicht zählen.
+   Steht als Markierung in der Grocy-Beschreibung, damit alle Geräte dieselbe Zählweise sehen. */
+const MODE_RE = /\s*\[Zählweise: (Packung|nicht zählen)\]/g;
+const modeFromDesc = d => { const m = /\[Zählweise: (Packung|nicht zählen)\]/.exec(String(d||'')); return !m ? 'exact' : m[1]==='Packung' ? 'pack' : 'none'; };
+const descWithMode = (d, mode) => (String(d||'').replace(MODE_RE, '') + (mode==='pack' ? ' [Zählweise: Packung]' : mode==='none' ? ' [Zählweise: nicht zählen]' : '')).trim();
+const isPack = p => !!p && p.mode==='pack', isNone = p => !!p && p.mode==='none';
+const MODES = [['exact','Genau'],['pack','Beim Öffnen'],['none','Nicht zählen']];
+const MODE_HINT = {exact:'Jede Entnahme wird mit Menge gebucht, z. B. 250 g Mehl.', pack:'Gezählt werden nur ungeöffnete Packungen. Ausgebucht wird, wenn du eine neue aufmachst.', none:'Kein Bestand und kein Ablaufdatum. Auf die Einkaufsliste setzen geht weiterhin.'};
+function suggestMode(name, group){
+  const n = String(name||'').toLowerCase(), g = String(group||'').toLowerCase();
+  if(/windel|feuchtt|klopapier|toilettenpapier|küchenrolle|waschmittel|spülmittel|tabs|zahnpasta|shampoo|duschgel|müllsäcke|müllbeutel|kaffee|filter/.test(n) || /drogerie|baby|haushalt/.test(g)) return 'pack';
+  if(/semmel(?!br)|weckerl|kornspitz|baguette|gebäck|salat(?!sauce|dressing)|banane/.test(n)) return 'none';
+  if(/brot/.test(g) && !/knäcke|toast|tortilla|tk|aufback/.test(n)) return 'none';
+  if(/obst/.test(g) && !/erdäpfel|kartoffel|zwiebel|karott|möhre|knoblauch|äpfel|ingwer/.test(n)) return 'none';
+  return 'exact';
+}
+async function setCountMode(pid, mode){
+  const p = prod(pid); if(!p || (p.mode||'exact')===mode) return;
+  const have = D.stock[pid]?.amount||0, target = mode==='none' ? 0 : mode==='pack' ? Math.floor(have/p.size + 1e-6)*p.size : have;
+  if(Math.abs(target-have) > 0.001 || (mode==='none' && p.min)){
+    const what = mode==='none' ? 'Bestand und Mindestbestand werden auf 0 gesetzt.' : 'Es zählen nur volle Packungen. Der Bestand geht von '+qty(pid, have)+' auf '+qty(pid, target)+'.';
+    if(!confirm('„'+p.name+'“ umstellen?\n'+what)) return;
+  }
+  const desc = descWithMode(p.desc, mode), min = mode==='none' ? 0 : p.min;
+  if(!isDemo()){
+    try{ await api('/objects/products/'+pid, 'PUT', Object.assign({description:desc}, mode==='none' ? {min_stock_amount:0} : {})); }
+    catch(e){ toast(e.config || e.status===undefined ? 'Umstellen geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return; }
+  }
+  const q = prod(pid); if(!q) return;                       // nach dem Warten neu holen: ein Abgleich kann D ersetzt haben
+  Object.assign(q, {mode, desc, min});
+  if(Math.abs(target-have) > 0.001) enqueue({type:'inventory', pid, amount:target}, true);
+  if(isDemo()) D.vol = computeVol(D); else if(mode==='none') ['due','expired','missing'].forEach(k => D.vol[k] = D.vol[k].filter(x=>x.pid!==pid));
+  saveLocal(); renderAll(); toast('Zählweise: '+MODES.find(m=>m[0]===mode)[1]);
+  if(!isDemo()) syncAll();
+}
+/* Packungsprodukt fällt unter den Mindestbestand → automatisch auf die Einkaufsliste */
+function autoList(pid){
+  const p = prod(pid), have = D.stock[pid]?.amount||0;
+  if(!isPack(p) || !p.min || have >= p.min - 0.001 || onList(pid)) return false;
+  enqueue({type:'shopAdd', tmp:'tmp'+Date.now()+'_a', pid, amount:Math.max(1, Math.ceil((p.min-have)/p.size - 0.001))}, true);
+  return true;
+}
+async function undoOpen(op, listed){
+  if(listed){ const i = D.shop.find(x=>x.product_id===op.pid && !x.done); if(i) enqueue({type:'shopDelete', id:i.id}, true); }
+  await undoOp(op); renderAll();
+}
+function openPack(pid){
+  const p = prod(pid), have = D.stock[pid]?.amount||0; if(!p) return;
+  if(have <= 0){ toast('Keine ungeöffnete Packung im Bestand'); return; }
+  const op = {type:'consume', pid, amount:Math.min(p.size, have)};
+  enqueue(op, true); const listed = autoList(pid); renderAll();
+  const left = Math.round((D.stock[pid]?.amount||0)/p.size*10)/10;
+  toast(p.name+' geöffnet · noch '+fmtDec(left,1)+(listed ? ' · steht auf der Einkaufsliste' : ''), 'Rückgängig', ()=>undoOpen(op, listed));
+}
+const inStock = () => D.products.filter(p => !isNone(p) && (D.stock[p.id]?.amount||0) > 0);
 const onList = pid => D.shop.some(s=>s.product_id===pid && !s.done);
 function logSince(days){ const t = today().getTime() - (days-1)*86400000; return D.log.filter(l => !l.undone && parseTs(l.ts).getTime() >= t); }
 const logVal = l => l.val ?? Math.abs(l.amount)*unitPrice(l.pid);
@@ -945,6 +1018,7 @@ function tplDash(){ return `
     <div class="hero-qty" id="hQty"></div>
     <div class="hero-bar"><div class="bar segbar" id="hBar"></div><b id="hFresh"></b></div>
   </section>
+  <section class="panel" id="packPanel" hidden><div class="block-head"><h3>Neue Packung geöffnet</h3></div><div class="packgrid" id="packGrid"></div></section>
   <div class="stats">
     <button class="stat warn" onclick="goStock('due')"><span>Läuft bald ab</span><strong id="sDue">0</strong><em>nächste ${cfg.days} Tage</em></button>
     <button class="stat bad" onclick="goStock('expired')"><span>Abgelaufen</span><strong id="sExp">0</strong><em>prüfen oder entsorgen</em></button>
@@ -977,6 +1051,11 @@ function updDash(){
   $('hBar').innerHTML = '<i class="ok" style="width:'+(pf*100)+'%"></i><i class="warn" style="width:'+(pd*100)+'%"></i><i class="bad" style="width:'+(pe*100)+'%"></i>';
   $('hFresh').textContent = Math.round(pf*100)+' % frisch';
   countUp($('sDue'), s.due); countUp($('sExp'), s.expired); countUp($('sMiss'), s.missing); countUp($('sShop'), s.shopOpen);
+  // Schnellknöpfe: am öftesten geöffnete Packungen
+  const cnt = {}; logSince(60).forEach(l => { if(l.type==='consume' && !l.spoiled) cnt[l.pid] = (cnt[l.pid]||0)+1; });
+  const quickP = inStock().filter(isPack).sort((a,b)=>(cnt[b.id]||0)-(cnt[a.id]||0) || a.name.localeCompare(b.name,'de')).slice(0,8);
+  $('packPanel').hidden = !quickP.length;
+  $('packGrid').innerHTML = quickP.map(p => '<button class="packbtn" onclick="openPack('+p.id+')">'+glyph(p.id)+'<span><b>'+esc(p.name)+'</b><small>'+esc(packCount(p))+'</small></span></button>').join('');
   // Rein & Raus
   $('periodSeg').innerHTML = [[7,'7 T'],[30,'30 T']].map(([k,l])=>'<button aria-pressed="'+(ui.period===k)+'" onclick="ui.period='+k+';updDash()">'+l+'</button>').join('');
   const F = flows(ui.period);
@@ -1038,11 +1117,11 @@ function tplStock(){ return `
   <div id="stockList" class="stack"></div>`; }
 function updStock(){
   const dueS = new Set(D.vol.due.map(x=>x.pid)), expS = new Set(D.vol.expired.map(x=>x.pid)), missS = new Set(D.vol.missing.map(x=>x.pid));
-  const has = p => (D.stock[p.id]?.amount||0) > 0;
-  const test = {all:has, due:p=>dueS.has(p.id), expired:p=>expS.has(p.id), missing:p=>missS.has(p.id), opened:p=>has(p) && (D.stock[p.id]?.opened||0)>0, empty:p=>!has(p)};
+  const has = p => !isNone(p) && (D.stock[p.id]?.amount||0) > 0;
+  const test = {all:has, due:p=>dueS.has(p.id), expired:p=>expS.has(p.id), missing:p=>missS.has(p.id), opened:p=>has(p) && (D.stock[p.id]?.opened||0)>0, empty:p=>!isNone(p) && !has(p), none:isNone};
   Object.keys(D.locations).forEach(id => test['loc'+id] = p => p.location_id===+id && has(p));
   const opts = [['all','Alle'],['due','Läuft bald ab'],['expired','Abgelaufen'],['missing','Wird knapp'],['opened','Angebrochen']]
-    .concat(Object.entries(D.locations).map(([id,n])=>['loc'+id, n])).concat([['empty','Leer']]);
+    .concat(Object.entries(D.locations).map(([id,n])=>['loc'+id, n])).concat([['empty','Leer'],['none','Nicht gezählt']]);
   $('filterChips').innerHTML = opts.map(([k,l])=>'<button class="qchip" aria-pressed="'+(ui.filter===k)+'" onclick="ui.filter=\''+k+'\';updStock()">'+esc(l)+'<b>'+D.products.filter(test[k]).length+'</b></button>').join('');
   $('sortSeg').innerHTML = [['name','A–Z'],['bbd','Ablauf'],['loc','Lagerort'],['val','Wert']].map(([k,l])=>'<button aria-pressed="'+(ui.sort===k)+'" onclick="ui.sort=\''+k+'\';updStock()">'+l+'</button>').join('');
   const q = ui.q.trim().toLowerCase();
@@ -1057,7 +1136,9 @@ function updStock(){
     box.innerHTML = Object.keys(g).sort((a,b)=>a.localeCompare(b,'de')).map(n=>'<div class="group-head">'+esc(n)+' · '+g[n].length+'</div><div class="list">'+g[n].map(stockRow).join('')+'</div>').join('');
   } else box.innerHTML = '<div class="list">'+list.map(stockRow).join('')+'</div>';
 }
+const packCount = p => { const n = (D.stock[p.id]?.amount||0)/p.size; return 'noch '+fmtDec(n,1)+' '+(n===1 ? p.pack : p.packPl); };
 function stockRow(p){
+  if(isNone(p)) return '<div class="row tap">'+glyph(p.id)+'<div class="row-main" onclick="openProd('+p.id+')"><span class="row-title">'+esc(p.name)+'</span><span class="row-sub">wird nicht gezählt</span></div><button class="btn small" onclick="toShop('+p.id+')"'+(onList(p.id)?' disabled':'')+'>'+(onList(p.id)?'Auf der Liste':'Auf die Liste')+'</button></div>';
   const s = D.stock[p.id] || {amount:0}, n = daysUntil(s.bbd), chips = [];
   if(n!==null && n<0) chips.push('<span class="chip bad">abgelaufen</span>');
   else if(n!==null && n<=(cfg.days||5)) chips.push('<span class="chip warn">'+esc(dueText(n))+'</span>');
@@ -1107,13 +1188,13 @@ function updShop(){
   D.shop.forEach(i => { const p = i.product_id && prod(i.product_id); const g = (p && D.groups[p.group_id]) || 'Sonstiges'; (groups[g] = groups[g]||[]).push(i); });
   box.innerHTML = Object.keys(groups).sort((a,b)=>a==='Sonstiges'?1:b==='Sonstiges'?-1:a.localeCompare(b,'de')).map(g =>
     '<div class="group-head">'+esc(g)+'</div><div class="list">' + groups[g].sort((a,b)=>a.done-b.done).map(i=>{
-      const name = shopName(i), have = i.product_id ? (D.stock[i.product_id]?.amount||0) : null, sid = "'"+esc(i.id)+"'";
+      const name = shopName(i), have = i.product_id && !isNone(prod(i.product_id)) ? (D.stock[i.product_id]?.amount||0) : null, sid = "'"+esc(i.id)+"'";
       return '<div class="row">'+
         '<button class="glyph" style="border:0;background:'+(i.done?'var(--ok)':'var(--surface-2)')+';color:'+(i.done?'#fff':'var(--muted)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done?ICON.check:'')+'</button>'+
         '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span></div>'+
         (i.done ? '' : '<div class="stepper"><button aria-label="Weniger" onclick="shopAmt('+sid+',-1)">'+ICON.minus+'</button><button aria-label="Mehr" onclick="shopAmt('+sid+',1)">'+ICON.plus+'</button></div>')+'</div>';
     }).join('') + '</div>').join('');
-  const n = D.shop.filter(i=>i.done && i.product_id).length;
+  const n = D.shop.filter(i=>i.done && i.product_id && !isNone(prod(i.product_id))).length;
   $('buyBtn').hidden = !n; $('buyBtn').innerHTML = ICON.check+' '+n+' gekaufte ins Lager buchen';
 }
 function shopAmt(id, d){
@@ -1134,7 +1215,7 @@ function toShop(pid){
 }
 function toggleShop(id){ const i = D.shop.find(x => String(x.id)===String(id)); if(i) enqueue({type:'shopDone', id:i.id, done:!i.done}); }
 function bookPurchases(){
-  const bought = D.shop.filter(i=>i.done && i.product_id);
+  const bought = D.shop.filter(i=>i.done && i.product_id && !isNone(prod(i.product_id)));
   bought.forEach(i=>{ const p = prod(i.product_id); enqueue({type:'add', pid:i.product_id, amount:i.amount*(p?.size||1)}, true); enqueue({type:'shopDelete', id:i.id}, true); });
   renderAll(); toast(bought.length+' Produkte eingebucht');
 }
@@ -1170,6 +1251,7 @@ function quick(pid, dir){
   if(dir<0 && have <= 0){ toast('Nichts mehr da'); return; }
   const amount = dir>0 ? p.size : Math.min(p.size, have);
   const op = {type: dir>0 ? 'add' : 'consume', pid, amount};
+  if(dir<0 && isPack(p)) return openPack(pid);
   enqueue(op);
   toast((dir>0 ? '+' : '−')+qty(pid, amount)+' '+pname(pid), 'Rückgängig', ()=>undoOp(op));
 }
@@ -1250,16 +1332,29 @@ function openProd(pid){
     const s = D.stock[pid] || {amount:0}, n = daysUntil(s.bbd), code = Object.keys(D.barcodes).find(k=>D.barcodes[k]===pid);
     const used30 = usage(pid, 30), perWeek = used30/30*7, reach = used30 ? Math.round(s.amount/(used30/30)) : null;
     const log = D.log.filter(l=>l.pid===pid && !l.undone);
+    const mode = p.mode||'exact';
+    const modeBox = '<section class="panel stack" style="gap:8px"><div class="sect" style="margin:0">Zählweise</div><div class="seg seg-sm">'+MODES.map(([k,l])=>'<button aria-pressed="'+(mode===k)+'" onclick="setCountMode('+pid+',\''+k+'\')">'+l+'</button>').join('')+'</div><p class="hint">'+MODE_HINT[mode]+'</p></section>';
+    const lastOpen = log.find(l=>l.type==='consume' && !l.spoiled);
     $('sheetTitle').textContent = p.name;
+    if(mode==='none'){
+      $('sheetBody').innerHTML = '<div class="row-sub" style="justify-content:center">'+esc([D.locations[p.location_id], D.groups[p.group_id]].filter(Boolean).join(' · '))+'</div>'+
+        '<button class="btn primary block" onclick="toShop('+pid+')"'+(onList(pid)?' disabled':'')+'>'+(onList(pid)?'Steht auf der Einkaufsliste':'Auf die Einkaufsliste')+'</button>'+modeBox+
+        '<div class="btngrid"><button class="btn" onclick="editProd('+pid+')">Bearbeiten</button><button class="btn danger" onclick="askDeleteProd('+pid+')">Produkt löschen</button></div>';
+      return;
+    }
     $('sheetBody').innerHTML =
       '<div class="row-sub" style="justify-content:center">'+esc([D.locations[p.location_id], D.groups[p.group_id]].filter(Boolean).join(' · '))+'</div>'+
-      '<div class="bigstep stepper"><button aria-label="'+esc(p.pack)+' ausbuchen" onclick="quick('+pid+',-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(qty(pid, s.amount))+'</b><span>'+esc(packsText(pid, s.amount) || (s.amount ? '' : 'nichts da'))+'</span></div><button aria-label="'+esc(p.pack)+' einbuchen" onclick="quick('+pid+',1)">'+ICON.plus+'</button></div>'+
-      '<div class="btngrid"><button class="btn primary" onclick="bookSheet('+pid+',null,\'consume\')">'+ICON.minus+' Ausbuchen</button><button class="btn" onclick="bookSheet('+pid+',null,\'add\')">'+ICON.plus+' Einbuchen</button></div>'+
+      '<div class="bigstep stepper"><button aria-label="'+esc(p.pack)+' ausbuchen" onclick="quick('+pid+',-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(mode==='pack' ? packCount(p).slice(5) : qty(pid, s.amount))+'</b><span>'+esc(mode==='pack' ? 'ungeöffnet' : packsText(pid, s.amount) || (s.amount ? '' : 'nichts da'))+'</span></div><button aria-label="'+esc(p.pack)+' einbuchen" onclick="quick('+pid+',1)">'+ICON.plus+'</button></div>'+
+      (mode==='pack'
+        ? '<button class="btn primary block" onclick="openPack('+pid+')"'+(s.amount>0?'':' disabled')+'>Neue Packung geöffnet</button><button class="btn block" onclick="bookSheet('+pid+',null,\'add\')">'+ICON.plus+' Einbuchen</button>'
+        : '<div class="btngrid"><button class="btn primary" onclick="bookSheet('+pid+',null,\'consume\')">'+ICON.minus+' Ausbuchen</button><button class="btn" onclick="bookSheet('+pid+',null,\'add\')">'+ICON.plus+' Einbuchen</button></div>')+
+      modeBox+
       '<section class="panel"><dl class="facts">'+
         (simplePack(p) ? '' : '<dt>Verpackung</dt><dd>'+esc(packDef(p))+'</dd>')+
         '<dt>Ablauf</dt><dd>'+(n===null ? fmtDate(s.bbd) : '<span class="chip '+(n<0?'bad':n<=(cfg.days||5)?'warn':'ok')+'">'+esc(dueText(n))+'</span> '+fmtDate(s.bbd))+'</dd>'+
-        '<dt>Mindestbestand</dt><dd>'+(p.min ? esc(qty(pid, p.min)) : '–')+(p.min && s.amount<p.min ? ' <span class="chip info">knapp</span>' : '')+'</dd>'+
-        (s.amount && s.opened ? '<dt>Angebrochen</dt><dd>'+esc(qty(pid, s.opened))+' offen</dd>' : '')+
+        '<dt>Mindestbestand</dt><dd>'+(p.min ? esc(mode==='pack' ? fmtDec(p.min/p.size,1)+' '+(p.min===p.size ? p.pack : p.packPl) : qty(pid, p.min)) : '–')+(p.min && s.amount<p.min ? ' <span class="chip info">knapp</span>' : '')+'</dd>'+
+        (mode==='pack' && lastOpen ? '<dt>Zuletzt geöffnet</dt><dd>'+esc(ago(lastOpen.ts))+'</dd>' : '')+
+        (mode!=='pack' && s.amount && s.opened ? '<dt>Angebrochen</dt><dd>'+esc(qty(pid, s.opened))+' offen</dd>' : '')+
         '<dt>Verbrauch 30 Tage</dt><dd>'+(used30 ? esc(qty(pid, used30)) : '–')+'</dd>'+
         '<dt>Ø pro Woche</dt><dd>'+(used30 ? esc(qty(pid, perWeek)) : '–')+'</dd>'+
         '<dt>Reicht noch</dt><dd>'+(reach===null ? '–' : 'ca. '+reach+' Tage')+'</dd>'+
@@ -1268,7 +1363,7 @@ function openProd(pid){
         (code ? '<dt>Barcode</dt><dd style="font-weight:400">'+esc(code)+'</dd>' : '')+
       '</dl></section>'+
       '<div class="btngrid">'+
-        '<button class="btn" onclick="prodOpen('+pid+')">Angebrochen</button>'+
+        (mode==='pack' ? '' : '<button class="btn" onclick="prodOpen('+pid+')">Angebrochen</button>')+
         '<button class="btn" onclick="bookSheet('+pid+',null,\'consume\',{spoiled:true})">Weggeworfen</button>'+
         '<button class="btn" onclick="toShop('+pid+')"'+(onList(pid)?' disabled':'')+'>'+(onList(pid)?'Auf der Liste':'Auf die Liste')+'</button>'+
         '<button class="btn" onclick="prodInventory('+pid+')">Bestand korrigieren</button>'+
@@ -1297,9 +1392,13 @@ function bookSheet(pid, code, mode, opts){
   opts = opts || {}; scanMode = mode || scanMode;
   const p = pid ? prod(pid) : null, have = pid ? (D.stock[pid]?.amount||0) : 0;
   const consume = scanMode==='consume', canBase = p && !simplePack(p);
+  if(isNone(p) && !opts.replace){
+    openSheet(p.name, '<p style="margin:0">'+esc(p.name)+' wird nicht gezählt, darum gibt es hier nichts zu buchen.</p><button class="btn primary block" onclick="toShop('+pid+');closeSheet()"'+(onList(pid)?' disabled':'')+'>'+(onList(pid)?'Steht auf der Einkaufsliste':'Auf die Einkaufsliste')+'</button><button class="btn block" onclick="openScan()">Nächstes scannen</button><button class="btn block" onclick="openProd('+pid+')">Zählweise ändern</button>');
+    return;
+  }
   pending = {pid, code, bbd:'', price:'', spoiled:!!opts.spoiled, replace:opts.replace || null,
-    inPacks: !canBase || !consume,
-    val: !canBase || !consume ? 1 : (p.unit==='Stk' ? 1 : Math.min(p.size, have || p.size))};
+    inPacks: !canBase || !consume || isPack(p),
+    val: !canBase || !consume || isPack(p) ? 1 : (p.unit==='Stk' ? 1 : Math.min(p.size, have || p.size))};
   if(opts.amount && p){ const packs = opts.amount/p.size, whole = Math.abs(packs - Math.round(packs)) < 1e-6; pending.inPacks = !canBase || whole; pending.val = pending.inPacks ? +packs.toFixed(3) : opts.amount; }
   openSheet(consume ? 'Ausbuchen' : 'Einbuchen', ''); drawBook();
 }
@@ -1358,8 +1457,9 @@ async function confirmBooking(next){
     if(consume && amount > have + 0.001){ toast('Nur '+qty(P.pid, have)+' daheim'); return; }
     const op = consume ? {type:'consume', pid:P.pid, amount:Math.min(amount, have), spoiled:P.spoiled} : {type:'add', pid:P.pid, amount, bbd, price};
     enqueue(op, true);
+    const listed = consume && !P.spoiled && autoList(P.pid);
     if(P.replace) toast('Buchung geändert: '+qty(P.pid, amount).replace('−','')+' '+p.name);
-    else toast((consume ? (P.spoiled ? 'Weggeworfen: ' : 'Ausgebucht: ') : 'Eingebucht: ') + qty(P.pid, amount).replace('−','') + ' ' + p.name, 'Rückgängig', ()=>undoOp(op));
+    else toast((consume ? (P.spoiled ? 'Weggeworfen: ' : 'Ausgebucht: ') : 'Eingebucht: ') + qty(P.pid, amount).replace('−','') + ' ' + p.name + (listed ? ' · steht auf der Einkaufsliste' : ''), 'Rückgängig', ()=>undoOpen(op, listed));
   } else {
     enqueue(consume ? {type:'consumeBarcode', code:P.code, amount:P.val, spoiled:P.spoiled} : {type:'addBarcode', code:P.code, amount:P.val, bbd, price}, true);
     toast('Vorgemerkt: '+P.val+' × '+P.code);
@@ -4375,9 +4475,9 @@ function needIn(p, ing, amt){
 function cookFactor(){ return (cfg.portions||4)/4; }
 let cookMemo = null;
 function cookPlans(){
-  const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit).join(',')+'|'+JSON.stringify(LS.get('cooked', {}));
+  const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit+(p.mode||'')).join(',')+'|'+JSON.stringify(LS.get('cooked', {}));
   if(cookMemo && cookMemo.key===key) return cookMemo.plans;
-  const fac = cookFactor(), avail = D.products.filter(p => (D.stock[p.id]?.amount||0) > 0.0001);
+  const fac = cookFactor(), avail = D.products.filter(p => !isNone(p) && !isPack(p) && (D.stock[p.id]?.amount||0) > 0.0001), loose = D.products.filter(p => isNone(p) || isPack(p));
   const cooked = LS.get('cooked', {});
   const plans = RECIPES.map(r => {
     let need = 0, have = 0, rescue = [];
@@ -4386,6 +4486,8 @@ function cookPlans(){
       const cands = avail.filter(p => kwMatch(p.name, ing.kw)).sort((x,y) => (daysUntil(D.stock[x.id].bbd) ?? 999) - (daysUntil(D.stock[y.id].bbd) ?? 999));
       const known = cands.length ? null : D.products.find(p => kwMatch(p.name, ing.kw));
       const row = {ing, amt, cands, take:[], status:'miss', known};
+      const free = cands.length ? null : loose.find(p => kwMatch(p.name, ing.kw));
+      if(free && !ing.basic){ row.status = 'free'; row.free = free; return row; }
       if(ing.basic){ row.status = cands.length ? 'basic' : 'basicmiss'; return row; }
       if(cands.length){
         let rest = 1, unknown = false;   // Anteil, der noch fehlt
@@ -4407,7 +4509,8 @@ function cookPlans(){
     const last = cooked[r.id] ? (Date.now()-cooked[r.id])/86400000 : null;
     rescue = rescue.filter((x,i,a) => a.findIndex(y=>y.pid===x.pid)===i).sort((a,b)=>a.days-b.days);
     const score = pct*100 + (pct>=0.999 ? 40 : 0) + Math.min(3, rescue.length)*14 + (rescue[0] ? (cfg.days - rescue[0].days)*2 : 0) - (last!==null && last<4 ? 35 : 0);
-    return {r, rows, pct, missing, rescue, last, score, ready: pct>=0.999};
+    const check = rows.filter(x => x.status==='free' && !x.ing.opt);
+    return {r, rows, pct, missing, check, rescue, last, score, ready: pct>=0.999};
   }).sort((a,b) => b.score-a.score);
   cookMemo = {key, plans};
   return plans;
@@ -4449,13 +4552,13 @@ function updCookList(){
 }
 function cookTipText(x){
   const names = x.rescue.slice(0,2).map(r => esc(pname(r.pid)));
-  if(names.length) return (names.length===2 ? names.join(' und ')+' laufen' : names[0]+' läuft')+' bald ab. Daraus wird heute: <b>'+esc(x.r.name)+'</b>'+(x.ready ? ' – alles da.' : ', es fehlt nur '+esc(x.missing.map(m=>m.ing.label).join(', '))+'.');
-  return 'Heute geht <b>'+esc(x.r.name)+'</b> – alle Zutaten sind daheim, in '+x.r.min+' Minuten fertig.';
+  if(names.length) return (names.length===2 ? names.join(' und ')+' laufen' : names[0]+' läuft')+' bald ab. Daraus wird heute: <b>'+esc(x.r.name)+'</b>'+(x.ready ? (x.check.length ? ' – schau nur kurz nach: '+esc(x.check.map(c=>c.ing.label).join(', '))+'.' : ' – alles da.') : ', es fehlt nur '+esc(x.missing.map(m=>m.ing.label).join(', '))+'.');
+  return 'Heute geht <b>'+esc(x.r.name)+'</b>, in '+x.r.min+' Minuten fertig. '+(x.check.length ? 'Schau nur kurz nach: '+esc(x.check.map(c=>c.ing.label).join(', '))+'.' : 'Alle Zutaten sind daheim.');
 }
 function recipeCard(x){
-  const r = x.r, pct = Math.round(x.pct*100), reqd = x.rows.filter(y=>!y.ing.basic && !y.ing.opt), okN = reqd.filter(y=>y.status==='ok'||y.status==='unknown').length;
+  const r = x.r, pct = Math.round(x.pct*100), reqd = x.rows.filter(y=>!y.ing.basic && !y.ing.opt && y.status!=='free'), okN = reqd.filter(y=>y.status==='ok'||y.status==='unknown').length;
   const meta = [r.min+' Min', r.tags.includes('v') ? 'vegetarisch' : '', r.tags.includes('k') ? 'für Kinder' : ''].filter(Boolean).join(' · ');
-  const line = x.ready ? '<span class="chip ok">Alles da</span>' : '<span class="rmiss">'+okN+' von '+reqd.length+' da · fehlt: '+esc(x.missing.map(m=>m.ing.label).slice(0,3).join(', '))+'</span>';
+  const line = x.ready ? '<span class="chip ok">'+(x.check.length ? 'Gezähltes da' : 'Alles da')+'</span>'+(x.check.length ? '<span class="rmiss">nachschauen: '+esc(x.check.map(c=>c.ing.label).slice(0,2).join(', '))+'</span>' : '') : '<span class="rmiss">'+okN+' von '+reqd.length+' da · fehlt: '+esc(x.missing.map(m=>m.ing.label).slice(0,3).join(', '))+'</span>';
   const chips = x.rescue.slice(0,2).map(z => '<span class="chip warn">rettet '+esc(pname(z.pid))+'</span>').join('') + (x.last!==null && x.last<7 ? '<span class="chip mute">'+(x.last<1 ? 'heute gekocht' : 'vor '+Math.max(1,Math.round(x.last))+' T. gekocht')+'</span>' : '');
   return '<button class="rcard" onclick="openRecipe(\''+r.id+'\')"><div class="rtop"><span class="rglyph">'+esc(r.name.charAt(0))+'</span><div class="rmain"><b>'+esc(r.name)+'</b><span>'+esc(meta)+'</span></div><span class="rpct'+(x.ready?' ok':'')+'">'+pct+' %</span></div>'+
     '<div class="rbar"><i style="width:'+pct+'%"></i></div><div class="rfoot">'+line+chips+'</div></button>';
@@ -4493,7 +4596,7 @@ function toggleStep(id, i){ const s = stepsDone[id] || (stepsDone[id] = new Set(
 function openRecipe(id){
   const draw = () => {
     const x = cookPlans().find(y => y.r.id===id); if(!x) return closeSheet();
-    const ico = {ok:['✓','ok'], unknown:['✓','ok'], part:['◐','warn'], miss:['✕','bad'], basic:['·','mute'], basicmiss:['·','mute']};
+    const ico = {ok:['✓','ok'], unknown:['✓','ok'], part:['◐','warn'], miss:['✕','bad'], basic:['·','mute'], basicmiss:['·','mute'], free:['?','mute']};
     const rows = x.rows.map(row => {
       const [i, c] = ico[row.status];
       let sub = '';
@@ -4502,8 +4605,9 @@ function openRecipe(id){
       if(row.status==='unknown') sub = esc(pname(row.take[0].pid))+' – Menge bitte selbst prüfen';
       if(row.status==='miss') sub = row.known ? esc(row.known.name)+' ist aus' : 'nicht im Vorrat';
       if(row.status==='basic') sub = 'Grundzutat · '+esc(pname(row.cands[0].id))+' daheim';
+      if(row.status==='free') sub = isNone(row.free) ? 'wird nicht gezählt – kurz nachschauen' : 'offene Packung – kurz nachschauen';
       if(row.status==='basicmiss') sub = 'Grundzutat – meist daheim';
-      return '<div class="ing"><span class="ingi '+c+'">'+i+'</span><div class="row-main"><span class="row-title">'+esc(row.ing.label)+(row.ing.opt ? ' <small>(optional)</small>' : '')+'</span><span class="row-sub">'+sub+'</span></div><span class="row-amt">'+fmtNeed(row, x)+'</span></div>';
+      return '<div class="ing"><span class="ingi '+c+'">'+i+'</span><div class="row-main"><span class="row-title">'+esc(row.ing.label)+(row.ing.opt ? ' <small>(optional)</small>' : '')+'</span><span class="row-sub">'+sub+'</span></div>'+(row.status==='free' ? '<button class="linkbtn" onclick="toShop('+row.free.id+')"'+(onList(row.free.id) ? ' disabled' : '')+'>'+(onList(row.free.id) ? 'auf Liste' : '+ Liste')+'</button>' : '')+'<span class="row-amt">'+fmtNeed(row, x)+'</span></div>';
     }).join('');
     const canCook = x.rows.some(r => r.take.some(t=>t.amount>0)), nMiss = cookMissing(x).length;
     $('sheetTitle').textContent = x.r.name;
@@ -4585,8 +4689,19 @@ function showNew(code){
       '<label class="field"><span>Mindestbestand</span><input class="input" id="newMin" type="text" inputmode="decimal" value="0" placeholder="Packungen"></label>'+
       '<label class="field"><span>Lagerort</span><select class="input" id="newLoc">'+opts(D.locations).replace('value="'+cfg.defLoc+'"', 'value="'+cfg.defLoc+'" selected')+'</select></label>'+
       '<label class="field"><span>Kategorie</span><select class="input" id="newGroup">'+opts(D.groups,'– keine –')+'</select></label>'+
-    '</div><p class="hint">Mindestbestand in Packungen.</p><button class="btn primary block" onclick="createProduct()">Anlegen &amp; weiter</button>');
-  lookupName(false);
+    '</div><p class="hint">Mindestbestand in Packungen.</p>'+
+    '<div class="field"><span>Zählweise</span><div class="seg seg-sm" id="newModeSeg"></div><p class="hint" id="newModeHint"></p></div>'+
+    '<button class="btn primary block" onclick="createProduct()">Anlegen &amp; weiter</button>');
+  newMode = null; drawNewMode();
+  $('newName').addEventListener('input', drawNewMode); $('newGroup').addEventListener('change', drawNewMode);
+  lookupName(false).then(()=>{ if($('newModeSeg')) drawNewMode(); });
+}
+let newMode = null;   // null = Vorschlag der App, sonst selbst gewählt
+const newModeVal = () => newMode || suggestMode($('newName').value, D.groups[$('newGroup').value]);
+function drawNewMode(){
+  const m = newModeVal();
+  $('newModeSeg').innerHTML = MODES.map(([k,l])=>'<button aria-pressed="'+(m===k)+'" onclick="newMode=\''+k+'\';drawNewMode()">'+l+'</button>').join('');
+  $('newModeHint').textContent = (newMode ? '' : 'Vorschlag: ')+MODE_HINT[m];
 }
 /* ---------- Produktdaten aus Open Food Facts (freie Datenbank, nur der Barcode wird gesendet) ---------- */
 const offCache = {};
@@ -4648,7 +4763,7 @@ async function createProduct(){
   const sel = $('newUnit').value, unit = sel==='kg' || sel==='g' ? 'g' : sel==='l' || sel==='ml' ? 'ml' : 'Stk';
   const size = sel==='kg' || sel==='l' ? rawSize*1000 : rawSize;
   const packId = +$('newPack').value, pk = D.units[packId] || {name:'Packung', plural:'Packungen'};
-  const loc = +$('newLoc').value, grp = $('newGroup').value ? +$('newGroup').value : null, min = (parseFloat(String($('newMin').value).replace(',','.'))||0)*size;
+  const loc = +$('newLoc').value, grp = $('newGroup').value ? +$('newGroup').value : null, mode = newModeVal(), min = mode==='none' ? 0 : (parseFloat(String($('newMin').value).replace(',','.'))||0)*size;
   let pid, f = 1;
   if(isDemo()){
     pid = Math.max(0, ...D.products.map(p=>p.id)) + 1;
@@ -4657,7 +4772,7 @@ async function createProduct(){
     const baseId = unit==='Stk' ? ids.find(id => /^(stk|stück|stueck|st)\.?$/i.test(D.units[id].name)) : ids.find(id => { const [u,ff] = unitInfo(D.units[id].name); return u===unit && ff===1; });
     if(unit!=='Stk' && !baseId){ toast('In Grocy fehlt die Einheit „'+(unit==='g' ? 'g' : 'ml')+'“ – bitte dort einmal anlegen'); return; }
     const qs = (unit==='Stk' && (size===1 || !baseId)) ? packId : baseId, qp = packId, factor = qs===qp ? 1 : size;
-    const base = {name, location_id:loc, min_stock_amount:min, qu_id_purchase:qp, qu_id_stock:qs}; if(grp) base.product_group_id = grp;
+    const base = {name, location_id:loc, min_stock_amount:min, qu_id_purchase:qp, qu_id_stock:qs}; if(grp) base.product_group_id = grp; if(mode!=='exact') base.description = descWithMode('', mode);
     const variants = [Object.assign({qu_id_consume:qs, qu_id_price:qs, qu_factor_purchase_to_stock:factor}, base), Object.assign({qu_id_consume:qs, qu_id_price:qs}, base), Object.assign({qu_factor_purchase_to_stock:factor}, base)];
     try{
       let r = null, used = -1;
@@ -4667,10 +4782,10 @@ async function createProduct(){
       await api('/objects/product_barcodes','POST',{product_id:pid, barcode:newCode});
     }catch(e){ toast(e.config || e.status===undefined ? 'Anlegen geht nur online' : 'Fehler: '+e.message); return; }
   }
-  D.products.push({id:pid, name, location_id:loc, group_id:grp, unit, f, size, pack:pk.name, packPl:pk.plural||pk.name, stk:'', stkPl:'', min, shelf:0, price:0});
+  D.products.push({id:pid, name, location_id:loc, group_id:grp, unit, f, size, pack:pk.name, packPl:pk.plural||pk.name, stk:'', stkPl:'', min, shelf:0, price:0, mode, desc:descWithMode('', mode)});
   D.products.sort((a,b)=>a.name.localeCompare(b.name,'de')); D.barcodes[newCode] = pid; D.stock[pid] = {amount:0, bbd:null, value:0, opened:0};
   if(isDemo()) D.vol = computeVol(D);
-  saveLocal(); toast('„'+name+'“ angelegt'); bookSheet(pid, newCode, 'add');
+  saveLocal(); renderAll(); toast('„'+name+'“ angelegt'); if(mode==='none') openProd(pid); else bookSheet(pid, newCode, 'add');
 }
 
 /* ---------- Mike-Sheet ---------- */
@@ -4737,7 +4852,7 @@ function applyTheme(){ if(cfg.theme==='auto') delete document.documentElement.da
    Start
    ================================================================= */
 let swState = 'nur über HTTPS';
-try{ ['demo','data'].forEach(k=>localStorage.removeItem('vorrat_'+k)); }catch(e){}   // alte Datenformate ohne Mengen
+try{ ['demo','data','demo2'].forEach(k=>localStorage.removeItem('vorrat_'+k)); }catch(e){}   // alte Datenformate ohne Mengen
 applyTheme(); loadData(); showTab('dash');
 if(!isDemo()) syncAll();
 window.addEventListener('online', ()=>syncAll());

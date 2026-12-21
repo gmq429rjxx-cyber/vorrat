@@ -320,6 +320,33 @@ body.start-open{overflow:hidden}
 body.easy .tabbar{display:none}body.easy .easyback{display:block}
 @media (prefers-reduced-motion:no-preference){#start:not(.still){animation:startin .28s ease-out}#start:not(.still) .intro-mid>*{animation:startup .45s cubic-bezier(.2,.8,.2,1) both}.easycard{animation:startup .25s ease-out}}
 @keyframes startin{from{opacity:0}}@keyframes startup{from{opacity:0;transform:translateY(10px)}}
+.glyph.emo.done{background:var(--ok)!important;color:#fff}
+.nocode{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:14px;text-align:left;margin-top:auto;padding:14px 18px;min-height:72px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow)}
+.nocode span{grid-row:1/3;font-size:26px;letter-spacing:-4px}.nocode b{font-size:var(--t-xl);align-self:end}.nocode small{color:var(--muted);align-self:start}
+.pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ptile{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;min-height:104px;padding:12px 6px;border:1px solid var(--line);border-radius:var(--r-lg);background:color-mix(in srgb,var(--t) 15%,var(--surface));transition:transform .14s}
+.ptile:active{transform:scale(.94)}.ptile span{font-size:40px;line-height:1.15}.ptile b{font-size:var(--t-m);line-height:1.2;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.easyres.picked:empty{display:none}
+:root[data-color="bunt"]{--accent:#7337B8;--accent-fg:#fff;--accent-soft:#EDE3FA;--c0:#128C78;--c1:#D9542B;--c2:#3568D4;--c3:#9A45C0;--c4:#B98500;--c5:#2B9A41;--c6:#D53C77;--c8:#E07A12;--c9:#0E93AB;--c11:#4A7BE0;--c13:#6B9A1E}
+:root[data-color="bunt"][data-theme="dark"]{--mix:23%;--accent:#B78CF5;--accent-fg:#1C0E30;--accent-soft:#33234F}
+@media (prefers-color-scheme:dark){:root[data-color="bunt"]:not([data-theme="light"]){--mix:23%;--accent:#B78CF5;--accent-fg:#1C0E30;--accent-soft:#33234F;--c0:#4CCBB0;--c1:#FF8558;--c2:#7AA2FF;--c3:#CF8DF0;--c4:#EDBE45;--c5:#66D27A;--c6:#FF7BA8;--c8:#FFA64D;--c9:#52D0E4;--c11:#9DB9FF;--c13:#B4DB63}}
+:root[data-color="bunt"][data-theme="dark"]{--c0:#4CCBB0;--c1:#FF8558;--c2:#7AA2FF;--c3:#CF8DF0;--c4:#EDBE45;--c5:#66D27A;--c6:#FF7BA8;--c8:#FFA64D;--c9:#52D0E4;--c11:#9DB9FF;--c13:#B4DB63}
+[data-color="bunt"] body{--tc:var(--c3);--glow:color-mix(in srgb,var(--tc) 26%,transparent)}
+[data-color="bunt"] body[data-tab="stock"]{--tc:var(--c5)}[data-color="bunt"] body[data-tab="cook"]{--tc:var(--c8)}[data-color="bunt"] body[data-tab="shop"]{--tc:var(--c2)}[data-color="bunt"] body[data-tab="log"]{--tc:var(--c6)}
+[data-color="bunt"] .hero .big{color:var(--tc)}
+[data-color="bunt"] .tab[aria-current="page"]{background:color-mix(in srgb,var(--tc) 22%,var(--surface));color:color-mix(in srgb,var(--tc) 78%,var(--fg))}
+[data-color="bunt"] .qchip[aria-pressed="true"]{background:var(--tc);border-color:var(--tc);color:var(--bg)}
+[data-color="bunt"] .tile,[data-color="bunt"] .rcard{background:color-mix(in srgb,var(--t) var(--mix,15%),var(--surface));border-color:color-mix(in srgb,var(--t) 26%,transparent)}
+[data-color="bunt"] .tile .fill,[data-color="bunt"] .rcard .rbar{background:color-mix(in srgb,var(--t) 20%,var(--surface))}
+[data-color="bunt"] .glyph.emo,[data-color="bunt"] .rglyph{background:color-mix(in srgb,var(--t) calc(var(--mix,15%) + 10%),var(--surface))}
+[data-color="bunt"] .rbar i{background:var(--t)}[data-color="bunt"] .rbar i.ok{background:var(--ok)}
+[data-color="bunt"] .loc-head{color:color-mix(in srgb,var(--t) 80%,var(--fg))}[data-color="bunt"] .loc-head small{background:color-mix(in srgb,var(--t) 20%,var(--surface));color:inherit}
+[data-color="bunt"] .group-head.tinted{color:color-mix(in srgb,var(--t) 80%,var(--fg))}
+[data-color="bunt"] .stat.warn{background:var(--warn-soft)}[data-color="bunt"] .stat.bad{background:var(--bad-soft)}[data-color="bunt"] .stat.info{background:var(--info-soft)}[data-color="bunt"] .stat:not(.warn):not(.bad):not(.info){background:var(--ok-soft)}[data-color="bunt"] .stat:not(.warn):not(.bad):not(.info) strong{color:var(--ok)}
+[data-color="bunt"] .mike-card{background:color-mix(in srgb,var(--tc) 13%,var(--surface));border-color:color-mix(in srgb,var(--tc) 24%,transparent)}
+[data-color="bunt"] .hero-qty div:nth-child(1) b{color:var(--c8)}[data-color="bunt"] .hero-qty div:nth-child(2) b{color:var(--c9)}[data-color="bunt"] .hero-qty div:nth-child(3) b{color:var(--c5)}
+[data-color="bunt"] .intro-chip:nth-child(1) svg{color:var(--c5)}[data-color="bunt"] .intro-chip:nth-child(2) svg{color:var(--c8)}[data-color="bunt"] .intro-chip:nth-child(3) svg{color:var(--c2)}[data-color="bunt"] .intro-chip:nth-child(4) svg{color:var(--c1)}
+.rglyph{font-size:22px}
 .packgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .packbtn{display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--fg);font:inherit;text-align:left;transition:transform .12s}
 .packbtn:active{transform:scale(.96)}
@@ -1065,7 +1092,7 @@ function mikeTips(){
   const odd = isDemo() ? [] : D.products.filter(p => p.unit!=='Stk' && p.size===1 && p.qs!==p.qp);
   if(odd.length) tips.unshift({mood:'worried', text:'Bei '+esc(odd.slice(0,3).map(p=>p.name).join(', '))+(odd.length>3 ? ' und '+(odd.length-3)+' weiteren' : '')+' stimmt die Packungsgröße nicht: 1 '+esc(odd[0].pack)+' = 1 '+odd[0].unit+'. Bitte einmal richtig eintragen.', acts:[['Korrigieren','editProd('+odd[0].id+')','primary']]});
   const unk = unknownGroups();
-  if(unk.length) tips.unshift({mood:'thinking', text: unk.length===1 ? '„'+esc(unk[0].name || unk[0].code)+'“ wurde gescannt, ist aber noch nicht angelegt.' : unk.length+' gescannte Barcodes sind noch nicht angelegt.', acts:[['Jetzt anlegen','openUnknown()','primary']]});
+  if(unk.length) tips.unshift({mood:'thinking', text: unk.length===1 ? '„'+esc(unk[0].name || unk[0].code)+'“ ist neu und noch nicht angelegt.' : unk.length+' neue Sachen sind noch nicht angelegt.', acts:[['Jetzt anlegen','openUnknown()','primary']]});
   const top = topUsage(30)[0];
   if(top){ const [pid, a] = top; tips.push({mood:'happy', text:'Am meisten geht '+esc(pname(pid))+': '+esc(qty(pid, a))+' in 30 Tagen, also ca. '+esc(qty(pid, a/30*7))+' pro Woche.', acts:[['Ansehen','openProd('+pid+')']]}); }
   if(F.waste.val > 0) tips.push({mood:'wink', text:'Diesen Monat '+esc(mixQty(F.waste))+' weggeworfen, rund '+fmtMoney2(F.waste.val)+'. Mit „Läuft bald ab“ siehst du früh, was dran ist.', acts:[['Filter öffnen',"goStock('due')"]]});
@@ -1085,7 +1112,7 @@ function topUsage(days){
    Ansichten
    ================================================================= */
 function showTab(t){
-  tab = t; document.querySelectorAll('.tab').forEach(b => { if(b.dataset.tab===t) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  tab = t; document.body.dataset.tab = t; document.querySelectorAll('.tab').forEach(b => { if(b.dataset.tab===t) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   const v = $('view'); v.style.animation='none'; void v.offsetWidth; v.style.animation='';
   v.innerHTML = ({dash:tplDash, stock:tplStock, cook:tplCook, shop:tplShop, log:tplLog})[t]();
   window.scrollTo(0,0); renderAll();
@@ -1182,7 +1209,7 @@ function updDash(){
   const loc = {}; inStock().forEach(p => { const n = D.locations[p.location_id] || 'Ohne Ort'; loc[n] = (loc[n]||0)+1; });
   const locs = Object.entries(loc).sort((a,b)=>b[1]-a[1]), lmax = locs.length ? locs[0][1] : 1;
   const locId = n => Object.keys(D.locations).find(k=>D.locations[k]===n);
-  $('byLoc').innerHTML = locs.length ? locs.map(([n,v])=>'<div class="meter" style="cursor:pointer" onclick="goStock(\'loc'+locId(n)+'\')"><div class="meter-head"><b>'+esc(n)+'</b><span class="num">'+v+' Produkte</span></div><div class="bar"><i style="width:'+(v/lmax*100)+'%"></i></div></div>').join('') : '<div class="empty">Noch kein Bestand.</div>';
+  $('byLoc').innerHTML = locs.length ? locs.map(([n,v])=>'<div class="meter" style="cursor:pointer" onclick="goStock(\'loc'+locId(n)+'\')"><div class="meter-head"><b>'+locIcon(n)+' '+esc(n)+'</b><span class="num">'+v+' Produkte</span></div><div class="bar"><i style="width:'+(v/lmax*100)+'%;background:'+(cfg.color==='ruhig' ? 'var(--fill)' : locTone(n))+'"></i></div></div>').join('') : '<div class="empty">Noch kein Bestand.</div>';
   $('recent').innerHTML = logRows(D.log.filter(l=>!l.undone).slice(0,5)) || '<div class="empty">Noch keine Buchungen.</div>';
 }
 
@@ -1226,7 +1253,7 @@ const EMO = [
   [/saft|nektar|smoothie|capri/,'🧃'], [/wasser|mineral|sodawasser|r[öo]merquelle|v[öo]slauer/,'💧'], [/cola|fanta|sprite|limo|spezi|almdudler|red ?bull|energy|tonic/,'🥤'], [/kaffee|espresso|nespresso|coffee|cappuccino/,'☕'], [/tee\b|\btee/,'🍵'],
   [/\bbier|radler|\bm[äa]rzen|pils/,'🍺'], [/prosecco|sekt|champagner/,'🍾'], [/wein(?!traub|essig)/,'🍷'], [/vodka|wodka|gin\b|\brum\b|whisk|raki|schnaps|lik[öo]r|aperol/,'🥃'],
   [/toast|brot(?!aufstrich)|br[öo]tchen|semmel|weckerl/,'🍞'], [/croissant|kipferl/,'🥐'], [/baguette/,'🥖'], [/tortilla|wrap|fladen/,'🫓'], [/m[üu]sli|cornflakes|haferflocken|cereal|granola/,'🥣'],
-  [/risotto|\breis|basmati|reis\b|couscous|bulgur|quinoa/,'🍚'], [/bohne|linsen|kichererbse|erbse/,'🫘'], [/mais\b|kukuruz/,'🌽'], [/suppe|br[üu]he|bouillon|eintopf/,'🍲'],
+  [/risotto|\breis|basmati|reis\b|couscous|bulgur|quinoa/,'🍚'], [/bohne|linsen|kichererbse/,'🫘'], [/erbse/,'🫛'], [/mais\b|kukuruz/,'🌽'], [/suppe|br[üu]he|bouillon|eintopf/,'🍲'],
   [/marmelade|konfit[üu]re|honig/,'🍯'], [/erd[äa]pfel|kartoffel/,'🥔'], [/zwiebel/,'🧅'], [/knoblauch/,'🧄'], [/karotte|m[öo]hre/,'🥕'], [/paradeiser|tomate/,'🍅'], [/gurk/,'🥒'], [/paprika|pfefferoni/,'🫑'], [/chili/,'🌶️'], [/salat|spinat|kraut|kohl|rucola/,'🥬'], [/brokkoli|karfiol/,'🥦'], [/zucchini/,'🥒'], [/champignon|pilz/,'🍄'], [/avocado/,'🥑'], [/ingwer/,'🫚'], [/r[üu]ben|rettich/,'🫜'], [/olive/,'🫒'], [/melanzani|aubergine/,'🍆'], [/k[üu]rbis/,'🎃'],
   [/erdbeer/,'🍓'], [/heidelbeer|blaubeer|beere/,'🫐'], [/traube/,'🍇'], [/banane/,'🍌'], [/apfel|[äa]pfel/,'🍎'], [/orange|mandarine|clementine/,'🍊'], [/zitrone|limette/,'🍋'], [/birne/,'🍐'], [/pfirsich|marille|nektarine/,'🍑'], [/ananas/,'🍍'], [/melone/,'🍉'], [/mango/,'🥭'], [/kiwi/,'🥝'], [/kirsch/,'🍒'],
   [/butter|margarine/,'🧈'], [/\beier\b|\bei\b|freilandeier|bioeier/,'🥚'], [/\beis\b/,'🍨'], [/baby|brei|hipp/,'🍼']
@@ -1243,7 +1270,17 @@ const oneIcon = v => { v = String(v||'').replace(/[\[\]<>&"']/g,'').trim(); if(!
 const icon = p => p ? iconFromDesc(p.desc) || guessIcon(p) : '📦';
 const locIcon = n => hit(EMO_LOC, String(n).toLowerCase()) || '📍';
 const locRank = n => { const k = EMO_LOC.findIndex(([re]) => re.test(String(n).toLowerCase())); return k < 0 ? 99 : k; };
-function glyph(pid){ return '<span class="glyph emo" aria-hidden="true">'+esc(icon(prod(pid)))+'</span>'; }
+/* Farbe nach Warengruppe (nur Anstrich, Bedeutung haben weiter Grün, Gelb und Rot) */
+const TONE_GRP = [[/alkohol/,6],[/getr[äa]nk/,9],[/milch|k[äa]se|eier/,2],[/fleisch|wurst|fisch/,1],[/obst|gem[üu]se/,5],[/brot|geb[äa]ck|backware|back/,8],[/s[üu][sß]|snack/,6],[/tiefk[üu]hl/,11],[/nudel|reis|getreide/,4],[/fr[üu]hst/,8],[/konserve|vorrat/,4],[/gew[üu]rz|[öo]le/,13],[/baby|kind/,3],[/drogerie|k[öo]rper/,3],[/haushalt|reinig/,0],[/apotheke|gesund/,1]];
+const toneOf = g => { const x = TONE_GRP.find(([re]) => re.test(String(g||'').toLowerCase())); return x ? 'var(--c'+x[1]+')' : 'var(--c12)'; };
+const tone = p => toneOf(p && D.groups[p.group_id]);
+const LOC_TONE = [[/k[üu]hlschrank/,2],[/tief|gefrier/,9],[/speis|vorrat/,8],[/k[üu]che/,1],[/keller/,3],[/bad|wc/,0]];
+const locTone = n => { const x = LOC_TONE.find(([re]) => re.test(String(n).toLowerCase())); return 'var(--c'+(x ? x[1] : 6)+')'; };
+const ICO_TONE = {'🍝':4, '🍗':8, '🍖':1, '🥩':1, '🐟':9, '🍚':0, '🍕':1, '🌭':6, '🥓':6, '🧀':2, '🫘':3, '🥔':4, '🥬':5, '🥦':5, '🥒':5, '🍅':1, '🍄':12, '🥚':8, '🌾':8, '🫓':8, '🍜':9};
+const recipeTone = r => ICO_TONE[recipeIcon(r)] ?? CAT_TONE[r.cat] ?? 1;
+const CAT_TONE = {h:1, u:4, l:5, f:8, s:6, a:3}, CAT_EMO = {h:'🍽️', u:'🍲', l:'🥗', f:'🍳', s:'🍰', a:'🥪'};
+const recipeIcon = r => r.cat==='u' || r.cat==='l' ? CAT_EMO[r.cat] : hit(EMO, r.name.toLowerCase()) || CAT_EMO[r.cat] || '🍽️';
+function glyph(pid){ return '<span class="glyph emo" style="--t:'+tone(prod(pid))+'" aria-hidden="true">'+esc(icon(prod(pid)))+'</span>'; }
 
 /* ---------- Bestand: Kacheln und Regal ---------- */
 const stockView = () => cfg.view==='shelf' ? 'shelf' : 'grid';
@@ -1269,7 +1306,7 @@ function stockState(p){
 function stockTile(p){
   const a = D.stock[p.id]?.amount||0, [c, t] = stockState(p), none = isNone(p);
   const r = p.min ? a/p.min : a/p.size, col = !p.min || r >= 1 ? 'var(--ok)' : r >= .5 ? 'var(--warn)' : 'var(--bad)';
-  return '<button class="tile'+(none || a > 0 ? '' : ' out')+'" onclick="openProd('+p.id+')"><span class="tile-top"><span class="tile-emo" aria-hidden="true">'+esc(icon(p))+'</span>'+(t ? '<span class="chip '+(c||'mute')+'">'+esc(t)+'</span>' : '')+'</span>'+
+  return '<button class="tile'+(none || a > 0 ? '' : ' out')+'" style="--t:'+tone(p)+'" onclick="openProd('+p.id+')"><span class="tile-top"><span class="tile-emo" aria-hidden="true">'+esc(icon(p))+'</span>'+(t ? '<span class="chip '+(c||'mute')+'">'+esc(t)+'</span>' : '')+'</span>'+
     '<b>'+esc(p.name)+'</b>'+(none ? '' : '<span class="tile-amt">'+esc(amtText(p, a))+'</span><i class="fill"><i style="width:'+Math.max(a > 0 ? 6 : 0, Math.min(100, r*100)).toFixed(0)+'%;background:'+col+'"></i></i>')+'</button>';
 }
 function shelfItem(p){
@@ -1304,7 +1341,7 @@ function updStock(){
   const wrap = l => shelf ? '<div class="shelf">'+l.map(shelfItem).join('')+'<span class="sitem"><span class="semo"></span></span>'.repeat((3-l.length%3)%3)+'</div>' : '<div class="tiles">'+l.map(stockTile).join('')+'</div>';
   if(ui.sort==='loc'){
     const g = {}; list.forEach(p => { const n = D.locations[p.location_id]||'Ohne Ort'; (g[n] = g[n] || []).push(p); });
-    box.innerHTML = Object.keys(g).sort((a,b)=>locRank(a)-locRank(b) || a.localeCompare(b,'de')).map(n=>'<div class="loc-head"><span aria-hidden="true">'+locIcon(n)+'</span>'+esc(n)+'<small>'+g[n].length+'</small></div>'+wrap(g[n])).join('');
+    box.innerHTML = Object.keys(g).sort((a,b)=>locRank(a)-locRank(b) || a.localeCompare(b,'de')).map(n=>'<div class="loc-head" style="--t:'+locTone(n)+'"><span aria-hidden="true">'+locIcon(n)+'</span>'+esc(n)+'<small>'+g[n].length+'</small></div>'+wrap(g[n])).join('');
   } else box.innerHTML = wrap(list);
 }
 const packCount = p => { const n = (D.stock[p.id]?.amount||0)/p.size; return 'noch '+fmtDec(n,1)+' '+(n===1 ? p.pack : p.packPl); };
@@ -1347,10 +1384,10 @@ function updShop(){
   const groups = {};
   D.shop.forEach(i => { const p = i.product_id && prod(i.product_id); const g = (p && D.groups[p.group_id]) || 'Sonstiges'; (groups[g] = groups[g]||[]).push(i); });
   box.innerHTML = Object.keys(groups).sort((a,b)=>a==='Sonstiges'?1:b==='Sonstiges'?-1:a.localeCompare(b,'de')).map(g =>
-    '<div class="group-head">'+esc(g)+'</div><div class="list">' + groups[g].sort((a,b)=>a.done-b.done).map(i=>{
+    '<div class="group-head tinted" style="--t:'+toneOf(g)+'">'+esc(g)+'</div><div class="list">' + groups[g].sort((a,b)=>a.done-b.done).map(i=>{
       const name = shopName(i), have = i.product_id && !isNone(prod(i.product_id)) ? (D.stock[i.product_id]?.amount||0) : null, sid = "'"+esc(i.id)+"'";
       return '<div class="row">'+
-        '<button class="glyph" style="border:0;background:'+(i.done?'var(--ok)':'var(--surface-2)')+';color:'+(i.done?'#fff':'var(--muted)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done?ICON.check:'')+'</button>'+
+        '<button class="glyph emo'+(i.done?' done':'')+'" style="border:0;--t:'+(i.product_id ? tone(prod(i.product_id)) : 'var(--c12)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done ? ICON.check : esc(i.product_id ? icon(prod(i.product_id)) : hit(EMO, String(name).toLowerCase()) || '🛒'))+'</button>'+
         '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub" style="white-space:normal">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span></div>'+
         (i.done ? '' : '<div class="stepper"><button aria-label="Weniger" onclick="shopAmt('+sid+',-1)">'+ICON.minus+'</button><button aria-label="Mehr" onclick="shopAmt('+sid+',1)">'+ICON.plus+'</button></div>')+'</div>';
     }).join('') + '</div>').join('');
@@ -1864,7 +1901,8 @@ async function openScan(mode){
     '<div class="seg" id="modeSeg"></div>'+
     '<div class="scanwrap" id="scanwrap"><div id="reader"></div><div class="scanframe"></div></div><p class="hint" id="scanHint"></p>'+
     '<div class="field"><span>Barcode eintippen</span><div style="display:flex;gap:8px"><input class="input" id="manualCode" inputmode="numeric" placeholder="'+(isDemo() ? 'z. B. '+demoCode(1) : 'EAN-Nummer')+'" onkeydown="if(event.key===\'Enter\')handleCode(this.value.trim())"><button class="btn" onclick="handleCode($(\'manualCode\').value.trim())">OK</button></div></div>'+
-    '<div class="field"><span>Oder Produkt suchen</span><input class="input" id="manualName" list="productNames" placeholder="Name eingeben …" onchange="pickByName(this.value)"></div>',
+    '<div class="field"><span>Oder Produkt suchen</span><input class="input" id="manualName" list="productNames" placeholder="Name eingeben …" onchange="pickByName(this.value)"></div>'+
+    '<button class="btn block" onclick="newNoCode()">🍎 Neues Produkt ohne Barcode</button>',
     {onClose:stopScanner});
   setMode(scanMode); startCamera();
 }
@@ -1960,7 +1998,8 @@ async function easyScan(mode){
   const el = document.createElement('div'); el.id = 'easy'; el.className = mode==='add' ? 'in' : 'out';
   el.innerHTML = '<div class="easyhead"><b>'+(mode==='add' ? 'Rein' : 'Raus')+'</b><button class="btn" onclick="easyDone()">Fertig</button></div>'+
     '<div class="scanwrap" id="scanwrap"><div id="reader"></div><div class="scanframe"></div></div><p class="hint" id="scanHint" style="text-align:center"></p>'+
-    '<div id="easyRes" class="easyres" aria-live="polite">'+easyIdle()+'</div>';
+    '<div id="easyRes" class="easyres" aria-live="polite">'+easyIdle()+'</div>'+
+    '<button class="nocode" onclick="easyPick()"><span aria-hidden="true">🍎🥖🥕</span><b>Kein Barcode?</b><small>Aus Bildern wählen</small></button>';
   document.body.appendChild(el); keepAwake(true);
   await startCamera(easyCode);
   if(!scanner && $('easy')) $('scanHint').innerHTML = 'Kamera geht gerade nicht.<br>Nummer eintippen: <input class="input" id="easyManual" inputmode="numeric" style="margin-top:8px" onkeydown="if(event.key===\'Enter\'){easyCode(this.value.trim());this.value=\'\'}">';
@@ -1988,9 +2027,9 @@ function easyBook(pid){
   enqueue(op, true); const listed = easyMode==='consume' && autoList(pid); easyOp = {op, listed}; beep(true);
   const left = D.stock[pid]?.amount||0;
   easyShow('ok', p.name, (easyMode==='add' ? 'eingebucht' : 'ausgebucht')+' · jetzt '+(packsText(pid, left) || qty(pid, left))+(listed ? ' · steht auf der Einkaufsliste' : ''),
-    '<button class="btn" onclick="easyBook('+pid+')">Noch eine</button><button class="btn" onclick="easyUndo()">Rückgängig</button>');
+    '<button class="btn" onclick="easyBook('+pid+');drawPick()">Noch eine</button><button class="btn" onclick="easyUndo()">Rückgängig</button>');
 }
-async function easyUndo(){ if(!easyOp) return; const {op, listed} = easyOp; easyOp = null; if($('easyRes')) $('easyRes').innerHTML = '<p class="easyhint">Moment …</p>'; await undoOpen(op, listed); if($('easyRes')) $('easyRes').innerHTML = easyIdle(); }
+async function easyUndo(){ if(!easyOp) return; const {op, listed} = easyOp; easyOp = null; if($('easyRes')) $('easyRes').innerHTML = '<p class="easyhint">Moment …</p>'; await undoOpen(op, listed); if($('easyRes')) $('easyRes').innerHTML = $('pickGrid') ? '' : easyIdle(); drawPick(); }
 /* Unbekannt: merken, angelegt wird es später. Steht als Aufgabe in Grocy, damit es alle Geräte sehen. */
 async function easyUnknown(code){
   easyHold = true; beep(false);
@@ -2005,6 +2044,38 @@ function easyKeep(code){
   enqueue({type:'unknown', code, dir:easyMode==='add' ? 'rein' : 'raus', name, tmp:'u'+Date.now()}, true); beep(true);
   easyHold = false; easyLast.at = Date.now(); easyShow('ok', name || 'Gemerkt', 'wird später angelegt');
 }
+/* ---------- Ohne Barcode: aus Bildern wählen ---------- */
+const NOCODE = /^ohne-/;                                        // interner Schlüssel für Gemerktes ohne Barcode
+const noCodeKey = n => 'ohne-'+String(n).toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+let pickQ = '';
+async function easyPick(){
+  await stopScanner(); pickQ = ''; easyHold = false;
+  const el = $('easy'); if(!el) return;
+  el.innerHTML = '<div class="easyhead"><b>'+(easyMode==='add' ? 'Rein' : 'Raus')+'</b><button class="btn" onclick="easyDone()">Fertig</button></div>'+
+    '<div class="searchrow"><input class="input" id="pickQ" type="search" placeholder="Name eintippen …" autocomplete="off" oninput="pickQ=this.value;drawPick()"><button class="btn" onclick="easyScan(easyMode)">📷 Scannen</button></div>'+
+    '<div id="easyRes" class="easyres picked" aria-live="polite"></div><div id="pickGrid" class="stack"></div>';
+  drawPick();
+}
+function drawPick(){
+  const box = $('pickGrid'); if(!box) return;
+  const q = pickQ.trim().toLowerCase(), coded = new Set(Object.values(D.barcodes)), cnt = {};
+  logSince(60).forEach(l => { cnt[l.pid] = (cnt[l.pid]||0)+1; });
+  const all = D.products.filter(p => (isNone(p) || easyMode==='add' || (D.stock[p.id]?.amount||0) > 0) && (!q || p.name.toLowerCase().includes(q))).sort((a,b)=>(cnt[b.id]||0)-(cnt[a.id]||0) || a.name.localeCompare(b.name,'de'));
+  const tile = p => '<button class="ptile" style="--t:'+tone(p)+'" onclick="pickBook('+p.id+')"><span aria-hidden="true">'+esc(icon(p))+'</span><b>'+esc(p.name)+'</b></button>';
+  const block = (t, l) => l.length ? (q ? '' : '<div class="group-head">'+t+'</div>')+'<div class="pgrid">'+l.map(tile).join('')+'</div>' : '';
+  const exact = D.products.some(p => p.name.toLowerCase()===q);
+  box.innerHTML = (q ? block('', all) : block('Ohne Barcode', all.filter(p=>!isNone(p) && !coded.has(p.id)))+block('Alle anderen', all.filter(p=>!isNone(p) && coded.has(p.id)))+block('Wird nicht gezählt – für die Einkaufsliste', all.filter(isNone)))+
+    (q && !exact && easyMode==='add' ? '<button class="btn block" onclick="pickNew()">✨ „'+esc(pickQ.trim())+'“ ist neu – merken</button>' : '')+
+    (!all.length && (!q || easyMode!=='add') ? '<p class="easyhint">'+(q ? 'Nicht im Vorrat gefunden.' : 'Noch nichts da. Tipp oben einen Namen ein.')+'</p>' : '');
+}
+function pickBook(pid){ easyBook(pid); if(pickQ){ pickQ = ''; $('pickQ').value = ''; } drawPick(); $('easy').scrollTo?.(0,0); }
+function pickNew(){
+  const name = pickQ.trim().replace(/\|/g,' ').slice(0,80); if(!name) return;
+  enqueue({type:'unknown', code:noCodeKey(name), dir:'rein', name, tmp:'u'+Date.now()}, true); beep(true);
+  pickQ = ''; $('pickQ').value = ''; drawPick(); easyShow('ok', name, 'gemerkt, wird später angelegt');
+}
+/* Neues Produkt ohne Barcode aus dem Scan-Fenster */
+function newNoCode(){ const n = $('manualName').value.trim(), p = D.products.find(x=>x.name.toLowerCase()===n.toLowerCase()); stopScanner(); if(p) return bookSheet(p.id, null, scanMode); showNew(noCodeKey(n || 'neu')); $('newName').value = n; drawNewMode(); }
 /* ---------- Gemerkte Barcodes abarbeiten ---------- */
 const UNK = 'Vorrat-Barcode ';
 function unknownGroups(){
@@ -2013,8 +2084,8 @@ function unknownGroups(){
 }
 function openUnknown(){
   const draw = () => { const g = unknownGroups();
-    $('sheetBody').innerHTML = (g.length ? '<p class="hint">Diese Barcodes wurden gescannt, sind aber noch nicht angelegt.</p><div class="list">'+g.map(x => '<div class="row"><div class="row-main"><span class="row-title">'+esc(x.name || 'Ohne Namen')+'</span><span class="row-sub">'+esc(x.code)+' · '+(x.n > 0 ? x.n+'× rein' : x.n < 0 ? -x.n+'× raus' : 'rein und wieder raus')+'</span></div><button class="btn small" onclick="dropUnknown(\''+esc(x.code)+'\')" aria-label="Verwerfen">✕</button><button class="btn small primary" onclick="takeUnknown(\''+esc(x.code)+'\')">'+(D.barcodes[x.code] ? 'Buchen' : 'Anlegen')+'</button></div>').join('')+'</div>' : '<div class="empty"><strong>Alles angelegt</strong></div>'); };
-  openSheet('Unbekannte Barcodes', '', {refresh:draw}); draw();
+    $('sheetBody').innerHTML = (g.length ? '<p class="hint">Gescannt oder eingetippt, aber noch nicht angelegt.</p><div class="list">'+g.map(x => '<div class="row"><div class="row-main"><span class="row-title">'+esc(x.name || 'Ohne Namen')+'</span><span class="row-sub">'+(NOCODE.test(x.code) ? 'ohne Barcode' : esc(x.code))+' · '+(x.n > 0 ? x.n+'× rein' : x.n < 0 ? -x.n+'× raus' : 'rein und wieder raus')+'</span></div><button class="btn small" onclick="dropUnknown(\''+esc(x.code)+'\')" aria-label="Verwerfen">✕</button><button class="btn small primary" onclick="takeUnknown(\''+esc(x.code)+'\')">'+(D.barcodes[x.code] ? 'Buchen' : 'Anlegen')+'</button></div>').join('')+'</div>' : '<div class="empty"><strong>Alles angelegt</strong></div>'); };
+  openSheet('Noch nicht angelegt', '', {refresh:draw}); draw();
 }
 function dropUnknown(code){ (D.unknown||[]).filter(u=>u.code===code).forEach(u => enqueue({type:'unknownDone', id:u.id}, true)); renderAll(); }
 let takeN = 0;
@@ -2023,7 +2094,7 @@ function takeUnknown(code){
   if(D.barcodes[code]) return takeBook(D.barcodes[code], code);
   const n = takeN; showNew(code); takeN = n; if(x.name){ $('newName').value = x.name; drawNewMode(); }
 }
-function takeBook(pid, code){ const n = takeN; takeN = 0; dropUnknown(code); if(isNone(prod(pid))) return openProd(pid); bookSheet(pid, code, 'add'); if(pending){ pending.inPacks = true; pending.val = n || 1; drawBook(); } }
+function takeBook(pid, code){ const n = takeN; takeN = 0; dropUnknown(code); if(isNone(prod(pid))) return openProd(pid); bookSheet(pid, NOCODE.test(code) ? null : code, 'add'); if(pending){ pending.inPacks = true; pending.val = n || 1; drawBook(); } }
 
 /* =================================================================
    Kochen: Rezeptideen aus dem, was da ist
@@ -4952,8 +5023,8 @@ function recipeCard(x){
   const meta = [r.min+' Min', r.tags.includes('v') ? 'vegetarisch' : '', r.tags.includes('k') ? 'für Kinder' : ''].filter(Boolean).join(' · ');
   const line = x.ready ? '<span class="chip ok">'+(x.check.length ? 'Gezähltes da' : 'Alles da')+'</span>'+(x.check.length ? '<span class="rmiss">nachschauen: '+esc(x.check.map(c=>c.ing.label).slice(0,2).join(', '))+'</span>' : '') : '<span class="rmiss">'+okN+' von '+reqd.length+' da · fehlt: '+esc(x.missing.map(m=>m.ing.label).slice(0,3).join(', '))+'</span>';
   const chips = x.rescue.slice(0,2).map(z => '<span class="chip warn">rettet '+esc(pname(z.pid))+'</span>').join('') + (x.last!==null && x.last<7 ? '<span class="chip mute">'+(x.last<1 ? 'heute gekocht' : 'vor '+Math.max(1,Math.round(x.last))+' T. gekocht')+'</span>' : '');
-  return '<button class="rcard" onclick="openRecipe(\''+r.id+'\')"><div class="rtop"><span class="rglyph">'+esc(r.name.charAt(0))+'</span><div class="rmain"><b>'+esc(r.name)+'</b><span>'+esc(meta)+'</span></div><span class="rpct'+(x.ready?' ok':'')+'">'+pct+' %</span></div>'+
-    '<div class="rbar"><i style="width:'+pct+'%"></i></div><div class="rfoot">'+line+chips+'</div></button>';
+  return '<button class="rcard" style="--t:var(--c'+recipeTone(r)+')" onclick="openRecipe(\''+r.id+'\')"><div class="rtop"><span class="rglyph" aria-hidden="true">'+recipeIcon(r)+'</span><div class="rmain"><b>'+esc(r.name)+'</b><span>'+esc(meta)+'</span></div><span class="rpct'+(x.ready?' ok':'')+'">'+pct+' %</span></div>'+
+    '<div class="rbar"><i'+(x.ready ? ' class="ok"' : '')+' style="width:'+pct+'%"></i></div><div class="rfoot">'+line+chips+'</div></button>';
 }
 function setPortions(d){ cfg.portions = Math.max(1, Math.min(12, (cfg.portions||4)+d)); LS.set('cfg', cfg); renderAll(); }
 
@@ -5071,9 +5142,9 @@ function showNew(code){
   newCode = code; takeN = 0;
   const opts = (obj, none, filter) => (none ? '<option value="">'+none+'</option>' : '') + Object.entries(obj).filter(([id,v])=>!filter || filter(v)).map(([id,v])=>'<option value="'+id+'">'+esc(typeof v==='string'?v:v.name)+'</option>').join('');
   openSheet('Neues Produkt',
-    '<p class="hint">Barcode '+esc(code)+' ist noch unbekannt. Einmal anlegen, ab dann reicht der Scan.</p>'+
-    '<div id="offInfo" class="panel" style="display:flex;gap:12px;align-items:center;padding:12px"><span class="hint" style="margin:0">Suche im Internet nach dem Produkt …</span></div>'+
-    '<div class="field"><span>Name</span><div style="display:flex;gap:8px"><input class="input" id="newName" placeholder="z. B. Vollmilch"><button class="btn" onclick="lookupName(true)">Nachschlagen</button></div></div>'+
+    (NOCODE.test(code) ? '<p class="hint">Ohne Barcode, z. B. Obst, Gemüse oder Semmeln. Einzelnes am besten mit Inhalt 1 und Einheit Stück anlegen.</p>' : '<p class="hint">Barcode '+esc(code)+' ist noch unbekannt. Einmal anlegen, ab dann reicht der Scan.</p>')+
+    (NOCODE.test(code) ? '' : '<div id="offInfo" class="panel" style="display:flex;gap:12px;align-items:center;padding:12px"><span class="hint" style="margin:0">Suche im Internet nach dem Produkt …</span></div>')+
+    '<div class="field"><span>Name</span><div style="display:flex;gap:8px"><input class="input" id="newName" placeholder="z. B. Vollmilch">'+(NOCODE.test(code) ? '' : '<button class="btn" onclick="lookupName(true)">Nachschlagen</button>')+'</div></div>'+
     '<div class="btngrid">'+
       '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="newSize" type="text" inputmode="decimal" value="1"></label>'+
       '<label class="field"><span>Einheit</span><select class="input" id="newUnit"><option value="kg">kg</option><option value="g">g</option><option value="l" selected>l</option><option value="ml">ml</option><option value="Stk">Stück</option></select></label>'+
@@ -5085,7 +5156,7 @@ function showNew(code){
     '<div class="field"><span>Zählweise</span><div class="seg seg-sm" id="newModeSeg"></div><p class="hint" id="newModeHint"></p></div>'+
     '<div class="field"><span>Haltbarkeit</span><div class="seg seg-sm" id="newNeverSeg"></div></div>'+
     '<button class="btn primary block" onclick="createProduct()">Anlegen &amp; weiter</button>');
-  newMode = null; newNever = null; drawNewMode();
+  newMode = null; newNever = null; if(NOCODE.test(code)){ $('newUnit').value = 'Stk'; const st = [...$('newPack').options].find(o=>/^st(ü|ue)ck$/i.test(o.text)); if(st) $('newPack').value = st.value; } drawNewMode();
   $('newName').addEventListener('input', drawNewMode); $('newGroup').addEventListener('change', drawNewMode);
   lookupName(false).then(()=>{ if($('newModeSeg')) drawNewMode(); });
 }
@@ -5124,7 +5195,7 @@ function parseOffQty(p){
   return {size: Math.round(val*k[1]*mult*100)/100, unit: k[0]};
 }
 async function lookupName(manual){
-  const code = newCode, box = $('offInfo'); if(!code) return;
+  const code = newCode, box = $('offInfo'); if(!code || NOCODE.test(code)) return;
   const show = html => { if(box && newCode===code) box.innerHTML = html; };
   if(!manual && cfg.off===false){ show('<span class="hint" style="margin:0">Online-Nachschlagen ist aus. „Nachschlagen“ fragt einmalig nach.</span>'); return; }
   if(manual) show('<span class="hint" style="margin:0">Suche …</span>');
@@ -5175,14 +5246,14 @@ async function createProduct(){
       let r = null, used = -1;
       for(let k=0; k<variants.length && !r; k++){ try{ r = await api('/objects/products','POST', variants[k]); used = k; }catch(e){ if(e.status!==400 || k===variants.length-1) throw e; } }
       pid = +r.created_object_id;
-      await api('/objects/product_barcodes','POST',{product_id:pid, barcode:newCode});
+      if(!NOCODE.test(newCode)) await api('/objects/product_barcodes','POST',{product_id:pid, barcode:newCode});
       if(qs!==qp) await setPackSize(pid, qp, qs, factor, used===1);
     }catch(e){ toast(e.config || e.status===undefined ? 'Anlegen geht nur online' : 'Fehler: '+e.message); return; }
   }
   D.products.push({id:pid, name, location_id:loc, group_id:grp, unit, f, size, pack:pk.name, packPl:pk.plural||pk.name, stk:'', stkPl:'', min, shelf:0, price:0, never, mode, desc:descWithMode('', mode)});
-  D.products.sort((a,b)=>a.name.localeCompare(b.name,'de')); D.barcodes[newCode] = pid; D.stock[pid] = {amount:0, bbd:null, value:0, opened:0};
+  D.products.sort((a,b)=>a.name.localeCompare(b.name,'de')); if(!NOCODE.test(newCode)) D.barcodes[newCode] = pid; D.stock[pid] = {amount:0, bbd:null, value:0, opened:0};
   if(isDemo()) D.vol = computeVol(D);
-  saveLocal(); renderAll(); toast('„'+name+'“ angelegt'); if(takeN || (D.unknown||[]).some(u=>u.code===newCode)) takeBook(pid, newCode); else if(mode==='none') openProd(pid); else bookSheet(pid, newCode, 'add');
+  saveLocal(); renderAll(); toast('„'+name+'“ angelegt'); if(takeN || (D.unknown||[]).some(u=>u.code===newCode)) takeBook(pid, newCode); else if(mode==='none') openProd(pid); else bookSheet(pid, NOCODE.test(newCode) ? null : newCode, 'add');
 }
 
 /* ---------- Mike-Sheet ---------- */
@@ -5212,6 +5283,7 @@ function openSettings(){
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
       (cfg.easy ? '' : '<div class="field"><span>Beim Öffnen mit Mike starten</span><div class="seg"><button aria-pressed="'+(cfg.intro===false)+'" onclick="setCfg(\'intro\',false)">Aus</button><button aria-pressed="'+(cfg.intro!==false)+'" onclick="setCfg(\'intro\',true)">Ein</button></div></div>')+
+      '<div class="field"><span>Farben</span><div class="seg"><button aria-pressed="'+(cfg.color!=='ruhig')+'" onclick="setCfg(\'color\',\'bunt\')">Bunt</button><button aria-pressed="'+(cfg.color==='ruhig')+'" onclick="setCfg(\'color\',\'ruhig\')">Schlicht</button></div></div>'+
       '<div class="field"><span>Darstellung</span><div class="seg">'+[['auto','Auto'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>'<button aria-pressed="'+(cfg.theme===k)+'" onclick="setCfg(\'theme\',\''+k+'\')">'+l+'</button>').join('')+'</div></div>'+
       '<div class="btngrid"><label class="field"><span>„Läuft bald ab“</span><select class="input" onchange="setCfg(\'days\',+this.value)">'+[2,3,5,7,10,14].map(n=>'<option value="'+n+'"'+(cfg.days===n?' selected':'')+'>'+n+' Tage</option>').join('')+'</select></label>'+
       '<label class="field"><span>Währung</span><select class="input" onchange="setCfg(\'cur\',this.value)">'+['EUR','CHF'].map(c=>'<option'+(cfg.cur===c?' selected':'')+'>'+c+'</option>').join('')+'</select></label></div>'+
@@ -5245,7 +5317,7 @@ function resetLocal(){
   try{ Object.keys(localStorage).filter(k=>k.startsWith('vorrat_')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
   location.reload();
 }
-function applyTheme(){ if(cfg.theme==='auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = cfg.theme; }
+function applyTheme(){ if(cfg.color==='ruhig') delete document.documentElement.dataset.color; else document.documentElement.dataset.color = 'bunt';  if(cfg.theme==='auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = cfg.theme; }
 
 /* =================================================================
    Start

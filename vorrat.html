@@ -234,6 +234,33 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .flow .in{color:var(--ok);font-weight:600}.flow .wst{color:var(--bad);font-weight:600}.flow .z{color:var(--muted)}
 .qrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .legend b{font-size:10px;margin-right:4px}
+.rcard{display:flex;flex-direction:column;gap:9px;width:100%;text-align:left;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow);border:1px solid var(--card-border);padding:14px;color:inherit;font:inherit;transition:transform .12s}
+.rcard:active{transform:scale(.985)}
+.rtop{display:flex;align-items:center;gap:12px}
+.rglyph{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;font-family:var(--f-display);font-weight:700;font-size:var(--t-l);background:var(--surface-2);color:var(--fg)}
+.rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rmain b{font-size:var(--t-input);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmain span{font-size:var(--t-m);color:var(--muted)}
+.rpct{font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}.rpct.ok{color:var(--ok)}
+.rbar{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}.rbar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.rfoot{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rmiss{font-size:var(--t-m);color:var(--muted)}
+.cook-bar{display:flex;flex-direction:column;gap:10px;margin:4px 0 2px}
+.cook-bar .seg{grid-auto-columns:auto;overflow-x:auto;scrollbar-width:none}.cook-bar .seg::-webkit-scrollbar{display:none}
+.portions{display:flex;align-items:center;justify-content:center;gap:14px}
+.portions b{min-width:112px;text-align:center;font-variant-numeric:tabular-nums}
+.iconbtn.sm{width:36px;height:36px;font-size:20px;font-weight:600;color:var(--fg)}
+.rmeta2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);font-size:var(--t-m)}
+.rmeta2>span:not(.chip)+span:not(.chip)::before{content:'· ';}
+.sect{font-size:var(--t-s);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.ing{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
+.sect+.ing{border-top:0}
+.ingi{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:700;font-size:14px}
+.ingi.ok{background:var(--ok-soft);color:var(--ok)}.ingi.warn{background:var(--warn-soft);color:var(--warn)}.ingi.bad{background:var(--bad-soft);color:var(--bad)}.ingi.mute{background:var(--surface-2);color:var(--muted)}
+.ing .row-sub{white-space:normal}
+.ing small{font-weight:400;color:var(--muted)}
+.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;line-height:1.45}
+.tab{padding:0 11px}
 .btn.dangerfill{background:var(--bad);border-color:var(--bad);color:#fff}
 .field select:disabled{opacity:.6}
 .legend{flex-wrap:wrap;gap:6px 14px}.legend span{white-space:nowrap}
@@ -258,6 +285,7 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
   <div class="pill">
     <button class="tab" data-tab="dash" onclick="showTab('dash')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Übersicht</span></button>
     <button class="tab" data-tab="stock" onclick="showTab('stock')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 12h16M9 7.5h6M9 16.5h6"/></svg><span>Vorrat</span></button>
+    <button class="tab" data-tab="cook" onclick="showTab('cook')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M2 10h2M20 10h2"/><path d="M9 6.5c0-1 1-1.2 1-2.2M13 6.5c0-1 1-1.2 1-2.2"/></svg><span>Kochen</span></button>
     <button class="tab" data-tab="shop" onclick="showTab('shop')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg><span>Einkauf</span></button>
     <button class="tab" data-tab="log" onclick="showTab('log')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Verlauf</span></button>
   </div>
@@ -358,7 +386,7 @@ let D = EMPTY();
 let queue = LS.get('queue', []);
 let lastSync = LS.get('lastSync', null);
 let online = false, tab = 'dash', tipIdx = 0;
-let ui = {filter:'all', sort:'name', q:'', logFilter:'all', period:30, metric:'g'};
+let ui = {filter:'all', sort:'name', q:'', logFilter:'all', period:30, metric:'g', cook:'all'};
 const isDemo = () => cfg.mode === 'demo';
 const DKEY = () => isDemo() ? 'demo2' : 'data2';
 
@@ -854,6 +882,8 @@ function mikeTips(){
   if(due.length){ const x = due[0], n = daysUntil(x.bbd);
     tips.push({mood:'thinking', text: 'Noch '+esc(qty(x.pid, D.stock[x.pid]?.amount||0))+' '+esc(pname(x.pid))+', läuft '+esc(dueText(n))+' ab. '+(n<=1 ? 'Perfekt fürs nächste Essen.' : 'Plan es diese Woche ein.')+(due.length>1 ? ' Insgesamt '+due.length+' Produkte bald fällig.' : ''),
     acts:[['Teilmenge ausbuchen','bookSheet('+x.pid+',null,\'consume\')','primary'],['Alle zeigen',"goStock('due')"]]}); }
+  try{ const cp = cookPlans().find(x => x.rescue.length && x.pct >= 0.75);
+    if(cp) tips.push({mood:'happy', text: cookTipText(cp), acts:[['Rezept ansehen',"openRecipe('"+cp.r.id+"')",'primary'],['Alle Ideen',"showTab('cook')"]]}); }catch(e){}
   if(miss.length){ const x = miss[0], p = prod(x.pid);
     tips.push({mood:'neutral', text: miss.length===1 ? esc(pname(x.pid))+' wird knapp: noch '+esc(qty(x.pid, D.stock[x.pid]?.amount||0))+', Minimum '+esc(qty(x.pid, p.min))+'.' : miss.length+' Produkte sind unter dem Mindestbestand, z. B. '+esc(pname(x.pid))+' mit nur noch '+esc(qty(x.pid, D.stock[x.pid]?.amount||0))+'.',
     acts:[[miss.length===1 ? 'Auf die Liste' : 'Alle auf die Liste', miss.length===1 ? 'toShop('+x.pid+')' : 'addMissing()','primary']]}); }
@@ -878,12 +908,12 @@ function topUsage(days){
 function showTab(t){
   tab = t; document.querySelectorAll('.tab').forEach(b => { if(b.dataset.tab===t) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   const v = $('view'); v.style.animation='none'; void v.offsetWidth; v.style.animation='';
-  v.innerHTML = ({dash:tplDash, stock:tplStock, shop:tplShop, log:tplLog})[t]();
+  v.innerHTML = ({dash:tplDash, stock:tplStock, cook:tplCook, shop:tplShop, log:tplLog})[t]();
   window.scrollTo(0,0); renderAll();
 }
 function renderAll(){
   renderHeader();
-  ({dash:updDash, stock:updStock, shop:updShop, log:updLog})[tab]();
+  ({dash:updDash, stock:updStock, cook:updCook, shop:updShop, log:updLog})[tab]();
   $('productNames').innerHTML = D.products.map(p=>'<option value="'+esc(p.name)+'">').join('');
   if(sheetRefresh) sheetRefresh();
 }
@@ -1487,6 +1517,272 @@ async function handleCode(code){
   bookSheet(pid, code, scanMode);
 }
 
+/* =================================================================
+   Kochen: Rezeptideen aus dem, was da ist
+   ================================================================= */
+/* Zutat: [Bezeichnung, Suchbegriffe, Menge, Einheit, Optionen]
+   Suchbegriffe mit / getrennt, ein ! davor schließt aus. Einheit g, ml oder Stk (für 4 Portionen).
+   Optionen: b = Grundzutat (Salz, Öl, Gewürze – wird nicht verlangt und nicht ausgebucht), o = optional, w80 = Gramm pro Stück */
+const KW = {
+  nudeln:'spaghetti/penne/fusilli/nudel/makkaroni/maccheroni/farfalle/tagliatelle/linguine/rigatoni/pasta/!lasagne/!suppe/!salat',
+  milch:'milch/!schoko/!kokos/!butter/!kakao/!hafer/!reis/!soja/!mandel/!kondens/!kaffee/!brötchen',
+  eier:'eier/!likör/!nudel/!nockerl', mehl:'mehl/!panier/!brösel', butter:'butter/!milch/!keks/!erdnuss/!brot',
+  zucker:'kristallzucker/feinkristall/zucker/!staub/!puder/!vanille/!frei', zwiebel:'zwiebel/!lauch/!frühlings',
+  erdaepfel:'erdäpfel/erdapfel/kartoffel/!püree/!chips/!pommes/!puffer/!salat/!knödel', fasch:'faschiert/hackfleisch/hack/!lauch',
+  passiert:'passiert/tomatensauce/paradeissauce/pizzasauce/stückige tomaten/tomaten gehackt/pelati',
+  paradeiser:'paradeiser/tomate/cherry/rispen/!passiert/!mark/!sauce/!ketchup/!getrocknet/!stückig/!gehackt/!pelati',
+  paprika:'paprika/!pulver/!chips/!edelsüß/!scharf/!mark', huhn:'hühner/huhn/hähnchen/hendl/pute/!nugget/!schinken/!wurst/!brühe/!suppe',
+  reiskaese:'gerieben/emmentaler/bergkäse/reibkäse/cheddar/gouda/!scheiben', scheibenkaese:'gouda/emmentaler/bergkäse/tilsiter/edamer/cheddar/käse/!gerieben/!frisch/!feta/!parmesan/!mozzarella/!schafkäse/!kuchen/!hütten',
+  parm:'parmesan/grana/pecorino/hartkäse', obers:'obers/sahne/!eis/!sauer/!joghurt', sauerrahm:'sauerrahm/rahm/crème fraîche/creme fraiche/schmand/!schlag/!eis',
+  brot:'semmel/brot/baguette/gebäck/weckerl/kornspitz/!knäcke/!toast/!brösel/!aufstrich', reis:'basmati/jasmin/langkorn/reis/!risotto/!waffel/!milch/!nudel/!essig',
+  joghurt:'joghurt/skyr/!frucht/!kinder/!trink/!drink', beeren:'beere/himbeer/heidelbeer/brombeer/erdbeer/!marmelade/!saft/!joghurt/!sirup',
+  marmelade:'marmelade/konfitüre/kompott/nuss-nougat/nougatcreme/nutella', salat:'häuptel/salat/eisberg/rucola/!kraut/!gurke/!dressing/!kartoffel/!nudel',
+  wuerstel:'frankfurter/wiener/würstel/debreziner/käsekrainer/krainer/!salami', apfel:'äpfel/apfel/!erdäpfel/!erdapfel/!saft/!mus/!quetsch/!essig/!chips/!tee/!strudel',
+  bruehe:'brühe/suppenwürfel/bouillon/!rind', oel:'öl/!sardine/!thunfisch', salz:'salz/!stangen/!nüsse/!erdnüsse', pfeffer:'pfeffer/!minze/!oni'
+};
+function I(label, kw, amt, unit, opt){ opt = opt || ''; const w = (opt.match(/w(\d+)/)||[])[1]; return {label, kw:KW[kw] || kw, amt, unit, basic:opt.includes('b'), opt:opt.includes('o'), w: w ? +w : 0}; }
+const BASIC = { salz:I('Salz','salz',0,'g','b'), pfeffer:I('Pfeffer','pfeffer',0,'g','b'), oel:I('Öl','oel',0,'ml','b') };
+const RECIPES = [
+  {id:'bolo', name:'Spaghetti Bolognese', min:35, tags:'k', ing:[I('Spaghetti','nudeln',400,'g'), I('Faschiertes','fasch',400,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Karotte','karotte/möhre/!saft',1,'Stk','ow80'), I('Tomatenmark','tomatenmark/paradeismark',30,'g','o'), I('Parmesan','parm',40,'g','o'), BASIC.oel, BASIC.salz, BASIC.pfeffer],
+    steps:['Zwiebel und Karotte fein würfeln, in Öl anschwitzen.', 'Faschiertes dazu und krümelig anbraten, Tomatenmark kurz mitrösten.', 'Passierte Paradeiser dazu, salzen, pfeffern und 20 Minuten leise köcheln.', 'Spaghetti in Salzwasser bissfest kochen, mit Sauce und Parmesan servieren.']},
+  {id:'kaiser', name:'Kaiserschmarrn', min:25, tags:'kv', ing:[I('Mehl','mehl',200,'g'), I('Milch','milch',300,'ml'), I('Eier','eier',4,'Stk','w60'), I('Butter','butter',40,'g'), I('Zucker','zucker',30,'g'), I('Staubzucker','staubzucker/puderzucker',20,'g','o'), I('Marillenmarmelade oder Kompott','marmelade',150,'g','o'), BASIC.salz],
+    steps:['Eier trennen. Mehl, Milch, Dotter und eine Prise Salz glatt rühren.', 'Eiklar mit dem Zucker steif schlagen und locker unterheben.', 'Teig in reichlich Butter anbacken, wenden und mit zwei Gabeln zerreißen.', 'Kurz fertig braten, mit Staubzucker bestreuen und mit Marmelade servieren.']},
+  {id:'palat', name:'Palatschinken', min:25, tags:'kv', ing:[I('Mehl','mehl',200,'g'), I('Milch','milch',400,'ml'), I('Eier','eier',3,'Stk','w60'), I('Marmelade oder Nougatcreme','marmelade',150,'g','o'), I('Butter','butter',20,'g','o'), BASIC.salz, BASIC.oel],
+    steps:['Mehl, Milch, Eier und eine Prise Salz glatt rühren, 10 Minuten rasten lassen.', 'Pfanne mit wenig Öl oder Butter erhitzen, dünn Teig eingießen.', 'Beidseitig goldbraun backen.', 'Mit Marmelade bestreichen und einrollen.']},
+  {id:'eapfgul', name:'Erdäpfelgulasch', min:45, tags:'k', ing:[I('Erdäpfel','erdaepfel',800,'g','w100'), I('Zwiebeln','zwiebel',2,'Stk','w80'), I('Frankfurter','wuerstel',300,'g','o'), I('Tomatenmark','tomatenmark/paradeismark',30,'g','o'), I('Paprikapulver','paprikapulver/edelsüß',0,'g','b'), I('Gemüsebrühe','bruehe',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Zwiebeln würfeln und in Öl goldbraun rösten.', 'Paprikapulver und Tomatenmark kurz mitrösten, mit Wasser oder Brühe aufgießen.', 'Erdäpfel schälen, würfeln, dazugeben und 25 Minuten weich köcheln.', 'Würstel in Scheiben dazu, 5 Minuten ziehen lassen, abschmecken.']},
+  {id:'curry', name:'Hühnercurry mit Reis', min:35, tags:'', ing:[I('Hühnerbrust','huhn',500,'g'), I('Kokosmilch','kokosmilch/kokosnussmilch',400,'ml'), I('Reis','reis',300,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Paprika','paprika',1,'Stk','ow150'), I('Ingwer','ingwer/!tee/!shot',20,'g','o'), I('Currypulver','curry/!ketchup',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Reis nach Packung kochen.', 'Huhn in Würfel schneiden und in Öl rundum anbraten, herausnehmen.', 'Zwiebel, Paprika und Ingwer anschwitzen, Curry kurz mitrösten.', 'Mit Kokosmilch aufgießen, Huhn zurück in die Pfanne, 10 Minuten köcheln.']},
+  {id:'risotto', name:'Champignon-Risotto', min:35, tags:'v', ing:[I('Risottoreis','risotto',300,'g'), I('Champignons','champignon/pilz/schwammerl',250,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Parmesan','parm',50,'g'), I('Butter','butter',30,'g'), I('Gemüsebrühe','bruehe',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Zwiebel fein würfeln und in Öl glasig dünsten, Reis kurz mitrösten.', 'Nach und nach heiße Brühe angießen und rühren, etwa 18 Minuten.', 'Champignons in Scheiben extra anbraten und unterheben.', 'Zum Schluss Butter und Parmesan einrühren, kurz ziehen lassen.']},
+  {id:'lachs', name:'Lachs mit Ofengemüse', min:35, tags:'', ing:[I('Lachsfilet','lachs/!schinken/!aufstrich',400,'g'), I('Erdäpfel','erdaepfel',600,'g','w100'), I('Zucchini','zucchini',300,'g','w300'), I('Paprika','paprika',1,'Stk','ow150'), I('Zitrone','zitrone/!saft/!tee',1,'Stk','ow100'), BASIC.oel, BASIC.salz, BASIC.pfeffer],
+    steps:['Ofen auf 200 °C vorheizen. Erdäpfel in Spalten schneiden, mit Öl und Salz 15 Minuten backen.', 'Zucchini und Paprika in Stücke schneiden, dazugeben.', 'Lachs salzen, auf das Gemüse legen und 12–15 Minuten mitbacken.', 'Mit Zitrone beträufeln.']},
+  {id:'fischst', name:'Fischstäbchen mit Erdäpfelpüree', min:30, tags:'k', ing:[I('Fischstäbchen','fischstäbchen',450,'g'), I('Erdäpfel','erdaepfel',800,'g','w100'), I('Milch','milch',150,'ml'), I('Butter','butter',30,'g'), I('Erbsen','erbsen/!kicher/!snack',300,'g','o'), BASIC.salz],
+    steps:['Erdäpfel schälen und in Salzwasser weich kochen.', 'Fischstäbchen nach Packung backen oder braten.', 'Erbsen kurz in Salzwasser kochen.', 'Erdäpfel abgießen, mit warmer Milch und Butter zu Püree stampfen.']},
+  {id:'lasagne', name:'Lasagne', min:70, tags:'k', ing:[I('Lasagneblätter','lasagne',250,'g'), I('Faschiertes','fasch',400,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Milch','milch',500,'ml'), I('Mehl','mehl',40,'g'), I('Butter','butter',40,'g'), I('Geriebener Käse','reiskaese',100,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), BASIC.salz, BASIC.pfeffer],
+    steps:['Zwiebel und Faschiertes anbraten, Paradeiser dazu, 15 Minuten köcheln.', 'Für die Béchamel Butter schmelzen, Mehl einrühren, Milch nach und nach dazu, aufkochen, salzen.', 'Abwechselnd Blätter, Fleischsauce und Béchamel schichten, mit Käse abschließen.', 'Bei 180 °C etwa 35 Minuten backen.']},
+  {id:'pesto', name:'Pasta mit Pesto', min:15, tags:'kvs', ing:[I('Nudeln','nudeln',400,'g'), I('Pesto','pesto',190,'g'), I('Parmesan','parm',40,'g','o'), I('Paradeiser','paradeiser',250,'g','o'), BASIC.salz],
+    steps:['Nudeln in reichlich Salzwasser bissfest kochen, eine Tasse Kochwasser aufheben.', 'Paradeiser halbieren.', 'Nudeln mit Pesto und etwas Kochwasser vermischen.', 'Mit Paradeisern und Parmesan servieren.']},
+  {id:'toast', name:'Schinken-Käse-Toast', min:15, tags:'ks', ing:[I('Toastbrot','toast/!aufstrich',8,'Stk','w25'), I('Schinken','schinken/extrawurst/!lachs/!speck',150,'g'), I('Käse in Scheiben','scheibenkaese',150,'g'), I('Ketchup','ketchup',0,'ml','b'), I('Gurke','gurke/!essig',1,'Stk','ow400')],
+    steps:['Toastscheiben mit Schinken und Käse belegen, zuklappen.', 'Im Toaster, Sandwichmaker oder Ofen goldbraun toasten.', 'Mit Ketchup und Gurkenscheiben servieren.']},
+  {id:'eiernock', name:'Eiernockerl mit grünem Salat', min:25, tags:'kv', ing:[I('Mehl','mehl',300,'g'), I('Milch','milch',200,'ml'), I('Eier','eier',6,'Stk','w60'), I('Butter','butter',30,'g'), I('Häuptelsalat','salat',1,'Stk','ow250'), BASIC.salz],
+    steps:['Mehl, Milch, 2 Eier und Salz zu einem zähen Teig rühren.', 'Nockerl mit dem Löffel oder Hobel ins kochende Salzwasser geben, aufsteigen lassen, abseihen.', 'In Butter schwenken, die restlichen Eier verquirlen und darüber stocken lassen.', 'Mit grünem Salat servieren.']},
+  {id:'kaesp', name:'Käsespätzle', min:30, tags:'v', ing:[I('Spätzle','spätzle/nockerl/!teig',500,'g'), I('Geriebener Käse','reiskaese',200,'g'), I('Zwiebeln','zwiebel',2,'Stk','w80'), I('Butter','butter',30,'g'), BASIC.salz, BASIC.pfeffer],
+    steps:['Zwiebeln in Ringe schneiden und in Butter langsam goldbraun rösten.', 'Spätzle in Salzwasser erhitzen und abseihen.', 'Spätzle und Käse abwechselnd in eine Pfanne schichten, schmelzen lassen.', 'Mit Röstzwiebeln und Pfeffer servieren.']},
+  {id:'chili', name:'Chili con Carne', min:40, tags:'', ing:[I('Faschiertes','fasch',400,'g'), I('Kidneybohnen','kidney/bohnen/!grün/!fisolen',250,'g'), I('Mais','mais/!stärke/!grieß/!polenta/!chips',285,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Paprika','paprika',1,'Stk','ow150'), I('Paprikapulver','paprikapulver/edelsüß',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Zwiebel und Paprika würfeln, mit dem Faschierten anbraten.', 'Paprikapulver kurz mitrösten, Paradeiser dazugeben.', 'Bohnen und Mais abspülen und dazugeben.', '20 Minuten köcheln, abschmecken. Passt zu Reis oder Brot.']},
+  {id:'wraps', name:'Hühner-Wraps', min:25, tags:'k', ing:[I('Tortillas','tortilla/wrap',8,'Stk','w40'), I('Hühnerbrust','huhn',400,'g'), I('Paprika','paprika',1,'Stk','w150'), I('Sauerrahm','sauerrahm',150,'g','o'), I('Mais','mais/!stärke/!grieß/!polenta/!chips',140,'g','o'), I('Salat','salat',1,'Stk','ow250'), I('Käse','reiskaese',100,'g','o'), BASIC.oel, BASIC.salz],
+    steps:['Huhn in Streifen schneiden, salzen und in Öl braten.', 'Paprika in Streifen schneiden, Salat waschen.', 'Tortillas kurz in der Pfanne erwärmen.', 'Mit Sauerrahm bestreichen, belegen und einrollen.']},
+  {id:'dal', name:'Rote-Linsen-Dal', min:30, tags:'v', ing:[I('Rote Linsen','linse',300,'g'), I('Kokosmilch','kokosmilch/kokosnussmilch',400,'ml'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Passierte Paradeiser','passiert',250,'g','o'), I('Ingwer','ingwer/!tee/!shot',20,'g','o'), I('Reis','reis',250,'g','o'), I('Currypulver','curry/!ketchup',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Zwiebel und Ingwer fein hacken, in Öl anschwitzen, Curry kurz mitrösten.', 'Linsen, Kokosmilch, Paradeiser und 300 ml Wasser dazugeben.', '15–20 Minuten köcheln, bis die Linsen zerfallen.', 'Salzen, mit Reis servieren.']},
+  {id:'couscous', name:'Couscous-Salat mit Feta', min:20, tags:'vs', ing:[I('Couscous','couscous/bulgur',250,'g'), I('Gurke','gurke/!essig',1,'Stk','w400'), I('Paradeiser','paradeiser',250,'g','w80'), I('Feta','feta/schafkäse/hirtenkäse',200,'g','o'), I('Paprika','paprika',1,'Stk','ow150'), I('Zitrone','zitrone/!saft/!tee',1,'Stk','ow100'), BASIC.oel, BASIC.salz],
+    steps:['Couscous mit gleicher Menge kochendem Salzwasser übergießen, 5 Minuten quellen lassen.', 'Gemüse klein würfeln.', 'Alles mit Öl und Zitronensaft vermischen.', 'Feta darüberbröseln.']},
+  {id:'griech', name:'Griechischer Salat mit Brot', min:15, tags:'vs', ing:[I('Gurke','gurke/!essig',1,'Stk','w400'), I('Paradeiser','paradeiser',400,'g','w80'), I('Feta','feta/schafkäse/hirtenkäse',200,'g'), I('Oliven','olive/!öl',100,'g','o'), I('Zwiebel','zwiebel',1,'Stk','ow80'), I('Brot oder Gebäck','brot',4,'Stk','ow60'), BASIC.oel, BASIC.salz],
+    steps:['Gurke, Paradeiser und Zwiebel in grobe Stücke schneiden.', 'Oliven dazu, mit Öl und Salz marinieren.', 'Feta in Würfeln oder als Block obenauf.', 'Mit frischem Brot servieren.']},
+  {id:'polenta', name:'Polenta mit Schwammerlsauce', min:30, tags:'v', ing:[I('Polenta','polenta/maisgrieß',250,'g'), I('Champignons','champignon/pilz/schwammerl',250,'g'), I('Schlagobers','obers',250,'ml'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Butter','butter',20,'g'), I('Parmesan','parm',40,'g','o'), I('Gemüsebrühe','bruehe',0,'g','b'), BASIC.salz],
+    steps:['1 l Brühe aufkochen, Polenta einrühren und 10 Minuten unter Rühren quellen lassen, Butter dazu.', 'Zwiebel würfeln, Champignons schneiden und anbraten.', 'Mit Obers aufgießen, salzen und sämig einkochen.', 'Polenta mit Sauce und Parmesan anrichten.']},
+  {id:'gnocchi', name:'Gnocchi in Paradeissauce', min:20, tags:'kvs', ing:[I('Gnocchi','gnocchi',500,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Mozzarella','mozzarella',125,'g','o'), I('Zwiebel','zwiebel',1,'Stk','ow80'), I('Oregano','oregano',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Zwiebel würfeln und in Öl anschwitzen.', 'Paradeiser dazu, mit Salz und Oregano 10 Minuten köcheln.', 'Gnocchi in Salzwasser garen, bis sie aufsteigen.', 'In der Sauce schwenken, Mozzarella darüberzupfen.']},
+  {id:'shakshuka', name:'Shakshuka', min:25, tags:'v', ing:[I('Eier','eier',6,'Stk','w60'), I('Passierte Paradeiser','passiert',500,'g'), I('Paprika','paprika',2,'Stk','w150'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Feta','feta/schafkäse/hirtenkäse',100,'g','o'), I('Brot','brot',4,'Stk','ow60'), I('Paprikapulver','paprikapulver/edelsüß',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Zwiebel und Paprika in Streifen schneiden, in Öl weich braten.', 'Paprikapulver und Paradeiser dazu, 10 Minuten einkochen.', 'Mulden formen, Eier hineinschlagen, zugedeckt stocken lassen.', 'Mit Feta bestreuen, mit Brot servieren.']},
+  {id:'brokauf', name:'Brokkoli-Nudelauflauf', min:40, tags:'kv', ing:[I('Nudeln','nudeln',400,'g'), I('Brokkoli','brokkoli/broccoli',500,'g','w500'), I('Schlagobers','obers',250,'ml'), I('Eier','eier',2,'Stk','w60'), I('Geriebener Käse','reiskaese',150,'g'), BASIC.salz, BASIC.pfeffer],
+    steps:['Nudeln und Brokkoli-Röschen gemeinsam 5 Minuten vorkochen, abseihen.', 'Obers und Eier verquirlen, salzen und pfeffern.', 'Alles in eine Form geben, Guss darüber, mit Käse bestreuen.', 'Bei 200 °C etwa 20 Minuten überbacken.']},
+  {id:'schnitzel', name:'Hühnerschnitzel mit Erdäpfelsalat', min:50, tags:'k', ing:[I('Hühnerbrust','huhn',600,'g'), I('Mehl','mehl',50,'g'), I('Eier','eier',2,'Stk','w60'), I('Semmelbrösel','brösel/paniermehl/semmelbrösel',100,'g'), I('Erdäpfel (speckig)','erdaepfel',800,'g','w100'), I('Zwiebel','zwiebel',1,'Stk','ow80'), I('Essig','essig/!gurk',0,'ml','b'), BASIC.oel, BASIC.salz],
+    steps:['Erdäpfel in der Schale kochen, schälen, in Scheiben schneiden.', 'Mit warmer Brühe, Essig, Öl, Salz und fein gehackter Zwiebel marinieren.', 'Schnitzel klopfen, salzen, in Mehl, Ei und Bröseln panieren.', 'In reichlich Öl goldbraun herausbacken.']},
+  {id:'topfcreme', name:'Topfencreme mit Beeren', min:10, tags:'kvs', ing:[I('Topfen','topfen/quark',250,'g'), I('Joghurt','joghurt',250,'g'), I('Beeren','beeren',300,'g'), I('Honig oder Zucker','honig/vanillezucker/zucker/!staub',30,'g','o')],
+    steps:['Topfen und Joghurt glatt rühren, mit Honig süßen.', 'Gefrorene Beeren kurz antauen lassen.', 'Creme und Beeren abwechselnd in Gläser schichten.']},
+  {id:'porridge', name:'Porridge mit Banane', min:10, tags:'kvs', ing:[I('Haferflocken','haferflocken/flocken/!corn',200,'g'), I('Milch','milch',600,'ml'), I('Bananen','banane/!chips/!quetsch/!brot/!saft',2,'Stk','w120'), I('Honig','honig',20,'g','o'), I('Beeren','beeren',150,'g','o')],
+    steps:['Haferflocken mit Milch aufkochen.', 'Bei kleiner Hitze 5 Minuten quellen lassen, immer wieder rühren.', 'Mit Bananenscheiben, Beeren und Honig servieren.']},
+  {id:'banbrot', name:'Bananenbrot', min:70, tags:'kv', ing:[I('Reife Bananen','banane/!chips/!quetsch/!brot/!saft',3,'Stk','w120'), I('Mehl','mehl',250,'g'), I('Eier','eier',2,'Stk','w60'), I('Butter','butter',80,'g'), I('Zucker','zucker',80,'g'), I('Backpulver','backpulver',1,'Stk','w16'), I('Schokotropfen','schoko/!milch/!creme/!keks/!riegel',100,'g','o'), BASIC.salz],
+    steps:['Ofen auf 175 °C vorheizen. Bananen zerdrücken.', 'Weiche Butter mit Zucker und Eiern cremig rühren, Bananen unterrühren.', 'Mehl, Backpulver und eine Prise Salz unterheben, Schokotropfen dazu.', 'In eine Kastenform füllen und etwa 55 Minuten backen.']},
+  {id:'apfelradl', name:'Gebackene Apfelradl', min:25, tags:'kv', ing:[I('Äpfel','apfel',600,'g','w150'), I('Mehl','mehl',150,'g'), I('Milch','milch',200,'ml'), I('Eier','eier',2,'Stk','w60'), I('Zucker','zucker',30,'g'), I('Zimt','zimt',0,'g','b'), BASIC.oel],
+    steps:['Mehl, Milch, Eier und Zucker zu einem dickflüssigen Teig rühren.', 'Äpfel schälen, Kerngehäuse ausstechen, in dicke Ringe schneiden.', 'Ringe durch den Teig ziehen und in heißem Öl goldbraun backen.', 'Mit Zimt und Zucker bestreuen.']},
+  {id:'karsuppe', name:'Karotten-Ingwer-Suppe', min:30, tags:'v', ing:[I('Karotten','karotte/möhre/!saft',600,'g','w80'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Ingwer','ingwer/!tee/!shot',20,'g'), I('Erdäpfel','erdaepfel',200,'g','ow100'), I('Kokosmilch','kokosmilch/kokosnussmilch',200,'ml','o'), I('Gemüsebrühe','bruehe',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Zwiebel, Ingwer, Karotten und Erdäpfel klein schneiden, in Öl anschwitzen.', 'Mit 1 l Brühe aufgießen, 20 Minuten weich kochen.', 'Kokosmilch dazu und fein pürieren.', 'Mit Salz abschmecken.']},
+  {id:'laibchen', name:'Faschierte Laibchen mit Püree', min:40, tags:'k', ing:[I('Faschiertes','fasch',500,'g'), I('Semmel oder Brösel','semmel/brösel/brot/!knäcke',1,'Stk','w60'), I('Eier','eier',1,'Stk','w60'), I('Zwiebel','zwiebel',1,'Stk','w80'), I('Erdäpfel','erdaepfel',800,'g','w100'), I('Milch','milch',150,'ml'), I('Butter','butter',30,'g'), I('Senf','senf',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Semmel einweichen und ausdrücken, Zwiebel fein würfeln.', 'Mit Faschiertem, Ei, Senf und Salz verkneten, Laibchen formen.', 'In Öl beidseitig je 5 Minuten braten.', 'Erdäpfel kochen und mit Milch und Butter zu Püree stampfen.']},
+  {id:'nuggets', name:'Chicken Nuggets mit Pommes', min:25, tags:'k', ing:[I('Chicken Nuggets','nugget',400,'g'), I('Pommes frites','pommes',600,'g'), I('Gurke','gurke/!essig',1,'Stk','ow400'), I('Ketchup','ketchup',0,'ml','b')],
+    steps:['Ofen nach Packung vorheizen.', 'Pommes und Nuggets auf Blechen verteilen.', 'Goldbraun backen, Pommes einmal wenden.', 'Mit Gurkensticks und Ketchup servieren.']},
+  {id:'thunpasta', name:'Thunfisch-Pasta', min:20, tags:'s', ing:[I('Nudeln','nudeln',400,'g'), I('Thunfisch','thunfisch',160,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Zwiebel','zwiebel',1,'Stk','ow80'), I('Oliven','olive/!öl',80,'g','o'), BASIC.oel, BASIC.salz],
+    steps:['Nudeln in Salzwasser kochen.', 'Zwiebel in Öl anschwitzen, Paradeiser dazu, 10 Minuten köcheln.', 'Thunfisch abtropfen, mit Oliven in die Sauce geben.', 'Mit den Nudeln vermischen.']},
+  {id:'sauerkr', name:'Würstel mit Sauerkraut und Erdäpfeln', min:30, tags:'k', ing:[I('Frankfurter','wuerstel',300,'g'), I('Sauerkraut','sauerkraut/!saft',500,'g'), I('Erdäpfel','erdaepfel',600,'g','w100'), I('Zwiebel','zwiebel',1,'Stk','ow80'), I('Kümmel','kümmel',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Erdäpfel kochen.', 'Zwiebel in Öl anschwitzen, Sauerkraut und Kümmel dazu, 15 Minuten dünsten.', 'Würstel in heißem Wasser ziehen lassen, nicht kochen.', 'Alles zusammen servieren.']},
+  {id:'ruehrei', name:'Rührei mit Brot', min:10, tags:'kvs', ing:[I('Eier','eier',6,'Stk','w60'), I('Butter','butter',15,'g'), I('Milch','milch',50,'ml','o'), I('Brot oder Gebäck','brot',4,'Stk','ow60'), I('Paradeiser','paradeiser',200,'g','o'), BASIC.salz, BASIC.pfeffer],
+    steps:['Eier mit Milch, Salz und Pfeffer verquirlen.', 'Butter in der Pfanne schmelzen, Eier bei kleiner Hitze langsam stocken lassen.', 'Mit Brot und Paradeisern servieren.']},
+  {id:'fuellpap', name:'Gefüllte Paprika', min:60, tags:'', ing:[I('Paprika','paprika',4,'Stk','w150'), I('Faschiertes','fasch',400,'g'), I('Reis','reis',100,'g'), I('Passierte Paradeiser','passiert',500,'g'), I('Zwiebel','zwiebel',1,'Stk','w80'), BASIC.salz, BASIC.pfeffer],
+    steps:['Reis halb gar kochen. Paprika aushöhlen.', 'Faschiertes mit Reis, gehackter Zwiebel, Salz und Pfeffer mischen und einfüllen.', 'Paprika in die Paradeissauce setzen.', 'Zugedeckt 40 Minuten schmoren.']},
+  {id:'spinat', name:'Spinat mit Spiegelei und Erdäpfeln', min:30, tags:'kv', ing:[I('Blattspinat','spinat',450,'g'), I('Eier','eier',4,'Stk','w60'), I('Erdäpfel','erdaepfel',800,'g','w100'), I('Milch','milch',100,'ml','o'), I('Knoblauch','knoblauch',0,'g','b'), BASIC.oel, BASIC.salz],
+    steps:['Erdäpfel kochen oder als Röstkartoffeln braten.', 'Spinat mit etwas Milch und Knoblauch erhitzen, salzen.', 'Spiegeleier braten.', 'Alles zusammen anrichten.']}
+];
+
+/* Zutaten gegen den Vorrat prüfen */
+function kwMatch(name, kw){
+  const n = String(name).toLowerCase(), parts = kw.toLowerCase().split('/');
+  if(parts.some(t => t[0]==='!' && n.includes(t.slice(1)))) return false;
+  return parts.some(t => t[0]!=='!' && t && n.includes(t));
+}
+/* Bedarf in der Einheit des Produkts; null = nicht umrechenbar */
+function needIn(p, ing, amt){
+  const a = ing.unit, b = p.unit;
+  if(a===b) return amt;
+  if((a==='g' && b==='ml') || (a==='ml' && b==='g')) return amt;
+  if(a==='Stk' && ing.w) return amt*ing.w;
+  if(b==='Stk' && ing.w) return amt/ing.w;
+  return null;
+}
+function cookFactor(){ return (cfg.portions||4)/4; }
+let cookMemo = null;
+function cookPlans(){
+  const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit).join(',')+'|'+JSON.stringify(LS.get('cooked', {}));
+  if(cookMemo && cookMemo.key===key) return cookMemo.plans;
+  const fac = cookFactor(), avail = D.products.filter(p => (D.stock[p.id]?.amount||0) > 0.0001);
+  const cooked = LS.get('cooked', {});
+  const plans = RECIPES.map(r => {
+    let need = 0, have = 0, rescue = [];
+    const rows = r.ing.map(ing => {
+      const amt = ing.amt*fac;
+      const cands = avail.filter(p => kwMatch(p.name, ing.kw)).sort((x,y) => (daysUntil(D.stock[x.id].bbd) ?? 999) - (daysUntil(D.stock[y.id].bbd) ?? 999));
+      const known = cands.length ? null : D.products.find(p => kwMatch(p.name, ing.kw));
+      const row = {ing, amt, cands, take:[], status:'miss', known};
+      if(ing.basic){ row.status = cands.length ? 'basic' : 'basicmiss'; return row; }
+      if(cands.length){
+        let rest = 1, unknown = false;   // Anteil, der noch fehlt
+        for(const p of cands){
+          const n = needIn(p, ing, amt), st = D.stock[p.id].amount;
+          if(n===null){ unknown = true; row.take.push({pid:p.id, amount:0}); rest = 0; break; }
+          const want = n*rest, t = Math.min(st, want);
+          if(t > 0){ row.take.push({pid:p.id, amount:t}); rest -= t/n; }
+          if(rest <= 0.001) break;
+        }
+        row.cover = Math.max(0, Math.min(1, 1-rest));
+        row.status = unknown ? 'unknown' : row.cover >= 0.999 ? 'ok' : row.cover > 0 ? 'part' : 'miss';
+        row.take.forEach(t => { const d = daysUntil(D.stock[t.pid].bbd); if(d!==null && d>=0 && d<=cfg.days && t.amount>0) rescue.push({pid:t.pid, days:d}); });
+      }
+      if(!ing.opt){ need++; have += row.status==='ok' || row.status==='unknown' ? 1 : row.status==='part' ? row.cover : 0; }
+      return row;
+    });
+    const pct = need ? have/need : 1, missing = rows.filter(x => !x.ing.basic && !x.ing.opt && (x.status==='miss' || x.status==='part'));
+    const last = cooked[r.id] ? (Date.now()-cooked[r.id])/86400000 : null;
+    rescue = rescue.filter((x,i,a) => a.findIndex(y=>y.pid===x.pid)===i).sort((a,b)=>a.days-b.days);
+    const score = pct*100 + (pct>=0.999 ? 40 : 0) + Math.min(3, rescue.length)*14 + (rescue[0] ? (cfg.days - rescue[0].days)*2 : 0) - (last!==null && last<4 ? 35 : 0);
+    return {r, rows, pct, missing, rescue, last, score, ready: pct>=0.999};
+  }).sort((a,b) => b.score-a.score);
+  cookMemo = {key, plans};
+  return plans;
+}
+
+/* ---------- Ansicht ---------- */
+function tplCook(){ return `
+  <div id="cookTop"></div>
+  <div class="cook-bar">
+    <div class="seg seg-sm" id="cookSeg"></div>
+    <div class="portions"><button class="iconbtn sm" onclick="setPortions(-1)" aria-label="Weniger Portionen">−</button><b id="cookPort"></b><button class="iconbtn sm" onclick="setPortions(1)" aria-label="Mehr Portionen">+</button></div>
+  </div>
+  <div id="cookList" class="stack"></div>`; }
+const COOK_FILTERS = [['all','Alle'],['ready','Sofort'],['rescue','Rettet'],['quick','Schnell'],['veg','Veggie'],['kids','Kinder']];
+function updCook(){
+  const plans = cookPlans(), f = ui.cook || 'all';
+  $('cookSeg').innerHTML = COOK_FILTERS.map(([k,l]) => '<button aria-pressed="'+(f===k)+'" onclick="ui.cook=\''+k+'\';updCook()">'+l+'</button>').join('');
+  $('cookPort').textContent = (cfg.portions||4)+' Portionen';
+  const best = plans.find(x => x.rescue.length && x.pct >= 0.75) || plans.find(x => x.ready);
+  $('cookTop').innerHTML = !inStock().length
+    ? '<div class="mike-card">'+mikeSVG('thinking','bob')+'<div class="mike-body"><div class="mike-name">Mike</div><p class="mike-text">Erst wenn etwas im Vorrat ist, kann ich Gerichte vorschlagen. Scann, was du einräumst.</p></div></div>'
+    : best ? '<div class="mike-card">'+mikeSVG('happy','bob')+'<div class="mike-body"><div class="mike-name">Mike</div><p class="mike-text">'+cookTipText(best)+'</p><div class="mike-acts"><button class="btn small primary" onclick="openRecipe(\''+best.r.id+'\')">Rezept ansehen</button></div></div></div>'
+    : '<div class="mike-card">'+mikeSVG('thinking','bob')+'<div class="mike-body"><div class="mike-name">Mike</div><p class="mike-text">Für ein ganzes Gericht fehlt gerade überall etwas. Unten siehst du, was am wenigsten fehlt – das Fehlende kommt mit einem Tipp auf die Einkaufsliste.</p></div></div>';
+  const test = {all:()=>true, ready:x=>x.ready, rescue:x=>x.rescue.length>0, quick:x=>x.r.min<=20, veg:x=>x.r.tags.includes('v'), kids:x=>x.r.tags.includes('k')}[f];
+  const list = plans.filter(test);
+  $('cookList').innerHTML = list.length ? list.map(recipeCard).join('') : '<div class="empty"><strong>Nichts in diesem Filter</strong>Probier „Alle“.</div>';
+}
+function cookTipText(x){
+  const names = x.rescue.slice(0,2).map(r => esc(pname(r.pid)));
+  if(names.length) return (names.length===2 ? names.join(' und ')+' laufen' : names[0]+' läuft')+' bald ab. Daraus wird heute: <b>'+esc(x.r.name)+'</b>'+(x.ready ? ' – alles da.' : ', es fehlt nur '+esc(x.missing.map(m=>m.ing.label).join(', '))+'.');
+  return 'Heute geht <b>'+esc(x.r.name)+'</b> – alle Zutaten sind daheim, in '+x.r.min+' Minuten fertig.';
+}
+function recipeCard(x){
+  const r = x.r, pct = Math.round(x.pct*100), reqd = x.rows.filter(y=>!y.ing.basic && !y.ing.opt), okN = reqd.filter(y=>y.status==='ok'||y.status==='unknown').length;
+  const meta = [r.min+' Min', r.tags.includes('v') ? 'vegetarisch' : '', r.tags.includes('k') ? 'für Kinder' : ''].filter(Boolean).join(' · ');
+  const line = x.ready ? '<span class="chip ok">Alles da</span>' : '<span class="rmiss">'+okN+' von '+reqd.length+' da · fehlt: '+esc(x.missing.map(m=>m.ing.label).slice(0,3).join(', '))+'</span>';
+  const chips = x.rescue.slice(0,2).map(z => '<span class="chip warn">rettet '+esc(pname(z.pid))+'</span>').join('') + (x.last!==null && x.last<7 ? '<span class="chip mute">'+(x.last<1 ? 'heute gekocht' : 'vor '+Math.max(1,Math.round(x.last))+' T. gekocht')+'</span>' : '');
+  return '<button class="rcard" onclick="openRecipe(\''+r.id+'\')"><div class="rtop"><span class="rglyph">'+esc(r.name.charAt(0))+'</span><div class="rmain"><b>'+esc(r.name)+'</b><span>'+esc(meta)+'</span></div><span class="rpct'+(x.ready?' ok':'')+'">'+pct+' %</span></div>'+
+    '<div class="rbar"><i style="width:'+pct+'%"></i></div><div class="rfoot">'+line+chips+'</div></button>';
+}
+function setPortions(d){ cfg.portions = Math.max(1, Math.min(12, (cfg.portions||4)+d)); LS.set('cfg', cfg); renderAll(); }
+
+/* ---------- Rezept-Detail ---------- */
+function fmtNeed(row, x){
+  const a = row.amt; if(!a) return '';
+  if(row.ing.unit==='Stk') return fmtDec(a, a<10 && a%1 ? 1 : 0)+' Stk.';
+  return fmtBase(a, row.ing.unit);
+}
+function openRecipe(id){
+  const draw = () => {
+    const x = cookPlans().find(y => y.r.id===id); if(!x) return closeSheet();
+    const ico = {ok:['✓','ok'], unknown:['✓','ok'], part:['◐','warn'], miss:['✕','bad'], basic:['·','mute'], basicmiss:['·','mute']};
+    const rows = x.rows.map(row => {
+      const [i, c] = ico[row.status];
+      let sub = '';
+      if(row.status==='ok' || row.status==='part') sub = row.take.filter(t=>t.amount>0).map(t => esc(pname(t.pid))+' · '+esc(qty(t.pid, D.stock[t.pid].amount))+' daheim').join(', ');
+      if(row.status==='part') sub += ' – reicht nicht ganz';
+      if(row.status==='unknown') sub = esc(pname(row.take[0].pid))+' – Menge bitte selbst prüfen';
+      if(row.status==='miss') sub = row.known ? esc(row.known.name)+' ist aus' : 'nicht im Vorrat';
+      if(row.status==='basic') sub = 'Grundzutat';
+      if(row.status==='basicmiss') sub = 'Grundzutat – meist daheim';
+      return '<div class="ing"><span class="ingi '+c+'">'+i+'</span><div class="row-main"><span class="row-title">'+esc(row.ing.label)+(row.ing.opt ? ' <small>(optional)</small>' : '')+'</span><span class="row-sub">'+sub+'</span></div><span class="row-amt">'+fmtNeed(row, x)+'</span></div>';
+    }).join('');
+    const canCook = x.rows.some(r => r.take.some(t=>t.amount>0)), nMiss = cookMissing(x).length;
+    $('sheetTitle').textContent = x.r.name;
+    $('sheetBody').innerHTML =
+      '<div class="rmeta2"><span>'+x.r.min+' Min</span>'+(x.r.tags.includes('v') ? '<span>vegetarisch</span>' : '')+(x.r.tags.includes('k') ? '<span>für Kinder</span>' : '')+(x.rescue.length ? '<span class="chip warn">rettet '+esc(x.rescue.map(z=>pname(z.pid)).slice(0,3).join(', '))+'</span>' : '')+'</div>'+
+      '<div class="portions wide"><button class="iconbtn sm" onclick="setPortions(-1)" aria-label="Weniger Portionen">−</button><b>'+(cfg.portions||4)+' Portionen</b><button class="iconbtn sm" onclick="setPortions(1)" aria-label="Mehr Portionen">+</button></div>'+
+      '<section class="panel" style="padding:4px 0"><div class="sect" style="padding:10px 14px 2px">Zutaten</div>'+rows+'</section>'+
+      '<section class="panel"><div class="sect">Zubereitung</div><ol class="steps">'+x.r.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol></section>'+
+      '<div id="ckActs" class="stack" style="gap:8px">'+
+        (canCook ? '<button class="btn primary block" onclick="askCooked(\''+id+'\')">Gekocht – Zutaten ausbuchen</button>' : '')+
+        (nMiss ? '<button class="btn block" onclick="cookToShop(\''+id+'\')">Fehlendes auf die Liste ('+nMiss+')</button>' : '')+
+      '</div>';
+  };
+  openSheet('', '', {refresh:draw}); draw();
+}
+function cookMissing(x){ return x.rows.filter(r => !r.ing.basic && !r.ing.opt && (r.status==='miss' || r.status==='part')); }
+function cookTakes(x){ return x.rows.flatMap(r => r.ing.basic ? [] : r.take.filter(t=>t.amount>0)); }
+function askCooked(id){
+  const x = cookPlans().find(y => y.r.id===id); if(!x) return;
+  const takes = cookTakes(x), unk = x.rows.filter(r=>r.status==='unknown');
+  $('ckActs').innerHTML = '<p style="margin:0;font-weight:600">Das wird ausgebucht – abwählen, was du nicht verwendet hast:</p>'+
+    '<section class="panel" style="padding:4px 0">'+takes.map((t,i) => '<label class="ing"><input type="checkbox" class="cktake" data-i="'+i+'" checked style="width:20px;height:20px;accent-color:var(--accent)"><div class="row-main"><span class="row-title">'+esc(pname(t.pid))+'</span></div><span class="row-amt">'+esc(qty(t.pid, t.amount))+'</span></label>').join('')+'</section>'+
+    (unk.length ? '<p class="hint" style="margin:0">'+esc(unk.map(r=>pname(r.take[0].pid)).join(', '))+' bitte selbst ausbuchen – Menge lässt sich nicht umrechnen.</p>' : '')+
+    '<div class="btngrid"><button class="btn" onclick="openRecipe(\''+id+'\')">Abbrechen</button><button class="btn primary" onclick="cookDone(\''+id+'\')">Ausbuchen</button></div>';
+  try{ $('ckActs').scrollIntoView({block:'end', behavior:'smooth'}); }catch(e){}
+}
+function cookDone(id){
+  const x = cookPlans().find(y => y.r.id===id); if(!x) return;
+  const takes = cookTakes(x), boxes = [...document.querySelectorAll('.cktake')];
+  const sel = boxes.length ? takes.filter((t,i) => boxes[i] && boxes[i].checked) : takes;
+  const ops = sel.map(t => ({type:'consume', pid:t.pid, amount:t.amount}));
+  ops.forEach(op => enqueue(op, true));
+  const c = LS.get('cooked', {}); c[id] = Date.now(); LS.set('cooked', c);
+  closeSheet(); renderAll();
+  toast('Guten Appetit! '+ops.length+' Zutat'+(ops.length===1?'':'en')+' ausgebucht', 'Rückgängig', async ()=>{ for(const op of ops.slice().reverse()) await undoOp(op); const cc = LS.get('cooked', {}); delete cc[id]; LS.set('cooked', cc); renderAll(); });
+}
+function cookToShop(id){
+  const x = cookPlans().find(y => y.r.id===id); if(!x) return;
+  let n = 0;
+  cookMissing(x).forEach(row => {
+    const p = row.cands[0] || row.known;
+    if(p){
+      if(onList(p.id)) return;
+      const n2 = needIn(p, row.ing, row.amt), have = row.take.reduce((s,t)=>s+t.amount,0);
+      const packs = n2===null || !p.size ? 1 : Math.max(1, Math.ceil((n2-have)/p.size - 0.001));
+      enqueue({type:'shopAdd', tmp:'tmp'+Date.now()+'_'+n, pid:p.id, amount:packs}, true); n++;
+    } else {
+      if(D.shop.some(i => !i.done && !i.product_id && i.note.toLowerCase()===row.ing.label.toLowerCase())) return;
+      enqueue({type:'shopAdd', tmp:'tmp'+Date.now()+'_'+n, pid:null, note:row.ing.label, amount:1}, true); n++;
+    }
+  });
+  renderAll();
+  toast(n ? n+' auf die Einkaufsliste gesetzt' : 'Steht schon alles auf der Liste');
+}
+
 /* ---------- Neues Produkt (mit Inhalt) ---------- */
 function showNew(code){
   newCode = code;
@@ -1500,7 +1796,7 @@ function showNew(code){
       '<label class="field"><span>Einheit</span><select class="input" id="newUnit"><option value="kg">kg</option><option value="g">g</option><option value="l" selected>l</option><option value="ml">ml</option><option value="Stk">Stück</option></select></label>'+
       '<label class="field"><span>Verpackung</span><select class="input" id="newPack">'+opts(D.units, null, v => unitInfo(v.name)[0]==='Stk').replace(/(<option value="\d+")(>Packung<)/, '$1 selected$2')+'</select></label>'+
       '<label class="field"><span>Mindestbestand</span><input class="input" id="newMin" type="text" inputmode="decimal" value="0" placeholder="Packungen"></label>'+
-      '<label class="field"><span>Lagerort</span><select class="input" id="newLoc">'+opts(D.locations)+'</select></label>'+
+      '<label class="field"><span>Lagerort</span><select class="input" id="newLoc">'+opts(D.locations).replace('value="'+cfg.defLoc+'"', 'value="'+cfg.defLoc+'" selected')+'</select></label>'+
       '<label class="field"><span>Kategorie</span><select class="input" id="newGroup">'+opts(D.groups,'– keine –')+'</select></label>'+
     '</div><p class="hint">Mindestbestand in Packungen.</p><button class="btn primary block" onclick="createProduct()">Anlegen &amp; weiter</button>');
   lookupName(false);
@@ -1531,6 +1827,7 @@ function parseOffQty(p){
 async function lookupName(manual){
   const code = newCode, box = $('offInfo'); if(!code) return;
   const show = html => { if(box && newCode===code) box.innerHTML = html; };
+  if(!manual && cfg.off===false){ show('<span class="hint" style="margin:0">Online-Nachschlagen ist aus. „Nachschlagen“ fragt einmalig nach.</span>'); return; }
   if(manual) show('<span class="hint" style="margin:0">Suche …</span>');
   let p = null, failed = false;
   try{ p = await offFetch(code); }catch(e){ failed = true; }
@@ -1617,10 +1914,25 @@ function openSettings(){
       '<div class="field"><span>Darstellung</span><div class="seg">'+[['auto','Auto'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>'<button aria-pressed="'+(cfg.theme===k)+'" onclick="setCfg(\'theme\',\''+k+'\')">'+l+'</button>').join('')+'</div></div>'+
       '<div class="btngrid"><label class="field"><span>„Läuft bald ab“</span><select class="input" onchange="setCfg(\'days\',+this.value)">'+[2,3,5,7,10,14].map(n=>'<option value="'+n+'"'+(cfg.days===n?' selected':'')+'>'+n+' Tage</option>').join('')+'</select></label>'+
       '<label class="field"><span>Währung</span><select class="input" onchange="setCfg(\'cur\',this.value)">'+['EUR','CHF'].map(c=>'<option'+(cfg.cur===c?' selected':'')+'>'+c+'</option>').join('')+'</select></label></div>'+
+      '<div class="btngrid"><label class="field"><span>Lagerort für Neues</span><select class="input" onchange="setCfg(\'defLoc\',+this.value)">'+Object.entries(D.locations).map(([id,n])=>'<option value="'+id+'"'+(+id===+cfg.defLoc?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'+
+      '<label class="field"><span>Portionen (Kochen)</span><select class="input" onchange="setCfg(\'portions\',+this.value)">'+[1,2,3,4,5,6,8].map(n=>'<option value="'+n+'"'+((cfg.portions||4)===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label></div>'+
+      '<div class="field"><span>Neue Barcodes online nachschlagen (Open Food Facts)</span><div class="seg"><button aria-pressed="'+(cfg.off!==false)+'" onclick="setCfg(\'off\',true)">Ein</button><button aria-pressed="'+(cfg.off===false)+'" onclick="setCfg(\'off\',false)">Aus</button></div><p class="hint">Gesendet wird nur die Barcode-Nummer.</p></div>'+
+      (isDemo() ? '' : '<button class="btn block" id="testBtn" onclick="testConn()">Verbindung testen</button><p class="hint" id="testOut"></p>')+
       '<p class="hint">Am iPhone: Teilen → „Zum Home-Bildschirm“. Offline-Modus: <b>'+swState+'</b></p>'+
       '<button class="btn danger block" onclick="resetLocal()">Alle lokalen Daten löschen</button>';
   };
   openSheet('Einstellungen', '', {refresh:draw}); draw();
+}
+async function testConn(){
+  const out = $('testOut'), btn = $('testBtn'); if(!out) return;
+  btn.disabled = true; out.textContent = 'Teste …'; const t0 = performance.now();
+  try{
+    const info = await api('/system/info'), ms = Math.round(performance.now()-t0);
+    const v = info && info.grocy_version ? (info.grocy_version.Version || info.grocy_version) : '?';
+    out.innerHTML = '<span class="chip ok">Verbunden</span> Grocy '+esc(String(v))+' · Antwort in '+ms+' ms'+(navigator.onLine ? '' : ' · iPhone meldet offline');
+  }catch(e){
+    out.innerHTML = '<span class="chip bad">Keine Verbindung</span> '+(e.config ? 'Kein API-Schlüssel eingetragen.' : e.status===401 ? 'API-Schlüssel ungültig – in Grocy neu anlegen.' : e.status ? 'Grocy antwortet mit Fehler '+e.status+'.' : 'Pi nicht erreichbar – ist Tailscale am iPhone verbunden?');
+  }finally{ btn.disabled = false; }
 }
 function setCfg(k, v){ cfg[k] = v; LS.set('cfg', cfg); applyTheme(); if(k==='days'){ if(isDemo()) D.vol = computeVol(D); else syncAll(); } renderAll(); }
 function setSource(m){ if(cfg.mode===m) return; cfg.mode = m; LS.set('cfg', cfg); loadData(); online = false; showTab(tab); if(!isDemo()) syncAll(); }

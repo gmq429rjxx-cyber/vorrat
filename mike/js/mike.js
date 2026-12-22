@@ -368,8 +368,9 @@ function openMikeWeek(mon){
 }
 
 /* ---------- Auffälligkeiten: doppelt gebucht, ungewöhnlich hoch, neues Abo. Lokal, „Passt so“ merkt sich das iPhone ---------- */
-const oddOk = () => { try { return new Set(JSON.parse(localStorage.getItem('kb-odd-ok') || '[]')); } catch (_) { return new Set(); } };
-function oddDismiss(key){ try { const l = [...oddOk()]; if (!l.includes(key)) l.push(key); localStorage.setItem('kb-odd-ok', JSON.stringify(l.slice(-200))); } catch (_) {} }
+/* Enthält Händlernamen: darum verschlüsselt bei den Einstellungen, nicht offen im Browser */
+const oddOk = () => { try { localStorage.removeItem('kb-odd-ok'); } catch (_) {} return new Set(Array.isArray(SET.oddOk) ? SET.oddOk : []); };
+function oddDismiss(key){ try { const l = [...oddOk()]; if (!l.includes(key)) l.push(key); SET.oddOk = l.slice(-200); saveSettings(); } catch (_) {} }
 function mikeOdd(){
   const t = today(), ok = oddOk(), out = [], live = e => e.type === 'expense' && !e.recurringId && !e.example;
   const recent = allEntries().filter(e => live(e) && e.date >= addDays(t, -21) && e.date <= t);

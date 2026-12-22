@@ -224,6 +224,7 @@ input[type="date"].input::-webkit-date-and-time-value{text-align:left;margin:0}
 .toast{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));width:max-content;max-width:min(92vw,480px);background:var(--fg);color:var(--bg);padding:10px 12px 10px 16px;border-radius:var(--r-md);font-size:var(--t-base);box-shadow:var(--shadow);display:flex;align-items:center;gap:14px;animation:toastin .22s cubic-bezier(.2,.8,.2,1)}
 @keyframes toastin{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 .toast button{border:0;background:none;color:var(--bg);font-weight:700;padding:4px}
+.synclog{display:flex;flex-direction:column;gap:12px}.synclog>div{display:flex;flex-direction:column;gap:2px;padding-bottom:10px;border-bottom:1px solid var(--line,rgba(128,128,128,.25))}.synclog span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}.synclog .bad{color:var(--bad)}.synclog .ok{color:var(--ok)}
 .banner{display:flex;gap:10px;align-items:center;background:var(--sav-soft);color:var(--sav);border-radius:var(--r-md);padding:10px 14px;font-size:var(--t-m);font-weight:600}
 .banner .linkbtn{color:inherit;margin-left:auto;text-decoration:underline}
 /* Mike */
@@ -488,12 +489,14 @@ const ICON = {
 /* ---------- Speicher ---------- */
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('vorrat_'+k); return v===null ? d : JSON.parse(v); }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem('vorrat_'+k, JSON.stringify(v)); }catch(e){} }
+  set(k, v){ try{ localStorage.setItem('vorrat_'+k, JSON.stringify(v)); return true; }catch(e){ return false; } },
+  del(k){ try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }
 };
 let cfg = Object.assign({mode:'demo', base:'', key:'', days:5, cur:'EUR', theme:'auto'}, LS.get('cfg', {}));
 const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1, unknown:[], shops:{}, prices:{}});
 let D = EMPTY();
 let queue = LS.get('queue', []);
+let failed = LS.get('failed', []), synclog = LS.get('synclog', []), saveFail = false;   // abgelehnte Buchungen, Protokoll, Speicher voll
 let lastSync = LS.get('lastSync', null);
 let online = false, tab = 'dash', tipIdx = 0;
 let ui = {filter:'all', sort:'loc', q:'', logFilter:'all', period:30, metric:'g', cook:'all'};
@@ -501,7 +504,37 @@ const isDemo = () => cfg.mode === 'demo';
 const DKEY = () => isDemo() ? 'demo3' : 'data2';
 
 function loadData(){ D = Object.assign(EMPTY(), LS.get(DKEY(), null) || (isDemo() ? buildDemo() : {})); if(isDemo()) D.vol = computeVol(D); }
-function saveLocal(){ LS.set(DKEY(), D); LS.set('queue', queue); LS.set('lastSync', lastSync); }
+/* Offene Buchungen zuerst: Sie gibt es nur hier, alles andere steht auch in Grocy. Ist der Speicher voll, weicht der Zwischenspeicher. */
+function saveLocal(){
+  let ok = LS.set('queue', queue);
+  if(!ok){ LS.del('synclog'); ok = LS.set('queue', queue); }
+  if(!ok && !isDemo()){ LS.del(DKEY()); ok = LS.set('queue', queue); }
+  saveFail = !ok && queue.length > 0;
+  if(!LS.set(DKEY(), D)) LS.set(DKEY(), Object.assign({}, D, {log:D.log.slice(0, 100)}));
+  LS.set('lastSync', lastSync);
+}
+/* ---------- Sync-Protokoll: jeder Schritt einer Buchung mit Uhrzeit, nur auf diesem Handy ---------- */
+const SYNC_STATE = {pending:'wartet', sent:'gesendet', confirmed:'bestätigt', waiting:'keine Verbindung, wartet weiter', rejected:'abgelehnt', dropped:'verworfen'};
+function opText(op){
+  const it = op.id!=null && D.shop.find(x => String(x.id)===String(op.id)), pid = op.pid || (it && it.product_id), p = pid && prod(pid);
+  const what = p ? p.name : op.note ? (noteParts(op.note)||{}).label || op.note : it ? shopName(it) : op.name || op.code || '', a = op.pid && p && op.amount && op.type!=='shopAdd' ? qty(op.pid, op.amount)+' ' : '';
+  const verb = {add:'Rein', addBarcode:'Rein', consume:op.spoiled ? 'Entsorgt' : 'Raus', consumeBarcode:op.spoiled ? 'Entsorgt' : 'Raus', open:'Geöffnet', inventory:'Bestand gesetzt', shopAdd:'Auf die Liste', shopDone:op.done ? 'Abgehakt' : 'Haken entfernt', shopDelete:'Von der Liste', shopNote:'Liste geändert', shopAmount:'Liste geändert', unknown:'Unbekannter Barcode', unknownDone:'Barcode erledigt', bonAlias:'Bon-Name gemerkt', addMissing:'Knappes auf die Liste'}[op.type] || op.type;
+  return verb+(a || what ? ': '+a+what : '');
+}
+function slog(op, st, msg){
+  if(!op.k) op.k = Date.now().toString(36)+Math.random().toString(36).slice(2, 6);
+  if(!op.txt) try{ op.txt = opText(op); }catch(e){ op.txt = op.type; }
+  const last = synclog.find(x => x.k===op.k); if(last && last.st===st && (last.msg||'')===(msg||'')) return;      // gleiche Störung nicht jede Minute neu eintragen
+  synclog.unshift({t:Date.now(), k:op.k, txt:op.txt, st, msg:msg||undefined}); synclog.length = Math.min(synclog.length, 300); LS.set('synclog', synclog);
+}
+function reject(op, e){
+  failed.unshift(Object.assign({}, op, {err:e.message, code:e.status, at:Date.now()})); failed.length = Math.min(failed.length, 50); LS.set('failed', failed);
+  slog(op, 'rejected', errText(e.message));
+}
+/* Das Ziel ist schon erreicht, etwa weil das andere Handy schneller war: kein Fehler */
+const alreadyDone = (op, e) => /^(shop(Done|Delete|Note|Amount)|unknownDone)$/.test(op.type) ? e.status===404 || /not found|does not exist/i.test(e.message) : op.type==='inventory' && /cannot equal/i.test(e.message);
+const errText = m => /cannot be > current|not enough|not in stock/i.test(m) ? 'So viel ist laut Grocy nicht mehr da.' : /not found|does not exist/i.test(m) ? 'Das Produkt gibt es in Grocy nicht mehr.' : 'Grocy meldet: '+m;
+function dropOps(test, why){ queue.filter(test).forEach(o => slog(o, 'dropped', why)); queue = queue.filter(o => !test(o)); }
 
 /* ---------- Hilfen ---------- */
 const $ = id => document.getElementById(id);
@@ -823,7 +856,7 @@ const lastRows = (table, n) => api('/objects/'+table+'?order=id:desc&limit='+n);
 async function markSent(op){ const t = OPS[op.type]; if(!t) return; const l = await lastRows(t[0], 1); op.sent = Math.max(0, ...(l||[]).map(x => +x.id||0)); saveLocal(); }
 async function alreadyBooked(op){
   const t = OPS[op.type]; if(!t || op.sent==null) return false;
-  const l = ((await lastRows(t[0], 100))||[]).filter(x => +x.id > op.sent);
+  const l = ((await api('/objects/'+t[0]+'?query%5B%5D=id%3E'+(+op.sent)))||[]).filter(x => +x.id > op.sent);      // alles seither, egal wie viel inzwischen gebucht wurde
   if(op.type==='unknown') return l.some(x => x.name===UNK+op.code && x.description===op.dir+'|'+op.name);
   if(op.type==='shopAdd') return l.some(x => op.pid ? +x.product_id===op.pid : !x.product_id && x.note===op.note);
   let pid = op.pid, amount = op.amount; if(!pid){ pid = +(await api('/stock/products/by-barcode/'+encodeURIComponent(op.code))).product.id; amount = op.amount*((prod(pid)||{}).size||1); }
@@ -895,6 +928,7 @@ async function loadAll(){
   (Array.isArray(buys) ? buys : log).forEach(l => { const pid = +l.product_id, sid = +l.shopping_location_id, pr = +l.price; if(l.transaction_type!=='purchase' || +l.undone===1 || !(pr > 0) || !X.shops[sid] || !known.has(pid)) return;
     const t = String(l.purchased_date || l.row_created_timestamp || '').slice(0,10), o = X.prices[pid] || (X.prices[pid] = {}); if(!o[sid] || t > o[sid].t) o[sid] = {u:pr/F(pid), t}; });
   X.unknown = (tasks||[]).filter(t => +t.done!==1 && String(t.name||'').startsWith(UNK)).map(t => { const [dir, ...n] = String(t.description||'').split('|'); return {id:+t.id, code:t.name.slice(UNK.length).trim(), dir:dir==='raus' ? 'raus' : 'rein', name:n.join('|')}; });
+  if(isDemo()) return;      // währenddessen auf Demo umgeschaltet: echte Daten nicht darüberlegen
   D = X;
   D.log.forEach(l => { if(l.val===null) l.val = Math.abs(l.amount)*unitPrice(l.pid); });
 }
@@ -952,12 +986,13 @@ function applyLocal(op){
 }
 
 function enqueue(op, silent){
+  try{ op.txt = opText(op); }catch(e){}      // vorher, danach ist der Listeneintrag schon weg
   const before = D.nextLog; applyLocal(op); if(D.nextLog > before) op._logId = D.nextLog - 1;
   if(!isDemo() && op.type!=='undo'){
     const tmp = (op.type==='shopDelete' || op.type==='shopDone') && String(op.id).startsWith('tmp');
-    if(op.type==='unknownDone' && isNaN(+op.id)) queue = queue.filter(o=>o.tmp!==op.id);
-    else if(op.type==='shopDelete' && tmp) queue = queue.filter(o=>o.tmp!==op.id);
-    else if(!tmp) queue.push(op);
+    if(op.type==='unknownDone' && isNaN(+op.id)) dropOps(o=>o.tmp===op.id, 'zurückgenommen');
+    else if(op.type==='shopDelete' && tmp) dropOps(o=>o.tmp===op.id, 'zurückgenommen');
+    else if(!tmp){ queue.push(op); slog(op, 'pending'); }
   }
   saveLocal(); if(!silent) renderAll();
   if(!isDemo()) syncAll();
@@ -1002,17 +1037,22 @@ async function syncAll(manual){
   if(isDemo()){ online = false; renderAll(); if(manual) toast('Demo-Modus – nichts zu synchronisieren'); return; }
   if(syncing) return; syncing = true;
   try{
-    while(queue.length){
+    while(queue.length && !isDemo()){
       const op = queue[0], done = () => { queue = queue.filter(o => o!==op); saveLocal(); };   // genau diese Buchung entfernen: Die Reihe kann sich inzwischen geändert haben
-      try{ if(!(await alreadyBooked(op))){ await markSent(op); if(!queue.includes(op)) continue; await runOp(op); } done(); }
+      try{
+        if(await alreadyBooked(op)) slog(op, 'confirmed', 'war schon gebucht');
+        else { await markSent(op); if(!queue.includes(op) || isDemo()) continue; slog(op, 'sent'); await runOp(op); slog(op, 'confirmed'); }
+        done();
+      }
       catch(e){
         /* Verwerfen nur, wenn Grocy selbst ablehnt. Eine Fehlerseite von unterwegs darf nie eine Buchung kosten. */
-        if(e.grocy && e.status >= 400 && e.status < 500 && e.status !== 401){ toast('Übersprungen: '+e.message); done(); }
-        else if(e.grocy && e.status >= 500 && (op.tries = (op.tries||0)+1) >= 5){ toast('Übersprungen: '+e.message); done(); }
-        else { saveLocal(); throw e; }
+        if(e.grocy && alreadyDone(op, e)){ slog(op, 'confirmed', 'war schon erledigt'); done(); }
+        else if(e.grocy && e.status !== 401 && (e.status >= 400 && e.status < 500 || e.status >= 500 && (op.tries = (op.tries||0)+1) >= 5)){ reject(op, e); done(); toast('Grocy hat eine Buchung abgelehnt', 'Ansehen', openFailed); }
+        else { slog(op, 'waiting', e.config ? 'kein API-Schlüssel' : e.status===401 ? 'API-Schlüssel ungültig' : e.status ? 'Fehler '+e.status : ''); saveLocal(); throw e; }
       }
     }
-    await loadAll(); online = true; lastSync = new Date().toISOString(); saveLocal();
+    if(isDemo()) return;
+    await loadAll(); if(isDemo()) return; online = true; lastSync = new Date().toISOString(); saveLocal();
     if(manual) toast('Synchronisiert');
   }catch(e){
     online = false;
@@ -1189,8 +1229,31 @@ function renderHeader(){
   }
   drawStart();
   $('mikeBtn').innerHTML = mikeSVG(mikeTips()[0].mood, 'mini');
-  $('banner').innerHTML = isDemo() && tab==='dash' ? '<div class="banner">Demo-Modus: Alles ausprobieren, nichts geht an Grocy.<button class="linkbtn" onclick="openSettings()">Grocy verbinden</button></div>' : '';
+  $('banner').innerHTML = isDemo() && tab==='dash' ? '<div class="banner">Demo-Modus: Alles ausprobieren, nichts geht an Grocy.<button class="linkbtn" onclick="openSettings()">Grocy verbinden</button></div>' : (saveFail && !isDemo() ? '<div class="banner" role="alert">Der Speicher am Handy ist voll. '+queue.length+' offene Buchung(en) sind noch nicht gesichert. Lass die App offen, bis Grocy verbunden ist.</div>' : '')+
+    (failed.length && !isDemo() && tab==='dash' ? '<div class="banner">'+failN()+'<button class="linkbtn" onclick="openFailed()">Ansehen</button></div>' : '');
 }
+/* ---------- Abgelehnte Buchungen und Protokoll ---------- */
+const failN = () => failed.length===1 ? 'Grocy hat 1 Buchung abgelehnt.' : 'Grocy hat '+failed.length+' Buchungen abgelehnt.';
+const logTime = t => new Date(t).toLocaleString('de-AT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit'});
+function openFailed(){
+  $('toast').hidden = true;
+  const draw = () => { $('sheetBody').innerHTML = !failed.length ? '<p class="hint" style="text-align:center">Nichts offen.</p>' : '<p class="hint" style="margin:0">Diese Buchungen stehen nicht in Grocy.</p>'+failed.map(o => '<section class="panel stack" style="gap:8px"><b>'+esc(o.txt||o.type)+'</b><p class="hint" style="margin:0">'+esc(errText(o.err||''))+'<br>'+logTime(o.at)+'</p><div class="btngrid"><button class="btn small" onclick="retryFailed('+jsArg(o.k)+')">Nochmal</button><button class="btn small danger" onclick="dropFailed('+jsArg(o.k)+')">Verwerfen</button></div></section>').join(''); };
+  openSheet('Abgelehnt', '', {refresh:draw}); draw();
+}
+function retryFailed(k){
+  const o = failed.find(x => x.k===k); if(!o) return; failed = failed.filter(x => x!==o);
+  const op = Object.assign({}, o); if(o.code < 500) delete op.sent; ['err','code','at','tries'].forEach(x => delete op[x]);      // abgelehnt heißt sicher nicht gebucht, bei 5xx wird erst nachgesehen
+  queue.push(op); slog(op, 'pending', 'nochmal versucht'); saveLocal(); LS.set('failed', failed); renderAll(); if(!failed.length) closeSheet(); syncAll(true);
+}
+function dropFailed(k){ const o = failed.find(x => x.k===k); if(!o) return; failed = failed.filter(x => x!==o); LS.set('failed', failed); slog(o, 'dropped', 'von dir verworfen'); renderAll(); if(!failed.length) closeSheet(); }
+function logGroups(){ const m = new Map(); synclog.forEach(x => { if(!m.has(x.k)) m.set(x.k, {txt:x.txt, steps:[]}); m.get(x.k).steps.unshift(x); }); return [...m.values()]; }
+const stepText = x => logTime(x.t)+'  '+(SYNC_STATE[x.st]||x.st)+(x.msg ? ' ('+x.msg+')' : '');
+function openSyncLog(){
+  const draw = () => { const g = logGroups(); $('sheetBody').innerHTML = !g.length ? '<p class="hint" style="text-align:center">Noch nichts übertragen.</p>' :
+    '<p class="hint" style="margin:0">Die letzten Schritte, neueste oben. Bleibt nur auf diesem Handy.</p><div class="synclog">'+g.map(x => '<div><b>'+esc(x.txt)+'</b>'+x.steps.map(y => '<span class="'+(y.st==='rejected' ? 'bad' : y.st==='confirmed' ? 'ok' : '')+'">'+esc(stepText(y))+'</span>').join('')+'</div>').join('')+'</div><div class="btngrid"><button class="btn small" onclick="copySyncLog()">Kopieren</button><button class="btn small danger" onclick="synclog=[];LS.del(\'synclog\');openSyncLog()">Leeren</button></div>'; };
+  openSheet('Sync-Protokoll', '', {refresh:draw}); draw();
+}
+async function copySyncLog(){ try{ await navigator.clipboard.writeText(logGroups().map(x => x.txt+'\n'+x.steps.map(y => '  '+stepText(y)).join('\n')).join('\n')); toast('Protokoll kopiert'); }catch(e){ toast('Kopieren hat nicht geklappt'); } }
 
 /* ---------- Übersicht ---------- */
 function tplDash(){ return `
@@ -1228,7 +1291,7 @@ function updDash(){
   const s = stats(), tips = mikeTips(), t = tips[tipIdx % tips.length], T = stockTotals();
   $('mikeCard').innerHTML = '<div class="mike-card">'+mikeSVG(t.mood,'bob')+'<div class="mike-body"><div class="mike-name">Mike'+(tips.length>1 ? '<button class="linkbtn" onclick="tipIdx++;updDash()">Tipp '+((tipIdx%tips.length)+1)+'/'+tips.length+' ›</button>' : '')+'</div><p>'+t.text+'</p>'+
     (t.acts.length ? '<div class="mike-acts">'+t.acts.map(a=>'<button class="btn small'+(a[2]==='primary'?' primary':'')+'" onclick="'+a[1]+'">'+a[0]+'</button>').join('')+'</div>' : '')+'</div></div>';
-  countUp($('hCount'), s.count, n => Math.round(n)+' Produkte');
+  countUp($('hCount'), s.count, n => Math.round(n)+(Math.round(n)===1 ? ' Produkt' : ' Produkte'));
   $('hQty').innerHTML = '<div><b>'+fmtBase(T.g,'g')+'</b><span>Lebensmittel fest</span></div><div><b>'+fmtBase(T.ml,'ml')+'</b><span>Getränke &amp; Flüssiges</span></div><div><b>'+fmtMoney(T.val)+'</b><span>Warenwert</span></div>';
   const pf = s.count ? s.fresh/s.count : 1, pd = s.count ? (s.count-s.fresh-s.expired)/s.count : 0, pe = s.count ? s.expired/s.count : 0;
   $('hBar').innerHTML = '<i class="ok" style="width:'+(pf*100)+'%"></i><i class="warn" style="width:'+(pd*100)+'%"></i><i class="bad" style="width:'+(pe*100)+'%"></i>';
@@ -1499,7 +1562,7 @@ function updShop(){
 function shopAmt(id, d){
   const i = D.shop.find(x=>String(x.id)===String(id)); if(!i) return;
   const n = Math.max(1, i.amount + d); if(n===i.amount) return; i.amount = n; saveLocal(); renderAll();
-  if(!isDemo() && !String(i.id).startsWith('tmp')){ queue.push({type:'shopAmount', id:i.id, amount:n}); saveLocal(); syncAll(); }
+  if(!isDemo() && !String(i.id).startsWith('tmp')){ const op = {type:'shopAmount', id:i.id, amount:n}; queue.push(op); slog(op, 'pending'); saveLocal(); syncAll(); }
 }
 function addShopNote(){
   const v = $('shopInput').value.trim(); if(!v) return;
@@ -1683,7 +1746,7 @@ async function undoBooking(id, silent, noSync){
 async function undoOp(op){
   if(isDemo()){ if(op._logId){ await undoBooking(op._logId, true); toast('Rückgängig gemacht'); } return; }
   const pull = () => { const i = queue.indexOf(op); if(i < 0 || op.sent!=null) return false;   // schon unterwegs: könnte in Grocy angekommen sein
-    queue.splice(i,1); applyLocal({type: op.type==='add' ? 'consume' : 'add', pid:op.pid, amount:op.amount}); saveLocal(); renderAll(); toast('Rückgängig gemacht'); return true; };
+    slog(op, 'dropped', 'rückgängig gemacht'); queue.splice(i,1); applyLocal({type: op.type==='add' ? 'consume' : 'add', pid:op.pid, amount:op.amount}); saveLocal(); renderAll(); toast('Rückgängig gemacht'); return true; };
   if(!syncing && pull()) return;
   for(let i=0; i<50 && syncing; i++) await new Promise(r=>setTimeout(r,200));
   if(pull()) return;
@@ -1993,7 +2056,7 @@ function dropLocal(pid){
   D.products = D.products.filter(x=>x.id!==pid); delete D.stock[pid];
   Object.keys(D.barcodes).forEach(k=>{ if(D.barcodes[k]===pid) delete D.barcodes[k]; });
   D.shop = D.shop.filter(i=>i.product_id!==pid); D.log = D.log.filter(l=>l.pid!==pid);
-  queue = queue.filter(o=>o.pid!==pid);
+  if(!isDemo()){ dropOps(o=>o.pid===pid, 'Produkt gelöscht'); failed = failed.filter(o=>o.pid!==pid); LS.set('failed', failed); }      // Demo-Nummern sind andere Produkte
   if(isDemo()) D.vol = computeVol(D); else { ['due','expired','missing'].forEach(k=>D.vol[k] = D.vol[k].filter(x=>x.pid!==pid)); }
 }
 async function deleteProduct(pid){
@@ -2001,7 +2064,7 @@ async function deleteProduct(pid){
   const btn = $('delBtn'); if(btn){ btn.disabled = true; btn.textContent = 'Lösche …'; }
   if(!isDemo()){
     try{
-      queue = queue.filter(o=>o.pid!==pid); saveLocal();
+      dropOps(o=>o.pid===pid, 'Produkt gelöscht'); saveLocal();
       if((D.stock[pid]?.amount||0) > 0) await api('/stock/products/'+pid+'/inventory', 'POST', {new_amount:0}).catch(()=>{});
       const [sl, bcs] = await Promise.all([api('/objects/shopping_list'), api('/objects/product_barcodes')]);
       for(const i of sl.filter(i=>+i.product_id===pid)) await api('/objects/shopping_list/'+i.id, 'DELETE');
@@ -2103,7 +2166,7 @@ function startInner(){
       '<button type="button" class="easybtn out" onclick="easyScan(\'consume\')">'+EICON.out+'<span><b>Raus</b><small>Etwas ist aufgebraucht</small></span></button>'+
       '<button type="button" class="intro-chip wide" onclick="easyShop()">'+EICON.cart+'<span>Einkaufsliste'+(open ? ' · '+open : '')+'</span></button>'+
       (cfg.fin ? '<button type="button" class="intro-chip wide" onclick="openFin(true)">'+ICON_BOX+'<span>Ausgabe einwerfen</span></button>' : ''))+
-      '</div><div class="easyfoot"><span>'+(isDemo() ? 'Demo' : queue.length ? queue.length+' wird noch übertragen' : online ? 'Alles gespeichert' : 'Offline – wird später übertragen')+'</span><button class="linkbtn" onclick="openSettings()">Einstellungen</button><button class="linkbtn" onclick="easyAll()">Ganze App</button></div>';
+      '</div><div class="easyfoot"><span>'+(isDemo() ? 'Demo' : saveFail ? 'Speicher voll – App offen lassen' : failed.length ? '<button class="linkbtn" onclick="openFailed()">'+failed.length+' abgelehnt – ansehen</button>' : queue.length ? queue.length+' wird noch übertragen' : online ? 'Alles gespeichert' : 'Offline – wird später übertragen')+'</span><button class="linkbtn" onclick="openSettings()">Einstellungen</button><button class="linkbtn" onclick="easyAll()">Ganze App</button></div>';
   }
   return '<button class="iconbtn intro-x" type="button" onclick="closeStart()" aria-label="Schließen">'+EICON.x+'</button>'+
     '<div class="intro-mid">'+mikeSVG('wave','bob')+'<p class="intro-hi">'+greeting()+'</p><h1>Was steht im Vorrat an?</h1>'+
@@ -5581,7 +5644,7 @@ function openSettings(){
             '<label class="field"><span>API-Schlüssel</span><input class="input" id="cfgKey" type="password" autocomplete="off" value="'+esc(cfg.key)+'" placeholder="Grocy → Einstellungen → API-Schlüssel"></label>'+
             '<button class="btn primary block" onclick="saveGrocy()">Speichern &amp; verbinden</button>'+
             '<p class="hint">'+(queue.length ? queue.length+' Buchung(en) warten auf Grocy.' : 'Alles synchronisiert.')+'</p>'+
-            '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button></div>'+
+            '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button><button class="btn small" onclick="openSyncLog()">Sync-Protokoll</button>'+(failed.length ? '<button class="btn small danger" onclick="openFailed()">Abgelehnt: '+failed.length+'</button>' : '')+'</div>'+
             '<p class="hint">Damit Mengen stimmen: In Grocy als Lagereinheit <b>g</b>, <b>ml</b> oder <b>Stück</b> wählen und als Einkaufseinheit die Verpackung (z. B. Packung = 1000 g).</p>'+
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
@@ -5616,7 +5679,7 @@ function setCfg(k, v){ cfg[k] = v; LS.set('cfg', cfg); applyTheme(); if(k==='day
 function setSource(m){ if(cfg.mode===m) return; cfg.mode = m; LS.set('cfg', cfg); loadData(); online = false; showTab(tab); if(!isDemo()) syncAll(); }
 function saveGrocy(){ cfg.key = $('cfgKey').value.trim(); LS.set('cfg', cfg); syncAll(true); }
 function resetDemo(){ D = buildDemo(); saveLocal(); renderAll(); toast('Demo neu erzeugt'); }
-function dropQueue(){ if(queue.length && confirm(queue.length+' offene Buchung(en) endgültig verwerfen?')){ queue = []; saveLocal(); syncAll(true); } }
+function dropQueue(){ if(queue.length && confirm(queue.length+' offene Buchung(en) endgültig verwerfen?')){ dropOps(()=>true, 'von dir verworfen'); saveLocal(); syncAll(true); } }
 function resetLocal(){
   if(!confirm('Alle lokalen Daten inkl. API-Schlüssel und offener Buchungen löschen? In Grocy bleibt alles erhalten.')) return;
   try{ Object.keys(localStorage).filter(k=>k.startsWith('vorrat_')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
@@ -5632,15 +5695,15 @@ async function wipeEntries(){
   if($('wipeInp').value.trim().toUpperCase()!=='LÖSCHEN') return; $('wipeGo').disabled = true;
   for(let i=0; i<150 && syncing; i++) await new Promise(r=>setTimeout(r,200));
   if(syncing){ toast('Grocy ist gerade beschäftigt – gleich nochmal'); $('wipeGo').disabled = false; return; }
-  syncing = true; let failed = 0; const say = t => { const b = $('wipeBox'); if(b) b.innerHTML = '<p style="margin:0;text-align:center"><b>'+esc(t)+'</b></p><p class="hint" style="text-align:center">Bitte offen lassen.</p>'; };
-  const del = async (table, l) => { for(const x of l){ try{ await api('/objects/'+table+'/'+x.id, 'DELETE'); }catch(e){ if(!e.grocy || e.status===401) throw e; failed++; } } };
+  syncing = true; let stuck = 0; const say = t => { const b = $('wipeBox'); if(b) b.innerHTML = '<p style="margin:0;text-align:center"><b>'+esc(t)+'</b></p><p class="hint" style="text-align:center">Bitte offen lassen.</p>'; };
+  const del = async (table, l) => { for(const x of l){ try{ await api('/objects/'+table+'/'+x.id, 'DELETE'); }catch(e){ if(!e.grocy || e.status===401) throw e; stuck++; } } };
   try{
     say('Hole die Liste …'); const [ps, sl, shops, tasks] = await Promise.all([api('/objects/products'), api('/objects/shopping_list'), api('/objects/shopping_locations'), api('/objects/tasks')]);
-    queue = []; ['bons','bonsDone','bonSkip','bonCount','cooked','recipeShop'].forEach(k => { try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }); lastDate = {}; saveLocal();   // erst wenn Grocy sicher erreichbar ist
+    queue = []; failed = []; synclog = []; ['bons','bonsDone','bonSkip','bonCount','cooked','recipeShop','failed','synclog'].forEach(k => { try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }); lastDate = {}; saveLocal();   // erst wenn Grocy sicher erreichbar ist
     for(let i=0; i<ps.length; i++){ say((i+1)+' von '+ps.length+' Produkten'); await del('products', [ps[i]]); }
     say('Noch die Listen …'); const left = new Set(((await api('/objects/shopping_list'))||[]).map(x=>+x.id)); await del('shopping_list', sl.filter(x=>left.has(+x.id))); await del('shopping_locations', shops); await del('tasks', tasks.filter(t => String(t.name||'').startsWith(UNK)));
     await loadAll(); online = true; lastSync = new Date().toISOString(); saveLocal(); closeSheet(); showTab('dash');
-    toast(failed || D.products.length ? 'Fast alles gelöscht, '+Math.max(failed, D.products.length)+' ließen sich nicht entfernen' : 'Alle Einträge gelöscht. Es kann neu losgehen.');
+    toast(stuck || D.products.length ? 'Fast alles gelöscht, '+Math.max(stuck, D.products.length)+' ließen sich nicht entfernen' : 'Alle Einträge gelöscht. Es kann neu losgehen.');
   }catch(e){ closeSheet(); toast('Abgebrochen: '+(e.status===401 ? 'API-Schlüssel ungültig' : 'Verbindung verloren')+'. Einfach nochmal starten.'); }
   finally{ syncing = false; renderAll(); if(!isDemo()) syncAll(); }
 }

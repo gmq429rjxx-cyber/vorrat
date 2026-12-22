@@ -833,12 +833,12 @@ async function alreadyBooked(op){
 }
 
 async function loadAll(){
-  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log, srvTime, tasks, shops, buys] = await Promise.all([
+  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log, srvTime, tasks, shops, buys, entries] = await Promise.all([
     api('/objects/products'), api('/objects/product_barcodes'), api('/objects/locations'),
     api('/objects/product_groups'), api('/objects/quantity_units'), api('/objects/quantity_unit_conversions').catch(()=>[]),
     api('/stock'), api('/stock/volatile?due_soon_days='+(cfg.days||5)), api('/objects/shopping_list'),
     api('/objects/stock_log?order=id:desc&limit=800'), api('/system/time').catch(()=>null), api('/objects/tasks').catch(()=>[]), api('/objects/shopping_locations').catch(()=>[]),
-    api('/objects/stock_log?query%5B%5D=transaction_type%3Dpurchase&order=id:desc&limit=1000').catch(()=>null)
+    api('/objects/stock_log?query%5B%5D=transaction_type%3Dpurchase&order=id:desc&limit=1000').catch(()=>null), api('/objects/stock').catch(()=>null)
   ]);
   /* Grocy speichert Zeiten in der Zeitzone des Servers (am Pi meist UTC). Abweichung zur Uhr des Handys messen und ausgleichen. */
   const tl = srvTime && (srvTime.time_local_sqlite3 || srvTime.time_local);
@@ -862,6 +862,12 @@ async function loadAll(){
   }).sort((a,b)=>a.name.localeCompare(b.name,'de'));
   const F = pid => (X.products.find(p=>p.id===pid) || {f:1}).f;
   st.forEach(s => { const pid = +s.product_id, f = F(pid); X.stock[pid] = {amount:+(s.amount_aggregated ?? s.amount)*f, bbd:s.best_before_date, value:+s.value||0, opened:+(s.amount_opened_aggregated ?? s.amount_opened ?? 0)*f}; });
+  /* Warenwert: Grocy zählt Packungen ohne Preis als 0 €. Hier bekommen sie den Preis der anderen, sonst den vom letzten Einkauf. */
+  const paid = {}, last = {};
+  (entries||[]).forEach(e => { const pid = +e.product_id, a = +e.amount*F(pid); if(+e.price > 0 && a > 0){ const o = paid[pid] || (paid[pid] = {a:0, v:0}); o.a += a; o.v += +e.amount*(+e.price); } });
+  (Array.isArray(buys) ? buys : log).forEach(l => { const pid = +l.product_id; if(l.transaction_type==='purchase' && +l.undone!==1 && +l.price > 0 && !(pid in last)) last[pid] = +l.price/F(pid); });   // neueste zuerst
+  Object.keys(X.stock).forEach(pid => { const t = X.stock[pid], k = Array.isArray(entries) ? (paid[pid] || {a:0, v:0}) : {a:t.value > 0 ? t.amount : 0, v:t.value}, free = t.amount - k.a, u = k.a > 0 ? k.v/k.a : last[pid] || 0;
+    if(free > 0.001 && u > 0){ t.value = k.v + free*u; t.guess = free; } else if(k.v > 0) t.value = k.v; });
   const neverSet = new Set(X.products.filter(p=>p.never).map(p=>p.id));
   neverSet.forEach(id => { if(X.stock[id]) X.stock[id].bbd = NEVER; });
   const m = a => (a||[]).map(p=>{ const pid = +(p.product_id ?? p.id); return {pid, bbd:p.best_before_date, missing:(+p.amount_missing||0)*F(pid)}; });
@@ -1768,7 +1774,7 @@ function openProd(pid){
         '<dt>Ø pro Woche</dt><dd>'+(used30 ? esc(qty(pid, perWeek)) : '–')+'</dd>'+
         '<dt>Reicht noch</dt><dd>'+(reach===null ? '–' : 'ca. '+reach+' Tage')+'</dd>'+
         '<dt>Preis</dt><dd>'+esc(priceRef(pid))+'</dd>'+
-        '<dt>Warenwert</dt><dd>'+fmtMoney2(s.value)+'</dd>'+
+        '<dt>Warenwert</dt><dd>'+(s.guess ? 'ca. ' : '')+fmtMoney2(s.value)+(s.guess ? '<small style="display:block;color:var(--muted);font-weight:400">'+esc(packsText(pid, s.guess) || qty(pid, s.guess))+' ohne eigenen Preis, mit '+esc(fmtMoney2(unitPrice(pid)*p.size))+' gerechnet</small>' : '')+'</dd>'+
         priceList(pid).map((x,k) => '<dt>'+esc(x.shop)+(k===0 && priceList(pid).length > 1 ? ' <span class="chip ok">am günstigsten</span>' : '')+'</dt><dd>'+esc(perUnit(p, x.u))+' <small style="color:var(--muted)">'+esc(fmtDate(x.t))+'</small></dd>').join('')+
         (code ? '<dt>Barcode</dt><dd style="font-weight:400">'+esc(code)+'</dd>' : '')+
       '</dl></section>'+
@@ -2273,20 +2279,33 @@ function bonMatch(item){
   D.products.forEach(p => { const pw = bonWords(p.name); if(!pw.length) return; const a = len(pw.filter(w => iw.some(x=>bonSame(x,w))))/len(pw), b = len(iw.filter(w => pw.some(x=>bonSame(x,w))))/len(iw), sc = a*0.6 + b*0.4; if(a >= 0.5 && b >= 0.5 && (!best || sc > best.sc)) best = {pid:p.id, sc}; });
   return best ? {pid:best.pid, sure:false} : null;
 }
-/* Stückzahl oder Gewicht vom Bon in die Einheit des Produkts bringen */
+/* Stückzahl oder Gewicht vom Bon in die Einheit des Produkts bringen. Mehrfachpackungen zählen einzeln: „6×1,5 l“ sind 6 Flaschen. */
 function bonAmount(item, p){
-  let q = +item.q || 1; const n = String(item.n||'').replace(/,(?=\d)/g,'.');
-  if(q===1){ const x = /(?:^|[ (])(\d{1,2}) ?[x×](?![a-z0-9.])/i.exec(n) || /[ (][x×] ?(\d{1,2})(?![\d.]| ?(?:g|kg|ml|l|eur)\b)/i.exec(n) || /(?:^| )(\d{1,2}) ?stk\b/i.exec(n); if(x && p.unit!=='Stk') q = +x[1] || 1; else if(x && p.size===1) q = +x[1] || 1; }
-  if(p.unit==='g' && !isPack(p)){ const w = /(?:^|[ (])(\d{1,2}\.\d{2,3}) ?kg/i.exec(n); if(w && +w[1] > 0) return Math.round(+w[1]*1000); }
-  if(Math.abs(q - Math.round(q)) > 0.001) return p.unit==='g' || p.unit==='ml' ? Math.round(q*1000) : p.size;   // 0,532 kg an der Kassa gewogen
-  q = Math.max(1, Math.round(q)); const sz = isPack(p) ? null : parseOffQty({quantity:n.replace(/\([^)]*\)|[x×] ?\d{1,2}(?= |$)/g,' ')});
-  return q*(sz && sz.unit===p.unit && p.unit!=='Stk' && sz.size >= 5 ? sz.size : p.size);                         // steht am Bon eine andere Packungsgröße, gilt die
+  const known = LS.get('bonCount', {})[bonKey(item.raw||item.n)], q0 = +item.q || 1; if(known && known.pid===p.id) return known.per*Math.max(1, Math.round(q0));     // einmal selbst richtiggestellt, gilt beim nächsten Mal
+  const n = ' '+String(item.n||'').toLowerCase().replace(/,(?=\d)/g,'.')+' ', same = (a, b) => Math.abs(a-b) <= b*0.05, base = (v, u) => u==='kg' || u==='l' ? v*1000 : u==='cl' ? v*10 : v;
+  if(p.unit==='g' && !isPack(p)){ const w = /[ (](\d{1,2}\.\d{3}) ?kg/.exec(n); if(w && +w[1] > 0) return Math.round(+w[1]*1000); }
+  if(Math.abs(q0 - Math.round(q0)) > 0.001) return p.unit==='g' || p.unit==='ml' ? Math.round(q0*1000) : p.size;                                    // 0,532 kg an der Kassa gewogen
+  let q = Math.max(1, Math.round(q0)), cnt = 1, each = 0, m;
+  if(m = /(\d{1,2}) ?[x×] ?(\d+(?:\.\d+)?) ?(kg|g|cl|ml|l)\b/.exec(n)){ cnt = +m[1]; each = base(+m[2], m[3]); }
+  else {
+    const z = /(\d+(?:\.\d+)?) ?(kg|g|cl|ml|l)\b/.exec(n.replace(/\([^)]*\)/g,' ')); if(z) each = base(+z[1], z[2]);
+    if(m = /[ (](\d{1,2}) ?er\b/.exec(n)){ if(p.unit==='Stk' ? !same(+m[1], p.size) : p.unit==='ml') cnt = +m[1]; }                               // „6er 1,5 l“ sind 6 Flaschen, „Semmeln 4er 250 g“ ist eine Packung
+    else if(q===1 && (m = /[ (](\d{1,2}) ?[x×](?![a-z0-9.])/.exec(n) || /[ (][x×] ?(\d{1,2})(?![\d.])/.exec(n) || /[ (](\d{1,2}) ?stk\b/.exec(n)) && !(p.unit==='Stk' && same(+m[1], p.size))) q = +m[1] || 1;
+  }
+  const units = cnt > 1 ? (q % cnt===0 ? q : q*cnt) : q; if(p.unit==='Stk') return units*(cnt > 1 && p.size!==1 && !same(cnt, p.size) ? 1 : p.size);
+  if(!each || each < 5) return units*p.size;
+  if(cnt > 1 && same(cnt*each, p.size)) return Math.max(1, Math.round(units/cnt))*p.size;                                                          // das Produkt ist schon als ganzer Träger angelegt
+  return isPack(p) || same(each, p.size) ? units*p.size : units*each;
 }
 function bonPrepare(b){
   b.items.forEach(x => { if(x.done || x.skip) return; if(x.pid && prod(x.pid)) return; x.pid = null; x.ok = false; if((LS.get('bonSkip', [])).includes(bonKey(x.n))){ x.skip = true; return; } const m = bonMatch(x); if(m){ x.pid = m.pid; x.ok = m.sure; x.amt = bonAmount(x, prod(m.pid)); } });
   return b;
 }
 const bonPrice = x => fmtMoney2(x.t/100);
+const bonEach = x => { const p = prod(x.pid); return p && x.amt > 0 ? x.t/100/(x.amt/p.size) : 0; };
+const bonEachTxt = x => { const p = prod(x.pid); return fmtMoney2(bonEach(x))+' pro '+p.pack; };
+/* Weicht der Preis stark vom gewohnten ab, stimmt meist die Stückzahl nicht */
+function bonOdd(x){ const p = prod(x.pid), st = p && D.stock[p.id], u = p ? ((priceList(p.id)[0]||{}).u || (st && st.amount > 0 && st.value > 0 ? st.value/st.amount : 0))*p.size : 0, r = u ? bonEach(x)/u : 1; return r > 1.9 || r < 0.5 ? 'sonst etwa '+fmtMoney2(u) : ''; }
 const bonPacks = x => { const p = prod(x.pid); return p ? (packsText(x.pid, x.amt) || qty(x.pid, x.amt)) : ''; };
 function openBon(id){
   const l = bonList(); if(!l.length){ toast('Kein Bon zum Abhaken'); return; }
@@ -2296,7 +2315,7 @@ function openBon(id){
     const open = bonOpen(b), ready = open.filter(x=>x.pid && x.ok), idx = x => b.items.indexOf(x), a = jsArg(b.id);
     const row = x => { const p = x.pid && prod(x.pid), i = idx(x), none = isNone(p);
       return '<div class="row bonrow'+(x.ok ? ' ok' : '')+'"><button class="glyph emo'+(x.ok ? ' done' : '')+'" style="border:0;--t:'+(p ? tone(p) : 'var(--c12)')+'" aria-label="'+(x.ok ? 'Abwählen' : 'Übernehmen')+'" onclick="bonTick('+a+','+i+')">'+(x.ok ? ICON.check : esc(p ? icon(p) : hit(EMO, x.n.toLowerCase()) || '🛒'))+'</button>'+
-        '<div class="row-main" onclick="bonItem('+a+','+i+')"><span class="row-title" style="white-space:normal">'+esc(x.n)+'</span><span class="row-sub" style="display:block;white-space:normal">'+(!p ? 'antippen und zuordnen' : (x.ok ? '→ ' : '')+'<b>'+esc(p.name)+'</b>'+(x.ok ? (none ? ' · wird nicht gezählt' : ' · '+esc(bonPacks(x))+(x.bbd ? ' · bis '+esc(fmtDate(x.bbd)) : '')) : '?'))+'</span></div><span class="row-amt">'+bonPrice(x)+'</span></div>'; };
+        '<div class="row-main" onclick="bonItem('+a+','+i+')"><span class="row-title" style="white-space:normal">'+esc(x.n)+'</span><span class="row-sub" style="display:block;white-space:normal">'+(!p ? 'antippen und zuordnen' : (x.ok ? '→ ' : '')+'<b>'+esc(p.name)+'</b>'+(x.ok ? (none ? ' · wird nicht gezählt' : ' · '+esc(bonPacks(x))+' · '+esc(bonEachTxt(x))+(bonOdd(x) ? ' <span class="chip warn">Stückzahl? '+esc(bonOdd(x))+'</span>' : '')+(x.bbd ? ' · bis '+esc(fmtDate(x.bbd)) : '')) : '?'))+'</span></div><span class="row-amt">'+bonPrice(x)+'</span></div>'; };
     const sec = (t, arr) => arr.length ? '<div class="group-head">'+t+'</div><div class="list">'+arr.map(row).join('')+'</div>' : '';
     $('sheetTitle').textContent = 'Bon'+(b.shop ? ' von '+b.shop : '');
     $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+esc(fmtDate(b.date))+' · '+open.length+' Artikel offen'+(l.length > 1 ? ' · noch '+(l.length-1)+' weitere'+(l.length===2 ? 'r Bon' : ' Bons') : '')+'</p>'+
@@ -2311,7 +2330,7 @@ function bonTick(id, i){ const x = bonGet(id)?.items[i]; if(!x) return; if(!x.pi
 /* Zuordnung merken: beim nächsten Bon geht es von selbst, auf allen Handys */
 function bonAssign(id, i, pid){
   const p = prod(pid); if(!p) return;
-  const x = bonEdit(id, i, y => { if(y.pid!==pid || !y.amt) y.amt = bonAmount(y, p); y.pid = pid; y.ok = true; }); if(!x) return;
+  const x = bonEdit(id, i, y => { if(y.pid!==pid || !y.amt) { y.amt = bonAmount(y, p); y.hand = false; } y.pid = pid; y.ok = true; }); if(!x) return;
   const key = bonKey(x.raw || x.n); if(key && !aliasesOf(p.desc).includes(key) && bonKey(p.name)!==key) enqueue({type:'bonAlias', pid, key}, true);
   openBon(id); renderAll();
 }
@@ -2320,7 +2339,7 @@ function bonItem(id, i){
   const x = bonGet(id)?.items[i]; if(!x) return openBon(id); const a = jsArg(id)+','+i; bonQ = '';
   const p = x.ok && prod(x.pid);
   openSheet(x.n, '<p class="hint" style="margin:0">'+(x.raw && x.raw!==x.n ? 'Am Bon: '+esc(x.raw)+' · ' : '')+bonPrice(x)+'</p>'+
-    (p && !isNone(p) ? '<section class="panel stack" style="gap:10px"><b>'+esc(p.name)+'</b><div class="bigstep stepper"><button aria-label="Weniger" onclick="bonStep('+a+',-1)">'+ICON.minus+'</button><div class="val"><b id="bonAmt">'+esc(qty(p.id, x.amt))+'</b><span id="bonPk">'+esc(packsText(p.id, x.amt))+'</span></div><button aria-label="Mehr" onclick="bonStep('+a+',1)">'+ICON.plus+'</button></div>'+
+    (p && !isNone(p) ? '<section class="panel stack" style="gap:10px"><b>'+esc(p.name)+'</b><div class="bigstep stepper"><button aria-label="Weniger" onclick="bonStep('+a+',-1)">'+ICON.minus+'</button><div class="val"><b id="bonAmt">'+esc(qty(p.id, x.amt))+'</b><span id="bonPk">'+esc(bonPk(x))+'</span></div><button aria-label="Mehr" onclick="bonStep('+a+',1)">'+ICON.plus+'</button></div>'+
       (p.never ? '' : '<label class="field"><span>Ablaufdatum (optional)</span><input class="input" type="date" id="bonBbd" value="'+esc(x.bbd||'')+'" onchange="bonDate('+a+',this.value)"></label>')+'<button class="btn primary block" onclick="openBon('+jsArg(id)+')">Fertig</button></section>' : '')+
     '<div class="field"><span>'+(p ? 'Doch etwas anderes?' : 'Welches Produkt ist das?')+'</span><input class="input" id="bonQ" type="search" placeholder="Name suchen …" autocomplete="off" oninput="bonQ=this.value;bonDraw('+a+')"></div><div id="bonPick"></div>'+
     '<div class="btngrid"><button class="btn" onclick="bonScan('+a+')">📷 Barcode scannen</button><button class="btn" onclick="bonNew('+a+')">Neu anlegen</button></div>'+
@@ -2332,7 +2351,8 @@ function bonDraw(id, i){
   const l = (q ? D.products.filter(p => p.name.toLowerCase().includes(q)) : D.products.filter(p => p.id===x.pid || bonWords(p.name).some(w => iw.some(y => bonSame(y, w) || (w.length > 3 && y.includes(w)) || (y.length > 3 && w.includes(y)))))).filter(p => !(x.ok && p.id===x.pid)).slice(0, 9);
   box.innerHTML = l.length ? '<div class="pgrid">'+l.map(p => '<button class="ptile" style="--t:'+tone(p)+'" onclick="bonAssign('+jsArg(id)+','+i+','+p.id+')"><span aria-hidden="true">'+esc(icon(p))+'</span><b>'+esc(p.name)+'</b></button>').join('')+'</div>' : '<p class="hint" style="margin:0">'+(q ? 'Nichts gefunden.' : 'Nichts Ähnliches im Vorrat. Such nach dem Namen, scann den Barcode oder leg es neu an.')+'</p>';
 }
-function bonStep(id, i, d){ const x = bonEdit(id, i, y => { const p = prod(y.pid); const r = y.amt/p.size, whole = Math.abs(r-Math.round(r)) < 0.001; y.amt = Math.max(p.size, (whole ? Math.round(r)+d : d > 0 ? Math.ceil(r) : Math.floor(r))*p.size); }); if(x){ $('bonAmt').textContent = qty(x.pid, x.amt); $('bonPk').textContent = packsText(x.pid, x.amt); } }
+const bonPk = x => [packsText(x.pid, x.amt), bonEachTxt(x)].filter(Boolean).join(' · ');
+function bonStep(id, i, d){ const x = bonEdit(id, i, y => { y.hand = true; const p = prod(y.pid); const r = y.amt/p.size, whole = Math.abs(r-Math.round(r)) < 0.001; y.amt = Math.max(p.size, (whole ? Math.round(r)+d : d > 0 ? Math.ceil(r) : Math.floor(r))*p.size); }); if(x){ $('bonAmt').textContent = qty(x.pid, x.amt); $('bonPk').textContent = bonPk(x); } }
 function bonDate(id, i, v){ bonEdit(id, i, y => { y.bbd = v || null; }); }
 function bonSkip(id, i, always){ const x = bonEdit(id, i, y => { y.skip = true; }); if(x && always) LS.set('bonSkip', [bonKey(x.n)].concat(LS.get('bonSkip', [])).slice(0,300)); bonGet(id) ? openBon(id) : closeSheet(); renderAll(); }
 function bonDrop(id){
@@ -2359,6 +2379,7 @@ function bonBook(id){
     const p = prod(x.pid);
     if(!isNone(p)){ const op = {type:'add', pid:p.id, amount:x.amt, price:x.t > 0 ? +(x.t/100/(x.amt/p.size)).toFixed(4) : null, bbd:p.never ? null : x.bbd || null, shop:b.shop || null, date:b.date || null}; enqueue(op, true); ops.push(op); }
     D.shop.filter(s => !s.done && (s.product_id===p.id || (!s.product_id && (sameItem(shopName(s), p.name) || sameItem(shopName(s), x.n))))).forEach(s => { enqueue({type:'shopDelete', id:s.id}, true); off++; });
+    if(x.hand){ const c = LS.get('bonCount', {}); c[bonKey(x.raw||x.n)] = {pid:p.id, per:x.amt/Math.max(1, Math.round(+x.q||1))}; LS.set('bonCount', c); }
     x.done = true;
   });
   bonSave(b); renderAll(); bonGet(id) ? openBon(id) : closeSheet();

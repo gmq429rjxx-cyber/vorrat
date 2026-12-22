@@ -1447,11 +1447,28 @@ function updLog(){
 }
 
 /* ---------- Buchungs-Aktionen ---------- */
-function quick(pid, dir){
+/* Plus im Produkt: Was ablaufen kann, fragt kurz nach dem Datum. Überspringen geht immer, eintragen auch später unter „Im Bestand“. */
+let lastDate = {};
+function plusOne(pid){
+  const p = prod(pid); if(p.never || p.shelf > 0) return quick(pid, 1);     // läuft nicht ab oder Grocy kennt die übliche Haltbarkeit
+  const last = lastDate[pid];
+  openSheet('Wann läuft es ab?',
+    '<div class="mike-head">'+glyph(pid)+'<div><b>'+esc(p.name)+'</b><span>+'+esc(simplePack(p) ? '1 '+p.pack : qty(pid, p.size))+' einbuchen</span></div></div>'+
+    '<label class="field"><span>Ablaufdatum</span><input class="input" type="date" id="plBbd"></label>'+
+    (last ? '<div class="qrow"><button class="qchip" onclick="$(\'plBbd\').value=\''+last+'\'">Wie zuletzt: '+esc(fmtDate(last))+'</button></div>' : '')+
+    '<div class="btngrid"><button class="btn" onclick="plusBook('+pid+',true)">Überspringen</button><button class="btn primary" onclick="plusBook('+pid+')">Einbuchen</button></div>'+
+    '<p class="hint" style="text-align:center">Übersprungen? Das Datum kannst du später unter „Im Bestand“ eintragen.</p>');
+}
+function plusBook(pid, skip){
+  const v = skip ? '' : $('plBbd').value; if(!skip && !v){ toast('Bitte Datum wählen oder überspringen'); return; }
+  if(v) lastDate[pid] = v;
+  openProd(pid); quick(pid, 1, v || null);
+}
+function quick(pid, dir, bbd){
   const p = prod(pid), have = D.stock[pid]?.amount||0;
   if(dir<0 && have <= 0){ toast('Nichts mehr da'); return; }
   const amount = dir>0 ? p.size : Math.min(p.size, have);
-  const op = {type: dir>0 ? 'add' : 'consume', pid, amount};
+  const op = {type: dir>0 ? 'add' : 'consume', pid, amount}; if(bbd) op.bbd = bbd;
   if(dir<0 && isPack(p)) return openPack(pid);
   enqueue(op);
   toast((dir>0 ? '+' : '−')+qty(pid, amount)+' '+pname(pid), 'Rückgängig', ()=>undoOp(op));
@@ -1511,7 +1528,7 @@ function batchRows(pid){
   const p = prod(pid), c = batches[pid]; if(!p) return '';
   if(!c || (c.loading && !c.list.length)) return '<div class="empty">Lade …</div>';
   if(c.off) return '<div class="empty">Datum und Preis lassen sich nur mit Verbindung zu Grocy ändern.</div>';
-  return c.list.map((b,i) => '<div class="row"><div class="row-main"><span class="row-title">'+esc(qty(pid, b.amount))+(packsText(pid, b.amount) ? ' · '+esc(packsText(pid, b.amount)) : '')+'</span><span class="row-sub">'+(p.never ? 'läuft nicht ab' : hasDate(b.bbd) ? 'bis '+esc(fmtDate(b.bbd)) : 'kein Ablaufdatum')+' · '+(b.price ? esc(fmtMoney2(b.price))+' pro '+esc(p.pack) : 'kein Preis')+'</span></div><button class="btn small" onclick="editBatch('+pid+','+i+')">Ändern</button></div>').join('');
+  return c.list.map((b,i) => '<div class="row"><div class="row-main"><span class="row-title">'+esc(qty(pid, b.amount))+(packsText(pid, b.amount) ? ' · '+esc(packsText(pid, b.amount)) : '')+'</span><span class="row-sub">'+(p.never ? 'läuft nicht ab' : hasDate(b.bbd) ? 'bis '+esc(fmtDate(b.bbd)) : 'kein Ablaufdatum')+' · '+(b.price ? esc(fmtMoney2(b.price))+' pro '+esc(p.pack) : 'kein Preis')+'</span></div><button class="btn small" onclick="editBatch('+pid+','+i+')">'+(p.never || hasDate(b.bbd) ? 'Ändern' : 'Datum eintragen')+'</button></div>').join('');
 }
 let batchBusy = false;
 function editBatch(pid, i){
@@ -1641,7 +1658,7 @@ function openProd(pid){
     }
     $('sheetBody').innerHTML =
       '<div class="row-sub" style="justify-content:center">'+esc([D.locations[p.location_id], D.groups[p.group_id]].filter(Boolean).join(' · '))+'</div>'+
-      '<div class="bigstep stepper"><button aria-label="'+esc(p.pack)+' ausbuchen" onclick="quick('+pid+',-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(mode==='pack' ? packCount(p).slice(5) : qty(pid, s.amount))+'</b><span>'+esc(mode==='pack' ? 'ungeöffnet' : packsText(pid, s.amount) || (s.amount ? '' : 'nichts da'))+'</span></div><button aria-label="'+esc(p.pack)+' einbuchen" onclick="quick('+pid+',1)">'+ICON.plus+'</button></div>'+
+      '<div class="bigstep stepper"><button aria-label="'+esc(p.pack)+' ausbuchen" onclick="quick('+pid+',-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(mode==='pack' ? packCount(p).slice(5) : qty(pid, s.amount))+'</b><span>'+esc(mode==='pack' ? 'ungeöffnet' : packsText(pid, s.amount) || (s.amount ? '' : 'nichts da'))+'</span></div><button aria-label="'+esc(p.pack)+' einbuchen" onclick="plusOne('+pid+')">'+ICON.plus+'</button></div>'+
       (mode==='pack'
         ? '<button class="btn primary block" onclick="openPack('+pid+')"'+(s.amount>0?'':' disabled')+'>Neue Packung geöffnet</button><button class="btn block" onclick="bookSheet('+pid+',null,\'add\')">'+ICON.plus+' Einbuchen</button>'
         : '<div class="btngrid"><button class="btn primary" onclick="bookSheet('+pid+',null,\'consume\')">'+ICON.minus+' Ausbuchen</button><button class="btn" onclick="bookSheet('+pid+',null,\'add\')">'+ICON.plus+' Einbuchen</button></div>')+

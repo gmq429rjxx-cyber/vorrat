@@ -1,6 +1,6 @@
 // Offline-Speicher für die Vorrats-App: liefert die Seite auch ohne Netz aus.
-// Grocy-Anfragen (/api) werden nie zwischengespeichert. Der Finanzbereich (/mike) hat seinen eigenen Speicher.
-const CACHE = 'vorrat-v30';
+// Grocy-Anfragen (/api) und der Tresor-Speicher (/tresor) werden nie zwischengespeichert. Der Finanzbereich (/mike) hat seinen eigenen Speicher.
+const CACHE = 'vorrat-v31';
 const FILES = ['./', './vorrat.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -14,7 +14,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.includes('/api/') || url.pathname.includes('/mike/') || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || url.pathname.includes('/api/') || url.pathname.includes('/mike/') || url.pathname.includes('/tresor/') || url.origin !== location.origin) return;
   // Erst Netz (für Updates), bei Ausfall aus dem Speicher
   e.respondWith(
     fetch(e.request)

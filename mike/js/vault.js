@@ -8,12 +8,12 @@
 const Vault = (() => {
   const DB = 'mike-tresor', te = new TextEncoder(), td = new TextDecoder(), sub = crypto.subtle;
   const rnd = n => crypto.getRandomValues(new Uint8Array(n));
-  let db = null, key = null, meta = null, chain = Promise.resolve(), hiddenAt = 0;
+  let token = '', db = null, key = null, meta = null, chain = Promise.resolve(), hiddenAt = 0;
 
   /* ---------- Speicher ---------- */
   const openDb = () => new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 2);
-    r.onupgradeneeded = ev => { const d = r.result; if (ev.oldVersion < 2) d.createObjectStore('inbox', {keyPath:'id'}); if (ev.oldVersion >= 1) return; d.createObjectStore('meta'); d.createObjectStore('kv'); d.createObjectStore('entries', {keyPath:'id'}); d.createObjectStore('blobs'); };
+    const r = indexedDB.open(DB, 3);
+    r.onupgradeneeded = ev => { const d = r.result; if (ev.oldVersion < 2) d.createObjectStore('inbox', {keyPath:'id'}); if (ev.oldVersion < 3) d.createObjectStore('sync'); if (ev.oldVersion >= 1) return; d.createObjectStore('meta'); d.createObjectStore('kv'); d.createObjectStore('entries', {keyPath:'id'}); d.createObjectStore('blobs'); };
     r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); }; r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blockiert'));
   });
   const raw = (names, mode, fn) => new Promise((res, rej) => {
@@ -21,7 +21,12 @@ const Vault = (() => {
     t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
   });
   const readMeta = () => raw(['meta'], 'readonly', s => s('meta').get('vault'));
-  const writeMeta = m => raw(['meta'], 'readwrite', s => { s('meta').put(m, 'vault'); }).then(() => { meta = m; });
+  async function writeMeta(m){ m = Object.assign({}, m, {t:Math.max(Date.now(), ((meta || {}).t || 0) + 1)}); delete m.mac; if (key) m.mac = await sign(m); await saveMeta(m); Sync.kick(); }
+  /* Siegel über Code und Briefkasten: Vom Pi wird nur übernommen, was mit dem Hauptschlüssel dieses Tresors gesiegelt ist. Ein kaputter oder vertauschter Stand kann dich so nie aussperren. */
+  const macText = m => te.encode('mike/1/siegel/' + JSON.stringify(enc64({v:m.v, t:m.t, code:m.code && {salt:m.code.salt, iter:m.code.iter, iv:m.code.iv, ct:m.code.ct}, box:m.box && {pub:m.box.pub, iv:m.box.iv, ct:m.box.ct}})));
+  async function sign(m){ const iv = rnd(12); return {iv, ct:await sub.encrypt({name:'AES-GCM', iv, additionalData:macText(m)}, need(), new Uint8Array(0))}; }
+  const sealed = m => m && m.mac && m.code ? sub.decrypt({name:'AES-GCM', iv:m.mac.iv, additionalData:macText(m)}, need(), m.mac.ct).then(() => true, () => false) : Promise.resolve(false);
+  const saveMeta = m => raw(['meta'], 'readwrite', s => { s('meta').put(m, 'vault'); }).then(() => { meta = m; });
 
   /* ---------- Datensätze ---------- */
   const aad = (store, id) => te.encode('mike/1/' + store + '/' + id);   // bindet jeden Datensatz an seinen Platz: Vertauschen fällt auf
@@ -51,7 +56,14 @@ const Vault = (() => {
       fn(list ? names.map(px) : px(names[0]));
       const job = chain.then(async () => {
         const enc = await Promise.all(ops.map(o => o.v ? seal(o.n, o.id, o.v) : null));
-        await raw(names, 'readwrite', s => { ops.forEach((o, i) => { const st = s(o.n); if (o.clear) st.clear(); else if (o.del) st.delete(o.id); else if (o.n === 'entries') st.put(Object.assign({id:o.id}, enc[i])); else st.put(enc[i], o.id); }); });
+        await raw(names.concat('sync'), 'readwrite', s => {              // Änderung und Vormerkung für den Pi gemeinsam: es geht nie eine davon verloren
+          const mark = (n, id) => s('sync').put(newItemId(), n + '/' + id);
+          ops.forEach((o, i) => { const st = s(o.n);
+            if (o.clear) { st.getAllKeys().onsuccess = ev => ev.target.result.forEach(id => mark(o.n, id)); st.clear(); return; }
+            if (o.del) st.delete(o.id); else if (o.n === 'entries') st.put(Object.assign({id:o.id}, enc[i])); else st.put(enc[i], o.id);
+            mark(o.n, o.id); });
+        });
+        Sync.kick();
       });
       chain = job.catch(() => {}); return job;
     }
@@ -68,7 +80,9 @@ const Vault = (() => {
   const wrapAad = type => te.encode('mike/1/schluessel/' + type);
   async function wrap(dek, kek, type){ const iv = rnd(12); return {iv, ct:await sub.encrypt({name:'AES-GCM', iv, additionalData:wrapAad(type)}, kek, dek)}; }
   const unwrap = async (w, kek, type) => new Uint8Array(await sub.decrypt({name:'AES-GCM', iv:w.iv, additionalData:wrapAad(type)}, kek, w.ct));
-  async function arm(dek){ key = await sub.importKey('raw', dek, 'AES-GCM', false, ['encrypt', 'decrypt']); dek.fill(0); }
+  async function arm(dek){
+    token = b64(await sub.deriveBits({name:'HKDF', hash:'SHA-256', salt:new Uint8Array(32), info:te.encode('mike/1/pi-zugang')}, await sub.importKey('raw', dek, 'HKDF', false, ['deriveBits']), 256));
+    key = await sub.importKey('raw', dek, 'AES-GCM', false, ['encrypt', 'decrypt']); dek.fill(0); }
 
   /* Notfall-Code: 20 Zeichen ohne Verwechslungsgefahr = 100 Bit Zufall */
   const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -108,6 +122,101 @@ const Vault = (() => {
   const wrapFace = async (dek, f) => Object.assign({id:f.id, salt:f.salt}, await wrap(dek, await faceKek(f.secret), 'face'));
   const dekFromFace = async w => unwrap(w, await faceKek(await askFace(w.id, w.salt)), 'face');
 
+  /* ---------- Speicher auf dem Pi ----------
+     Der Pi bekommt nur fertig verschlüsselte Datensätze. Dieses Handy bleibt immer voll benutzbar, auch ohne Pi:
+     Jede Änderung wird vorgemerkt und nachgeliefert. Das Zugangswort entsteht erst beim Öffnen des Tresors. */
+  const b64 = v => { const u = v instanceof Uint8Array ? v : new Uint8Array(v); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+  const un64 = t => { const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  const enc64 = v => v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? {$b:b64(v)} : Array.isArray(v) ? v.map(enc64) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc64(x)])) : v;
+  const dec64 = v => v && typeof v === 'object' ? (typeof v.$b === 'string' ? un64(v.$b) : Array.isArray(v) ? v.map(dec64) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, dec64(x)]))) : v;
+  const splitKey = k => { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(i + 1)]; };
+  const Sync = {
+    state:'aus', at:0, _t:null, _run:null, _again:false,
+    async call(method, path, body, ms){
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 60000);
+      try {
+        const r = await fetch('../tresor/' + path, {method, cache:'no-store', signal:ac.signal, headers:Object.assign({}, token ? {Authorization:'Bearer ' + token} : {}, body ? {'Content-Type':'application/json'} : {}), body:body ? JSON.stringify(body) : undefined});
+        const j = /json/.test(r.headers.get('content-type') || '') ? await r.json() : null; if (!j) throw Object.assign(new Error('fehlt'), {status:r.status, gone:true});
+        if (!r.ok) throw Object.assign(new Error(j.error || 'Fehler'), {status:r.status, body:j}); return j;
+      } finally { clearTimeout(t); }
+    },
+    async hallo(ms){ try { const h = await this.call('GET', 'hallo', null, ms || 3000); return h && h.ok ? h : null; } catch (_) { return null; } },
+    info(){ return raw(['meta'], 'readonly', s => s('meta').get('sync')); },
+    save(o){ return raw(['meta'], 'readwrite', s => { s('meta').put(o, 'sync'); }); },
+    pending(){ return raw(['sync'], 'readonly', s => s('sync').count()); },
+    markAll(){ return raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const n of ['kv', 'entries', 'blobs']) s(n).getAllKeys().onsuccess = ev => ev.target.result.forEach(id => s('sync').put(newItemId(), n + '/' + id)); }); },
+    /* Übernimmt, was der Pi Neues hat. Hier noch nicht gelieferte Änderungen gewinnen. Abbruch mittendrin ist unschädlich, es geht an derselben Stelle weiter. */
+    async pull(i, step, seen){
+      let since = i.rev, after = i.after || '', n = 0;
+      for (;;) {
+        const c = await this.call('GET', 'changes?since=' + since + '&after=' + encodeURIComponent(after));
+        const got = c.items.map(x => { const [st, id] = splitKey(x.k); return {k:x.k, st, id, v:x.del ? null : {iv:un64(x.iv), ct:un64(x.ct).buffer}}; });
+        await raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const g of got) { const q = s('sync').getKey(g.k); q.onsuccess = () => { if (q.result !== undefined) return; const o = s(g.st); if (!g.v) o.delete(g.id); else if (g.st === 'entries') o.put(Object.assign({id:g.id}, g.v)); else o.put(g.v, g.id); }; } });
+        if (c.epoch !== i.epoch) throw Object.assign(new Error('neu begonnen'), {again:true});
+        if (seen) got.forEach(g => seen.add(g.k)); n += got.length; if (step) step(n);
+        if (!c.more) { i.rev = c.rev; i.after = ''; await this.save(i); return n; }
+        [since, after] = c.last; Object.assign(i, {rev:since, after}); if (!seen) await this.save(i);
+      }
+    },
+    async push(i){
+      for (;;) {
+        const marks = await new Promise((res, rej) => { const t = db.transaction('sync'), st = t.objectStore('sync'), a = st.getAllKeys(null, 400), b = st.getAll(null, 400); t.oncomplete = () => res(a.result.map((k, x) => [k, b.result[x]])); t.onerror = () => rej(t.error); });
+        if (!marks.length) return; const items = [], used = []; let size = 0;
+        for (const [k, nonce] of marks) {
+          const [n, id] = splitKey(k), r = await raw([n], 'readonly', s => s(n).get(id)); const it = r === undefined ? {k, del:1} : {k, iv:b64(r.iv), ct:b64(r.ct)};
+          if (items.length && size + (it.ct || '').length > 8e6) break; items.push(it); used.push([k, nonce]); size += (it.ct || '').length;
+        }
+        let r; try { r = await this.call('POST', 'push', {base:i.rev, epoch:i.epoch, items}); }
+        catch (e) { if (e.status !== 409) throw e; if (e.body.epoch !== i.epoch || e.body.rev < i.rev) throw Object.assign(new Error('neu begonnen'), {again:true}); const n = await this.pull(i); if (n) this.foreign = true; continue; }
+        i.rev = r.rev; await this.save(i);
+        await raw(['sync'], 'readwrite', s => { for (const [k, nonce] of used) { const q = s('sync').get(k); q.onsuccess = () => { if (q.result === nonce) s('sync').delete(k); }; } });   // inzwischen erneut geändert? Dann bleibt es vorgemerkt
+      }
+    },
+    /* Der Pi hat einen älteren Stand als dieses Handy (altes Backup eingespielt): alles frisch hinlegen. Das Alte hebt er 30 Tage auf. */
+    async restart(i){ const r = await this.call('POST', 'reset', {}); Object.assign(i, {rev:r.rev, epoch:r.epoch, after:''}); await this.markAll(); await this.save(i); },
+    /* Erster Kontakt oder neu begonnener Bestand: beide Seiten zusammenführen. Im Zweifel bleibt etwas doppelt erhalten, nie verschwindet etwas. */
+    async merge(i){
+      const seen = new Set(), n = await this.pull(i, null, seen);
+      await raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const st of ['kv', 'entries', 'blobs']) s(st).getAllKeys().onsuccess = ev => ev.target.result.forEach(id => { if (!seen.has(st + '/' + id)) s('sync').put(newItemId(), st + '/' + id); }); });
+      return n;
+    },
+    async once(){
+      const h = await this.hallo(5000); if (!h) { this.state = 'weg'; return; }
+      try {
+        if (!(await sealed(meta))) await writeMeta(meta);
+        let i = await this.info(), n = 0; const wire = () => ({meta:enc64(meta)}), had = h.vault;
+        if (!had) { const r = await this.call('POST', 'claim', wire()); h.rev = 0; h.epoch = r.epoch; h.t = meta.t; }
+        else await this.call('GET', 'changes?since=' + h.rev);                                       // lehnt ab, wenn dort ein fremder Tresor liegt
+        if (!i || i.epoch !== h.epoch) { i = {rev:0, epoch:h.epoch}; n = await this.merge(i); }
+        else if (h.rev < i.rev) await this.restart(i);
+        else if (h.rev > i.rev || i.after) n = await this.pull(i);
+        if (h.t > meta.t) { const m = dec64((await this.call('GET', 'meta')).meta); if (!(await sealed(m))) { this.state = 'kaputt'; return; } await saveMeta(Object.assign(m, {face:meta.face || m.face})); await ensureBox(); }
+        else if (h.t < meta.t) await this.call('POST', 'meta', wire());
+        if (n) this.foreign = true;
+        await this.push(i); this.state = 'ok'; this.at = Date.now();
+      } catch (e) { if (e.again) { this.state = 'ok'; this._again = true; return; } this.state = e.status === 403 || e.status === 409 ? 'fremd' : e.status === 507 ? 'voll' : e.gone || !e.status ? 'weg' : 'fehler'; }
+    },
+    run(){ if (!key) return Promise.resolve(); if (this._run) { this._again = true; return this._run; } let tries = 0; this._run = (async () => { do { this._again = false; await this.once(); } while (this._again && ++tries < 8); })().catch(() => { this.state = 'fehler'; }).then(() => { this._run = null; this.show(); }); return this._run; },
+    kick(){ if (!key) return; clearTimeout(this._t); this._t = setTimeout(() => this.run(), 700); },
+    text(n){ const z = this.at ? new Date(this.at).toLocaleTimeString('de-AT', {hour:'2-digit', minute:'2-digit'}) : '';
+      return this.state === 'ok' ? (n ? n + ' Änderungen werden übertragen …' : '✓ Alles auch auf dem Pi, zuletzt ' + z) : this.state === 'fremd' ? 'Auf dem Pi liegt ein anderer Tresor. Hier wird nichts überschrieben.' : this.state === 'voll' ? 'Der Pi hat keinen Platz mehr. Hier am Handy ist alles sicher.' : this.state === 'kaputt' ? 'Der Stand auf dem Pi ist beschädigt und wird nicht übernommen. Hier am Handy ist alles in Ordnung.' : this.state === 'fehler' ? 'Der Pi meldet einen Fehler. Hier am Handy ist alles sicher.' : this.state === 'aus' ? 'Wird geprüft …' : 'Der Pi ist gerade nicht erreichbar' + (n ? ', ' + n + (n === 1 ? ' Änderung wartet.' : ' Änderungen warten.') : '.') + ' Hier geht alles normal weiter.'; },
+    async show(){ const e = document.getElementById('vp-pi'); if (e) e.textContent = this.text(await this.pending());
+      const sh = document.getElementById('sheet'); if (this.foreign && S.ready && (!sh || sh.hidden)) { this.foreign = false; await refresh(); } }
+  };
+  /* Ein anderes Gerät hat etwas geändert: neu einlesen, sobald gerade nichts offen ist */
+  async function refresh(){
+    const [p, set, list] = await Promise.all([tx('kv', 'readonly', s => s.get('profile')), tx('kv', 'readonly', s => s.get('settings')), tx('entries', 'readonly', s => s.getAll())]);
+    if (p) S.profile = normalizeProfile(p); Object.assign(SET, set || {}); S.canScan = !!SET.apiKey; S.entries = new Map(list.map(e => [e.id, e])); await twins(); render();
+  }
+  /* Zwei Geräte haben ohne Verbindung denselben Dauerauftrag gebucht: eine Buchung reicht. Beide Geräte wählen dieselbe. */
+  async function twins(){
+    const first = new Map(), out = [];
+    for (const e of [...S.entries.values()].sort((a, b) => a.id < b.id ? -1 : 1)) { if (!/^rec:/.test(e.importKey || '')) continue; if (first.has(e.importKey)) out.push(e.id); else first.set(e.importKey, e.id); }
+    if (!out.length) return; await tx('entries', 'readwrite', s => { out.forEach(id => s.delete(id)); }); out.forEach(id => S.entries.delete(id));
+  }
+  window.addEventListener('online', () => Sync.kick()); setInterval(() => { if (document.visibilityState !== 'visible') return; if (key) Sync.run(); else if (guestPub) flushGuest(); }, 30000);
+  window.addEventListener('online', () => { if (guestPub) flushGuest(); });
+
   /* ---------- Briefkasten: einwerfen kann jeder, lesen nur der offene Tresor ----------
      Der öffentliche Schlüssel liegt offen da und kann nur verschließen. Der private steckt verschlüsselt im Tresor. */
   const EC = {name:'ECDH', namedCurve:'P-256'}; let boxPriv = null;
@@ -125,20 +234,42 @@ const Vault = (() => {
     return sub.deriveKey({name:'HKDF', hash:'SHA-256', salt, info:te.encode('mike/1/briefkasten')}, await sub.importKey('raw', bits, 'HKDF', false, ['deriveKey']), {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
   }
   const newItemId = () => Array.from(rnd(12), b => b.toString(16).padStart(2, '0')).join('');
+  let guestPub = null;                                                 // Briefkasten eines Tresors, der nicht auf diesem Handy liegt
+  const boxPub = () => meta && meta.box ? meta.box.pub : guestPub;
   async function drop(item, blob){
-    const id = newItemId(), kp = await sub.generateKey(EC, false, ['deriveBits']), eph = new Uint8Array(await sub.exportKey('raw', kp.publicKey)), k = await boxKey(kp.privateKey, meta.box.pub, eph, meta.box.pub);
+    const id = newItemId(), kp = await sub.generateKey(EC, false, ['deriveBits']), eph = new Uint8Array(await sub.exportKey('raw', kp.publicKey)), k = await boxKey(kp.privateKey, boxPub(), eph, boxPub());
     const part = async (n, v) => { const iv = rnd(12); return {iv, ct:await sub.encrypt({name:'AES-GCM', iv, additionalData:aad('inbox-' + n, id)}, k, await pack(v))}; };
     const rec = {id, eph, head:await part('head', {json:te.encode(JSON.stringify(Object.assign({at:new Date().toISOString()}, item)))})}; if (blob) rec.file = await part('file', {blob});
     await raw(['inbox'], 'readwrite', s => { s('inbox').put(rec); });
+    if (!guestPub) return true; wait(true); return sendDrops();
+  }
+  /* Fremdes Handy: erst hier merken, dann schicken, erst nach Bestätigung hier löschen */
+  const wait = on => { try { on ? localStorage.setItem('mt-wait', '1') : localStorage.removeItem('mt-wait'); } catch (_) {} };   // sagt der Vorrats-App, dass noch etwas zu schicken ist
+  async function flushGuest(){ let ok = false; try { ok = await sendDrops(); } catch (_) {} const n = await boxCount(), e = document.getElementById('v-cnt'); if (e) e.textContent = n ? (n === 1 ? '1 Einwurf geht' : n + ' Einwürfe gehen') + ' raus, sobald der Pi erreichbar ist.' : ''; return ok; }
+  async function sendDrops(){
+    for (const r of await raw(['inbox'], 'readonly', s => s('inbox').getAll())) { try { await Sync.call('POST', 'drop', {rec:enc64(r)}); } catch (e) { if (e.status === 400 || e.status === 413) { await boxDelete(r.id); throw e; } return false; } await boxDelete(r.id); }
+    wait(false); return true;
+  }
+  /* Eigenes Handy: Einwürfe vom Pi holen, hier sichern, erst dann dort löschen */
+  async function fetchDrops(){
+    if (!key || Sync.state === 'fremd') return;
+    try { for (;;) { const c = await Sync.call('GET', 'inbox'); if (!c.items.length) return; const l = c.items.map(dec64); await raw(['inbox'], 'readwrite', s => { for (const r of l) s('inbox').put(Object.assign(r, {remote:1})); }); await Sync.call('POST', 'done', {ids:l.map(r => r.id)}); if (!c.more) return; } } catch (_) {}
   }
   const boxCount = () => raw(['inbox'], 'readonly', s => s('inbox').count());
   async function boxRead(){
     const out = [];
     for (const r of await raw(['inbox'], 'readonly', s => s('inbox').getAll())) {
-      try { const k = await boxKey(boxPriv, r.eph, r.eph, meta.box.pub), part = async (n, p) => unpack(await sub.decrypt({name:'AES-GCM', iv:p.iv, additionalData:aad('inbox-' + n, r.id)}, k, p.ct)); out.push(Object.assign({id:r.id, file:r.file ? () => part('file', r.file) : null}, await part('head', r.head))); }
+      try { const k = await boxKey(boxPriv, r.eph, r.eph, meta.box.pub), part = async (n, p) => unpack(await sub.decrypt({name:'AES-GCM', iv:p.iv, additionalData:aad('inbox-' + n, r.id)}, k, p.ct)); out.push(Object.assign({id:r.id, remote:r.remote, file:r.file ? () => part('file', r.file) : null}, tidy(await part('head', r.head)))); }
       catch (_) { out.push({id:r.id, kind:'kaputt', at:''}); }
     }
     return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  }
+  /* Einwürfe kommen von außen: nur bekannte Felder in erwarteter Form annehmen */
+  function tidy(x){
+    const t = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', at = isNaN(Date.parse(x.at)) ? new Date().toISOString() : x.at;
+    if (x.kind === 'betrag') { if (!Number.isSafeInteger(x.amount) || x.amount <= 0 || x.amount >= 1e10) throw new Error('Betrag'); return {kind:'betrag', at, type:x.type === 'income' ? 'income' : 'expense', amount:x.amount, merchant:t(x.merchant, 80), date:validISO(x.date) ? x.date : today(), note:t(x.note, 300)}; }
+    if (x.kind === 'text') return {kind:'text', at, text:t(x.text, 600), day:validISO(x.day) ? x.day : today()};
+    if (x.kind === 'bon') return {kind:'bon', at, name:t(x.name, 120) || 'bon.jpg', note:t(x.note, 300)}; throw new Error('Art');
   }
   const boxDelete = id => raw(['inbox'], 'readwrite', s => { s('inbox').delete(id); });
 
@@ -177,10 +308,10 @@ const Vault = (() => {
       show();
     });
   }
-  function setup(){
+  function setup(hint){
     return new Promise(done => {
       const start = msg => {
-        screen(owl('wave') + '<h1>Deine Finanzen, nur für dich</h1><p>Alles wird auf diesem iPhone verschlüsselt. Öffnen kannst nur du mit Face ID, oder mit einem Notfall-Code auf Papier.</p><button type="button" class="btn primary" id="v-face">Face ID einrichten</button>' + (msg ? '<button type="button" class="btn" id="v-nof">Ohne Face ID, nur mit Code</button>' : '') + back);
+        screen(owl('wave') + '<h1>Deine Finanzen, nur für dich</h1><p>Alles wird auf diesem iPhone verschlüsselt. Öffnen kannst nur du mit Face ID, oder mit einem Notfall-Code auf Papier.</p>' + (hint ? '<p class="v-hint">' + hint + '</p>' : '') + '<button type="button" class="btn primary" id="v-face">Face ID einrichten</button>' + (msg ? '<button type="button" class="btn" id="v-nof">Ohne Face ID, nur mit Code</button>' : '') + back);
         say(msg); $v('#v-back').onclick = goBack;
         const go = async (b, useFace) => {
           busy(b, true); say('');
@@ -188,7 +319,7 @@ const Vault = (() => {
             const dek = rnd(32), m = {v:1, at:new Date().toISOString()};
             if (useFace) m.face = await wrapFace(dek, await newFace());
             m.code = await codeSteps(dek, 'Dein Notfall-Code');
-            await writeMeta(m); await arm(dek); await ensureBox(); clear(); done();
+            await arm(dek); await writeMeta(m); await ensureBox(); clear(); done();
           } catch (e) { start(why(e)); }
         };
         $v('#v-face').onclick = ev => go(ev.currentTarget, true); if (msg) $v('#v-nof').onclick = ev => go(ev.currentTarget, false);
@@ -196,18 +327,28 @@ const Vault = (() => {
       start('');
     });
   }
-  function unlock(){
+  function unlock(remote){
+    if (remote) meta = remote;
     return new Promise(done => {
       let auto = document.visibilityState === 'visible'; try { if (sessionStorage.getItem('mt-noauto')) { auto = false; sessionStorage.removeItem('mt-noauto'); } } catch (_) {}
-      let open = false; const fin = async dek => { if (open) return; open = true; stopFace(); await arm(dek); await ensureBox(); clear(); done(); setTimeout(greetInbox, 0); };
+      let open = false, newFaceWrap = null; const fin = async dek => { if (open) return; open = true; stopFace(); await arm(dek);
+        if (remote && !(await sealed(remote))) { screen(owl('worried') + '<h1>Stand beschädigt</h1><p>Der Schlüssel passt, aber der Stand auf dem Pi ist verändert oder beschädigt. Hier wird nichts übernommen.</p>' + back); $v('#v-back').onclick = goBack; return; }
+        if (remote && newFaceWrap) remote = Object.assign({}, remote, {face:newFaceWrap});
+        if (remote) {                                                     // neues Handy: alles vom Pi holen
+          screen(owl('thinking') + '<h1>Hole deine Daten</h1><p id="v-prog">Einen Moment …</p>'); const pr = n => { const e = document.getElementById('v-prog'); if (e) e.textContent = n + ' Einträge geholt …'; };
+          for (;;) { try { const h = await Sync.call('GET', 'hallo'); let i = await Sync.info(); if (!i || i.epoch !== h.epoch) i = {rev:0, epoch:h.epoch}; await Sync.pull(i, pr); break; } catch (e) { if (e.status === 403) { screen('<h1>Passt nicht</h1><p>Der Pi lehnt den Zugang ab.</p>' + back); $v('#v-back').onclick = goBack; return; }
+            screen('<h1>Verbindung unterbrochen</h1><p>Schon Geholtes bleibt. Prüfe, ob Tailscale an ist.</p><button type="button" class="btn primary" id="v-go">Weiter holen</button>'); await new Promise(r => { $v('#v-go').onclick = r; }); screen(owl('thinking') + '<h1>Hole deine Daten</h1><p id="v-prog">Einen Moment …</p>'); } }
+          await saveMeta(remote);                                         // erst jetzt gilt der Tresor hier als vollständig
+        } else await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]);   // kurz abgleichen, aber nie warten lassen
+        await ensureBox(); clear(); done(); Sync.kick(); setTimeout(greetInbox, 0); };
       const face = msg => {
         if (!meta.face) return byCode();
-        screen(owl('sleep') + '<h1>Gesperrt</h1><button type="button" class="btn primary" id="v-open">Mit Face ID öffnen</button>' + (meta.box ? '<button type="button" class="btn" id="v-drop">Etwas einwerfen</button><p class="v-hint" id="v-cnt"></p>' : '') + '<button type="button" class="v-link" id="v-code-go">Notfall-Code verwenden</button>' + back);
-        if (meta.box) { $v('#v-drop').onclick = () => { stopFace(); dropForm(() => face('')); }; boxCount().then(n => { const c = document.getElementById('v-cnt'); if (c) c.textContent = n ? (n === 1 ? '1 Einwurf wartet' : n + ' Einwürfe warten') + ' auf dich' : ''; }); }
+        screen(owl('sleep') + '<h1>' + (remote ? 'Tresor vom Pi' : 'Gesperrt') + '</h1>' + (remote ? '<p>Öffnen kann ihn nur, wem er gehört. Danach liegen alle Daten auch auf diesem Handy.</p>' : '') + '<button type="button" class="btn primary" id="v-open">Mit Face ID öffnen</button>' + (meta.box && !remote ? '<button type="button" class="btn" id="v-drop">Etwas einwerfen</button><p class="v-hint" id="v-cnt"></p>' : '') + '<button type="button" class="v-link" id="v-code-go">Notfall-Code verwenden</button>' + back);
+        if (meta.box && !remote) { $v('#v-drop').onclick = () => { stopFace(); dropForm(() => face('')); }; Promise.all([boxCount(), Sync.hallo(2500)]).then(([a, h]) => { const n = a + (h ? h.inbox : 0), c = document.getElementById('v-cnt'); if (c) c.textContent = n ? (n === 1 ? '1 Einwurf wartet' : n + ' Einwürfe warten') + ' auf dich' : ''; }); }
         say(msg); $v('#v-back').onclick = goBack; $v('#v-code-go').onclick = () => { stopFace(); byCode(); };
         $v('#v-open').onclick = async ev => { const b = ev.currentTarget; busy(b, true); say(''); try { await fin(await dekFromFace(meta.face)); } catch (e) { say(e && e.name === 'OperationError' ? 'Dieser Face-ID-Schlüssel passt nicht mehr. Nimm den Notfall-Code.' : why(e)); busy(b, false); } };
         /* Beim Öffnen gleich fragen. Lässt das Gerät das ohne Tipp nicht zu, bleibt einfach der Knopf. */
-        if (auto) { auto = false; dekFromFace(meta.face).then(fin).catch(() => {}); }
+        if (auto && !remote) { auto = false; dekFromFace(meta.face).then(fin).catch(() => {}); }
       };
       const byCode = () => {
         screen('<h1>Notfall-Code</h1><form id="v-form" class="stack"><input class="input v-inp" id="v-inp" aria-label="Notfall-Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="btn primary" id="v-ok">Öffnen</button></form>' + (meta.face ? '<button type="button" class="v-link" id="v-f">Doch mit Face ID</button>' : back) + '<button type="button" class="v-link v-dim" id="v-lost">Code verloren?</button>');
@@ -218,24 +359,45 @@ const Vault = (() => {
           let dek; try { dek = await dekFromCode(meta.code, $v('#v-inp').value); } catch (_) { say('Der Code stimmt nicht.'); busy(b, false); return; }
           screen('<h1>Offen</h1><p>Soll Face ID auf diesem iPhone neu eingerichtet werden? Dann brauchst du den Code beim nächsten Mal nicht.</p><button type="button" class="btn primary" id="v-re">Face ID neu einrichten</button><button type="button" class="v-link" id="v-skip">Jetzt nicht</button>');
           $v('#v-skip').onclick = () => fin(dek);
-          $v('#v-re').onclick = async e2 => { const b2 = e2.currentTarget; busy(b2, true); try { await writeMeta(Object.assign({}, meta, {face:await wrapFace(dek, await newFace())})); await fin(dek); } catch (e) { say(why(e)); busy(b2, false); } };
+          $v('#v-re').onclick = async e2 => { const b2 = e2.currentTarget; busy(b2, true); try { const w = await wrapFace(dek, await newFace()); if (remote) newFaceWrap = w; else await writeMeta(Object.assign({}, meta, {face:w})); await fin(dek); } catch (e) { say(why(e)); busy(b2, false); } };
         };
       };
       const lost = () => {
-        screen('<h1>Code verloren</h1><p>Ohne Face ID und ohne Code sind die Daten auf diesem Gerät nicht mehr lesbar. Du kannst den Tresor leeren und danach ein Backup laden.</p><p>Tippe <b>LEEREN</b> ein, um alles auf diesem Gerät zu löschen.</p><form id="v-form" class="stack"><input class="input v-inp" id="v-inp" aria-label="LEEREN eintippen" autocomplete="off" autocapitalize="characters"><button class="btn danger" id="v-ok">Tresor leeren</button></form><button type="button" class="v-link" id="v-f">Abbrechen</button>');
+        screen('<h1>Code verloren</h1><p>Ohne Face ID und ohne Code sind die Daten nicht mehr lesbar, auch nicht die auf dem Pi. Du kannst dieses Handy leeren. Auf dem Pi bleibt alles, wie es ist. Ganz neu anfangen kannst du, wenn du dort die App „Tresor-Speicher“ löschst und neu installierst.</p><p>Tippe <b>LEEREN</b> ein, um alles auf diesem Gerät zu löschen.</p><form id="v-form" class="stack"><input class="input v-inp" id="v-inp" aria-label="LEEREN eintippen" autocomplete="off" autocapitalize="characters"><button class="btn danger" id="v-ok">Tresor leeren</button></form><button type="button" class="v-link" id="v-f">Abbrechen</button>');
         $v('#v-f').onclick = () => face('');
-        $v('#v-form').onsubmit = async ev => { ev.preventDefault(); if ($v('#v-inp').value.trim().toUpperCase() !== 'LEEREN') { say('Bitte LEEREN eintippen.'); return; } await raw(['meta', 'kv', 'entries', 'blobs', 'inbox'], 'readwrite', s => { for (const n of ['meta', 'kv', 'entries', 'blobs', 'inbox']) s(n).clear(); }); location.reload(); };
+        $v('#v-form').onsubmit = async ev => { ev.preventDefault(); if ($v('#v-inp').value.trim().toUpperCase() !== 'LEEREN') { say('Bitte LEEREN eintippen.'); return; } await raw(['meta', 'kv', 'entries', 'blobs', 'inbox', 'sync'], 'readwrite', s => { for (const n of ['meta', 'kv', 'entries', 'blobs', 'inbox', 'sync']) s(n).clear(); }); location.reload(); };
       };
-      if (location.hash === '#einwurf') { history.replaceState(null, '', location.pathname); if (meta.box) { auto = false; dropForm(() => face('')); return; } face('Öffne einmal mit Face ID, dann ist der Briefkasten bereit.'); return; }
+      if (location.hash === '#einwurf' && !remote) { history.replaceState(null, '', location.pathname); if (meta.box) { auto = false; dropForm(() => face('')); return; } face('Öffne einmal mit Face ID, dann ist der Briefkasten bereit.'); return; }
       face('');
     });
+  }
+
+  /* ---------- Fremdes Handy: hier liegt kein Tresor, aber auf dem Pi einer. Nur einwerfen, keine Einrichtung, kein Face ID ---------- */
+  function guest(){
+    return new Promise(done => {
+      const main = note => dropForm(null, null, note), own = async ev => {
+        const b = ev && ev.currentTarget; busy(b, true); let m; try { m = dec64((await Sync.call('GET', 'meta', null, 8000)).meta); } catch (_) { say('Der Pi ist gerade nicht erreichbar.'); busy(b, false); return; }
+        guestPub = null; unlock(m).then(done);
+      };
+      guest.own = own; main('');
+      flushGuest();
+    });
+  }
+  async function noVault(){
+    const only = location.hash === '#einwurf', h = await Sync.hallo(4000), known = await raw(['meta'], 'readonly', s => s('meta').get('gast'));
+    if (h && h.box) { guestPub = dec64(h.box); await raw(['meta'], 'readwrite', s => { s('meta').put(guestPub, 'gast'); }); return guest(); }
+    if (!h && known) { guestPub = known; return guest(); }
+    if (!only && !(h && h.vault)) return setup(h ? '' : 'Der Speicher auf dem Pi antwortet gerade nicht. Hast du dort schon einen Tresor? Dann richte hier nichts Neues ein, sondern prüfe zuerst Tailscale.');
+    /* Zum Einwerfen gekommen, aber noch kein Briefkasten da: nie hier einen Tresor anlegen */
+    screen(owl('worried') + (h ? '<h1>Noch kein Briefkasten</h1><p>Zuerst muss der Tresor am Handy des Besitzers einmal geöffnet werden. Danach geht es hier.</p>' : '<h1>Briefkasten nicht erreichbar</h1><p>Ist Tailscale an? Dann nochmal versuchen.</p>') + '<button type="button" class="btn primary" id="v-go">Nochmal versuchen</button>' + back);
+    $v('#v-back').onclick = goBack; await new Promise(r => { $v('#v-go').onclick = r; }); return noVault();
   }
 
   /* ---------- Einwerfen (ohne Face ID) ---------- */
   function dropForm(leave, mode, note){
     mode = mode || 'betrag'; let file = null;
     const tabs = [['betrag', 'Betrag'], ['text', 'Nachricht'], ['bon', 'Bon']];
-    screen('<h1>Briefkasten</h1><p>Einwerfen geht ohne Face ID. Lesen kann es nur, wer den Tresor öffnet.</p>' +
+    screen('<h1>Briefkasten</h1><p>Einwerfen geht ohne Face ID. Lesen kann es nur, ' + (guestPub ? 'wem der Tresor gehört' : 'wer den Tresor öffnet') + '.</p>' +
       '<div class="seg v-seg" role="group" aria-label="Was einwerfen?">' + tabs.map(([k, t]) => '<button type="button" data-k="' + k + '" aria-pressed="' + (k === mode) + '">' + t + '</button>').join('') + '</div>' +
       '<form id="v-form" class="v-form" novalidate>' +
       (mode === 'betrag' ? '<div class="seg v-seg" id="d-type"><button type="button" data-t="expense" aria-pressed="true">Ausgabe</button><button type="button" data-t="income" aria-pressed="false">Einnahme</button></div>' +
@@ -245,10 +407,10 @@ const Vault = (() => {
         '<label class="field"><span>Notiz (optional)</span><input class="input" id="d-note" autocomplete="off" maxlength="300"></label>'
       : mode === 'text' ? '<label class="field"><span>Nachricht an Mike</span><textarea class="input v-txt" id="d-txt" rows="3" maxlength="600" placeholder="z. B. 45 Tanken gestern"></textarea></label><p class="v-hint">Steht ein Betrag drin, macht Mike später eine Buchung daraus.</p>'
       : '<label class="btn v-file"><span id="d-fn">Bon fotografieren oder wählen</span><input type="file" id="d-file" accept="image/*,application/pdf" class="visually-hidden"></label><label class="field"><span>Notiz (optional)</span><input class="input" id="d-note" autocomplete="off" maxlength="300"></label>') +
-      '<p class="v-err" id="v-err" role="status"></p><button class="btn primary" id="v-ok">Einwerfen</button></form><button type="button" class="v-link" id="d-leave">Zum Sperrbildschirm</button>' + back);
+      '<p class="v-err" id="v-err" role="status"></p><button class="btn primary" id="v-ok">Einwerfen</button></form><button type="button" class="v-link" id="d-leave">' + (guestPub ? 'Das ist mein Tresor' : 'Zum Sperrbildschirm') + '</button>' + (guestPub ? '<p class="v-hint" id="v-cnt"></p>' : '') + back);
     if (note) { const e = document.getElementById('v-err'); e.textContent = note; e.classList.add('v-good'); }
     const bad = t => { document.getElementById('v-err').classList.remove('v-good'); say(t); };
-    el().querySelectorAll('[data-k]').forEach(b => { b.onclick = () => dropForm(leave, b.dataset.k); }); $v('#v-back').onclick = goBack; $v('#d-leave').onclick = leave; $v('#v-form').addEventListener('input', () => { document.getElementById('v-err').classList.remove('v-good'); say(''); });
+    el().querySelectorAll('[data-k]').forEach(b => { b.onclick = () => dropForm(leave, b.dataset.k); }); $v('#v-back').onclick = goBack; $v('#d-leave').onclick = guestPub ? guest.own : leave; $v('#v-form').addEventListener('input', () => { document.getElementById('v-err').classList.remove('v-good'); say(''); });
     let type = 'expense'; el().querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { type = b.dataset.t; el().querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
     if (mode === 'bon') $v('#d-file').onchange = ev => { file = ev.target.files[0] || null; $v('#d-fn').textContent = file ? '✓ ' + (file.type === 'application/pdf' ? 'PDF' : 'Foto') + ' ausgewählt' : 'Bon fotografieren oder wählen'; };
     $v('#v-form').onsubmit = async ev => {
@@ -256,9 +418,12 @@ const Vault = (() => {
       if (mode === 'betrag') { const c = toCents(val('d-amt')); if (!(c > 0 && c < 1e10)) return bad('Bitte einen Betrag eingeben.'); const d = val('d-date'); item = {kind:'betrag', type, amount:c, merchant:val('d-mer'), date:validISO(d) && d <= today() ? d : today(), note:val('d-note')}; }
       else if (mode === 'text') { if (!val('d-txt')) return bad('Bitte etwas schreiben.'); item = {kind:'text', text:val('d-txt'), day:today()}; }
       else { if (!file) return bad('Bitte zuerst einen Bon wählen.'); if (file.size > 20e6) return bad('Die Datei ist zu groß (höchstens 20 MB).'); item = {kind:'bon', name:file.name || 'bon.jpg', note:val('d-note')}; }
-      busy($v('#v-ok'), true); try { await drop(item, mode === 'bon' ? file : null); dropForm(leave, mode, '✓ Eingeworfen und verschlossen'); } catch (_) { bad('Das hat nicht geklappt. Ist der Speicher voll?'); busy($v('#v-ok'), false); }
+      busy($v('#v-ok'), true); try { const f = mode === 'bon' ? await shrink(file) : null, sent = await drop(item, f); dropForm(leave, mode, sent ? '✓ Eingeworfen und verschlossen' : '✓ Gemerkt. Geht raus, sobald der Pi erreichbar ist.'); } catch (_) { bad('Das hat nicht geklappt. Ist der Speicher voll?'); busy($v('#v-ok'), false); }
     };
   }
+
+  /* Fotos verkleinern, sonst dauert das Schicken unterwegs ewig. Klappt es nicht, geht das Original */
+  async function shrink(f){ if (f.type === 'application/pdf') return f; try { const j = await toJpeg(f); return j && j.size && j.size < f.size ? j : f; } catch (_) { return f; } }
 
   /* ---------- Leeren (Tresor offen): nichts wird ohne Bestätigung gebucht ---------- */
   let inWork = null;
@@ -275,12 +440,13 @@ const Vault = (() => {
     return {type:it.type, amount:it.amount, date:it.date, merchant:it.merchant || '', note:it.note || '', catId:g.catId || '', cardId:g.cardId || ''};
   }
   async function openInbox(quiet){
+    if (!quiet) await fetchDrops();
     const list = await boxRead(); if (!list.length) { if (!quiet) toast('Der Briefkasten ist leer'); return; }
     hookSave();
     const head = it => { const p = toBooking(it); return p ? '<b>' + (p.type === 'income' ? 'Einnahme ' : 'Ausgabe ') + money(p.amount) + '</b><p class="note">' + esc([p.merchant, catById(p.catId).name, DAYL.format(parseISO(p.date)), (cardById(p.cardId) || {}).name].filter(Boolean).join(' · ')) + '</p>' + (it.kind === 'text' ? '<p class="note">„' + esc(it.text) + '“</p>' : p.note ? '<p class="note">' + esc(p.note) + '</p>' : '')
       : it.kind === 'bon' ? '<b>Bon</b><p class="note">' + esc([it.note, 'eingeworfen ' + new Date(it.at).toLocaleString('de-AT', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})].filter(Boolean).join(' · ')) + '</p>'
       : it.kind === 'text' ? '<b>Nachricht</b><p class="note">„' + esc(it.text) + '“</p>' : '<b>Nicht lesbar</b><p class="note">Dieser Einwurf ist beschädigt.</p>'; };
-    openSheet('Briefkasten', '<p class="note">' + (list.length === 1 ? '1 Einwurf' : list.length + ' Einwürfe') + '. Gebucht wird erst, wenn du bestätigst.</p>' + list.map((it, i) => '<div class="panel v-item" data-i="' + i + '">' + head(it) + '<div class="v-acts">' + (toBooking(it) ? '<button type="button" class="btn small primary" data-a="ok">Buchen</button><button type="button" class="btn small" data-a="edit">Ändern</button>' : it.kind === 'bon' ? '<button type="button" class="btn small primary" data-a="bon">Bon prüfen</button><button type="button" class="btn small" data-a="hand">Von Hand</button>' : it.kind === 'text' ? '<button type="button" class="btn small primary" data-a="done">Erledigt</button>' : '') + (it.kind === 'text' && !toBooking(it) ? '' : '<button type="button" class="btn small" data-a="del">Verwerfen</button>') + '</div></div>').join(''),
+    openSheet('Briefkasten', '<p class="note">' + (list.length === 1 ? '1 Einwurf' : list.length + ' Einwürfe') + '. Gebucht wird erst, wenn du bestätigst.</p>' + list.map((it, i) => '<div class="panel v-item" data-i="' + i + '">' + head(it) + (it.remote ? '<p class="note">📮 vom anderen Handy</p>' : '') + '<div class="v-acts">' + (toBooking(it) ? '<button type="button" class="btn small primary" data-a="ok">Buchen</button><button type="button" class="btn small" data-a="edit">Ändern</button>' : it.kind === 'bon' ? '<button type="button" class="btn small primary" data-a="bon">Bon prüfen</button><button type="button" class="btn small" data-a="hand">Von Hand</button>' : it.kind === 'text' ? '<button type="button" class="btn small primary" data-a="done">Erledigt</button>' : '') + (it.kind === 'text' && !toBooking(it) ? '' : '<button type="button" class="btn small" data-a="del">Verwerfen</button>') + '</div></div>').join(''),
       root => { root.querySelectorAll('[data-a]').forEach(b => { b.onclick = async () => {
         const it = list[+b.closest('.v-item').dataset.i], a = b.dataset.a, p = toBooking(it);
         if (a === 'del' && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich verwerfen?'; return; }
@@ -293,7 +459,7 @@ const Vault = (() => {
         if ((await boxCount()) > 0) openInbox(true); else closeSheet();
       }; }); });
   }
-  async function greetInbox(){ if (!(await boxCount())) return; for (let i = 0; i < 100 && !S.ready; i++) await new Promise(r => setTimeout(r, 50)); if (S.ready) openInbox(true); }
+  async function greetInbox(){ await fetchDrops(); if (!(await boxCount())) return; for (let i = 0; i < 100 && !S.ready; i++) await new Promise(r => setTimeout(r, 50)); if (S.ready) openInbox(true); }
 
   /* ---------- Sperren ---------- */
   const GRACE = [[0, 'sofort'], [1, '1 Min'], [5, '5 Min'], [15, '15 Min']];
@@ -310,10 +476,10 @@ const Vault = (() => {
     openSheet('Tresor',
       '<p class="note">Alles hier ist verschlüsselt. Nur Face ID oder dein Notfall-Code öffnen es.</p>' +
       '<div class="field"><span>Sperren nach dem Verlassen</span><div class="seg" id="v-gr">' + GRACE.map(([m, t]) => '<button type="button" data-m="' + m + '" aria-pressed="' + (m === grace()) + '">' + t + '</button>').join('') + '</div></div>' +
-      '<button type="button" class="btn" id="vp-box">Briefkasten leeren</button><button type="button" class="btn primary" id="vp-lock">Jetzt sperren</button><button type="button" class="btn" id="vp-code">Neuen Notfall-Code erstellen</button><button type="button" class="btn" id="vp-home">Zurück zum Vorrat</button>',
+      '<div class="panel"><b>Speicher auf dem Pi</b><p class="note" id="vp-pi">Wird geprüft …</p></div><button type="button" class="btn" id="vp-box">Briefkasten leeren</button><button type="button" class="btn primary" id="vp-lock">Jetzt sperren</button><button type="button" class="btn" id="vp-code">Neuen Notfall-Code erstellen</button><button type="button" class="btn" id="vp-home">Zurück zum Vorrat</button>',
       root => {
         root.querySelectorAll('#v-gr button').forEach(b => { b.onclick = () => { try { localStorage.setItem('mt-grace', b.dataset.m); } catch (_) {} root.querySelectorAll('#v-gr button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
-        root.querySelector('#vp-lock').onclick = () => { try { sessionStorage.setItem('mt-noauto', '1'); } catch (_) {} lock(); }; root.querySelector('#vp-box').onclick = () => openInbox(); root.querySelector('#vp-home').onclick = () => chain.then(goBack);
+        root.querySelector('#vp-lock').onclick = () => { try { sessionStorage.setItem('mt-noauto', '1'); } catch (_) {} lock(); }; Sync.show(); Sync.run(); root.querySelector('#vp-box').onclick = () => openInbox(); root.querySelector('#vp-home').onclick = () => chain.then(goBack);
         root.querySelector('#vp-code').onclick = async () => {
           let dek; try { if (!meta.face) throw Object.assign(new Error(), {name:'NoFace'}); dek = await dekFromFace(meta.face); } catch (e) { toast(e.name === 'NoFace' ? 'Dafür muss Face ID eingerichtet sein' : why(e)); return; }
           closeSheet(); const w = await codeSteps(dek, 'Dein neuer Notfall-Code'); await writeMeta(Object.assign({}, meta, {code:w})); dek.fill(0); clear(); toast('Neuer Code gilt ab jetzt, der alte nicht mehr');
@@ -322,6 +488,6 @@ const Vault = (() => {
   }
   return {
     tx, openPanel, lock, idle: () => chain,
-    async open(){ if (!db) { db = await openDb(); meta = await readMeta(); } await (meta ? unlock() : setup()); return db; }
+    async open(){ if (!db) { db = await openDb(); meta = await readMeta(); } await (meta ? unlock() : noVault()); return db; }, pi:() => ({state:Sync.state, at:Sync.at})
   };
 })();

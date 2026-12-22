@@ -1137,7 +1137,7 @@ function renderAll(){
   if(sheetRefresh) sheetRefresh();
 }
 function renderHeader(){
-  $('finBtn').hidden = !cfg.fin || !!cfg.easy; if(!$('finBtn').innerHTML) $('finBtn').innerHTML = ICON_SAFE;
+  $('finBtn').hidden = cfg.fin!==true || !!cfg.easy; if(!$('finBtn').innerHTML) $('finBtn').innerHTML = ICON_SAFE;
   const dot = $('dot');
   if(isDemo()){ dot.className='dot demo'; $('modeLine').textContent = 'Demo · '+D.products.length+' Beispielprodukte'; }
   else {
@@ -2018,6 +2018,21 @@ async function handleCode(code){
 /* Finanzen: eigener, verschlüsselter Raum unter ./mike/ – diese Seite hier hat keinen Schlüssel dazu */
 const ICON_SAFE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M15.5 14.5h2"/></svg>';
 const ICON_BOX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h4l1.5 3h5L16 12h4"/><path d="M4 12v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M12 3v6M9 6.5 12 9.5l3-3"/></svg>';
+/* Einwürfe, die unterwegs nicht rausgingen, beim Öffnen des Vorrats nachschicken. Sie sind schon verschlossen. */
+async function flushDrops(){
+  try {
+    if(cfg.fin!=='drop' || !localStorage.getItem('mt-wait')) return;
+    const db = await new Promise((res, rej)=>{ const r = indexedDB.open('mike-tresor'); r.onupgradeneeded = ()=>r.transaction.abort(); r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); });
+    const run = (mode, fn)=>new Promise((res, rej)=>{ const t = db.transaction('inbox', mode), q = fn(t.objectStore('inbox')); t.oncomplete = ()=>res(q.result); t.onerror = ()=>rej(t.error); });
+    const pack = v=>{ if(v instanceof ArrayBuffer || ArrayBuffer.isView(v)){ const u = new Uint8Array(v.buffer||v, v.byteOffset||0, v.byteLength); let s = ''; for(let i=0;i<u.length;i+=32768) s += String.fromCharCode.apply(null, u.subarray(i,i+32768)); return {$b:btoa(s)}; } return v && typeof v==='object' ? Object.fromEntries(Object.entries(v).map(([k,x])=>[k,pack(x)])) : v; };
+    try {
+      const l = await run('readonly', s=>s.getAll()); let n = 0;
+      for(const r of l){ const a = await fetch('./tresor/drop', {method:'POST', cache:'no-store', headers:{'Content-Type':'application/json'}, body:JSON.stringify({rec:pack(r)})}); if(!a.ok || !(await a.json()).ok) return; await run('readwrite', s=>s.delete(r.id)); n++; }
+      localStorage.removeItem('mt-wait'); if(n) toast(n===1 ? 'Einwurf nachgeschickt' : n+' Einwürfe nachgeschickt');
+    } finally { db.close(); }
+  } catch(_){}
+}
+window.addEventListener('online', ()=>flushDrops()); setTimeout(flushDrops, 1500); document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') flushDrops(); });
 function openFin(box){ location.href = './mike/'+(box ? '#einwurf' : ''); }      // Einwerfen geht ohne Face ID
 const EICON = {
   in:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
@@ -2039,14 +2054,15 @@ function startInner(){
       (need ? '<p class="intro-free">Noch nicht mit Grocy verbunden.</p><button class="btn primary" onclick="openSettings()">Verbinden</button>' :
       '<button type="button" class="easybtn in" onclick="easyScan(\'add\')">'+EICON.in+'<span><b>Rein</b><small>Ich räume etwas ein</small></span></button>'+
       '<button type="button" class="easybtn out" onclick="easyScan(\'consume\')">'+EICON.out+'<span><b>Raus</b><small>Etwas ist aufgebraucht</small></span></button>'+
-      '<button type="button" class="intro-chip wide" onclick="easyShop()">'+EICON.cart+'<span>Einkaufsliste'+(open ? ' · '+open : '')+'</span></button>')+
+      '<button type="button" class="intro-chip wide" onclick="easyShop()">'+EICON.cart+'<span>Einkaufsliste'+(open ? ' · '+open : '')+'</span></button>'+
+      (cfg.fin ? '<button type="button" class="intro-chip wide" onclick="openFin(true)">'+ICON_BOX+'<span>Ausgabe einwerfen</span></button>' : ''))+
       '</div><div class="easyfoot"><span>'+(isDemo() ? 'Demo' : queue.length ? queue.length+' wird noch übertragen' : online ? 'Alles gespeichert' : 'Offline – wird später übertragen')+'</span><button class="linkbtn" onclick="openSettings()">Einstellungen</button><button class="linkbtn" onclick="easyAll()">Ganze App</button></div>';
   }
   return '<button class="iconbtn intro-x" type="button" onclick="closeStart()" aria-label="Schließen">'+EICON.x+'</button>'+
     '<div class="intro-mid">'+mikeSVG('wave','bob')+'<p class="intro-hi">'+greeting()+'</p><h1>Was steht im Vorrat an?</h1>'+
     (due ? '<p class="intro-free">'+(due===1 ? '<b>1</b> Produkt läuft bald ab oder ist abgelaufen' : '<b>'+due+'</b> Produkte laufen bald ab oder sind abgelaufen')+'</p>' : '')+
     '<div class="intro-chips">'+chip("closeStart();openScan('add')", EICON.in, 'Einbuchen')+chip("closeStart();openScan('consume')", EICON.out, 'Ausbuchen')+
-      chip("closeStart();showTab('shop')", EICON.cart, 'Einkauf'+(open ? ' · '+open : ''))+chip("closeStart();showTab('cook')", EICON.pot, 'Kochen')+(cfg.fin ? chip('openFin(true)', ICON_BOX, 'Einwerfen')+chip('openFin()', ICON_SAFE, 'Finanzen') : '')+'</div>'+
+      chip("closeStart();showTab('shop')", EICON.cart, 'Einkauf'+(open ? ' · '+open : ''))+chip("closeStart();showTab('cook')", EICON.pot, 'Kochen')+(cfg.fin ? chip('openFin(true)', ICON_BOX, 'Einwerfen') : '')+(cfg.fin===true ? chip('openFin()', ICON_SAFE, 'Finanzen') : '')+'</div>'+
     '<button type="button" class="linkbtn" style="margin-top:18px" onclick="closeStart()">Zur Übersicht</button></div>';
 }
 function showStart(){
@@ -5375,7 +5391,7 @@ function openSettings(){
             '<p class="hint">Damit Mengen stimmen: In Grocy als Lagereinheit <b>g</b>, <b>ml</b> oder <b>Stück</b> wählen und als Einkaufseinheit die Verpackung (z. B. Packung = 1000 g).</p>'+
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
-      (cfg.easy ? '' : '<div class="field"><span>Finanzen auf diesem Handy (Testversion)</span><div class="seg"><button aria-pressed="'+!cfg.fin+'" onclick="setCfg(\'fin\',false)">Aus</button><button aria-pressed="'+!!cfg.fin+'" onclick="setCfg(\'fin\',true)">Ein</button></div><p class="hint">Eigener Raum, verschlüsselt mit Face ID. Bitte noch keine echten Daten.</p></div>')+
+      '<div class="field"><span>Finanzen auf diesem Handy (Testversion)</span><div class="seg">'+[[false,'Aus'],['drop','Nur einwerfen'],[true,'Voll']].map(([k,l])=>'<button aria-pressed="'+((cfg.fin||false)===k)+'" onclick="setCfg(\'fin\','+(k==='drop' ? '\'drop\'' : k)+')">'+l+'</button>').join('')+'</div><p class="hint">'+(cfg.fin==='drop' ? 'Dieses Handy kann Ausgaben und Bons einwerfen, aber nichts lesen. Kein Face ID nötig.' : 'Voll: eigener Raum, verschlüsselt mit Face ID. Bitte noch keine echten Daten.')+'</p></div>'+
       (cfg.easy ? '' : '<div class="field"><span>Beim Öffnen mit Mike starten</span><div class="seg"><button aria-pressed="'+(cfg.intro===false)+'" onclick="setCfg(\'intro\',false)">Aus</button><button aria-pressed="'+(cfg.intro!==false)+'" onclick="setCfg(\'intro\',true)">Ein</button></div></div>')+
       '<div class="field"><span>Farben</span><div class="seg"><button aria-pressed="'+(cfg.color!=='ruhig')+'" onclick="setCfg(\'color\',\'bunt\')">Bunt</button><button aria-pressed="'+(cfg.color==='ruhig')+'" onclick="setCfg(\'color\',\'ruhig\')">Schlicht</button></div></div>'+
       '<div class="field"><span>Darstellung</span><div class="seg">'+[['auto','Auto'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>'<button aria-pressed="'+(cfg.theme===k)+'" onclick="setCfg(\'theme\',\''+k+'\')">'+l+'</button>').join('')+'</div></div>'+

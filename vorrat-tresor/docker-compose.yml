@@ -1,0 +1,222 @@
+version: "3.7"
+
+services:
+
+  app_proxy:
+    environment:
+      APP_HOST: vorrat-tresor_server_1
+      APP_PORT: 8791
+
+  server:
+    image: python:3.13-alpine
+    restart: on-failure
+    init: true
+    stop_grace_period: 10s
+    ports:
+      # nur auf dem Pi selbst erreichbar, von dort reicht Tailscale es an eure Handys weiter
+      - "127.0.0.1:8792:8791"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    environment:
+      PORT: "8791"
+      DATA: /data
+    command:
+      - python3
+      - -u
+      - -c
+      - |
+        """Tresor-Speicher: legt verschluesselte Datensaetze ab. Er kann nichts davon lesen.
+        Einwerfen darf jeder, der ihn erreicht. Lesen, aendern, loeschen nur mit dem Zugangswort, das erst beim Oeffnen des Tresors entsteht."""
+        import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import urlsplit, parse_qs
+
+        DATA, PORT = os.environ.get('DATA', '/data'), int(os.environ.get('PORT', '8791'))
+        MAX_BODY, MAX_DROPS, MAX_DROP_BYTES, KEEP_DAYS = 32_000_000, 500, 600_000_000, 30
+        KEY, ID = re.compile(r'(kv|entries|blobs)/.{1,300}', re.S), re.compile(r'[A-Za-z0-9_-]{8,64}')
+        os.makedirs(DATA, exist_ok=True)
+        if os.getuid() == 0:                                                # Ordner uebernehmen, dann die Verwalterrechte abgeben
+            for f in [DATA] + [os.path.join(DATA, n) for n in os.listdir(DATA)]: os.chown(f, 1000, 1000)
+            os.setgroups([]); os.setgid(1000); os.setuid(1000)
+        db = sqlite3.connect(os.path.join(DATA, 'tresor.db'), check_same_thread=False, isolation_level=None)
+        db.executescript("""PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+        CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, v TEXT);
+        CREATE TABLE IF NOT EXISTS rec(k TEXT PRIMARY KEY, rev INTEGER NOT NULL, v TEXT);
+        CREATE INDEX IF NOT EXISTS rec_rev ON rec(rev);
+        CREATE TABLE IF NOT EXISTS hist(k TEXT, rev INTEGER, v TEXT, gone REAL);
+        CREATE INDEX IF NOT EXISTS hist_gone ON hist(gone);
+        CREATE TABLE IF NOT EXISTS inbox(id TEXT PRIMARY KEY, at REAL, v TEXT);""")
+        lock = threading.RLock()
+
+
+        class Stop(Exception):
+            def __init__(self, code, msg, **more): self.code, self.body = code, dict(error=msg, **more)
+
+
+        class txn:
+            def __enter__(self): lock.acquire(); db.execute('BEGIN IMMEDIATE')
+            def __exit__(self, t, v, tb):
+                try: db.execute('ROLLBACK' if t else 'COMMIT')
+                finally: lock.release()
+
+
+        def get(k, d=None):
+            r = db.execute('SELECT v FROM state WHERE k=?', (k,)).fetchone()
+            return r[0] if r else d
+
+
+        def put(k, v): db.execute('INSERT INTO state VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', (k, v))
+        def rev(): return int(get('rev', '0'))
+        def digest(t): return hashlib.sha256(t.encode()).hexdigest()
+
+
+        def fresh(): put('epoch', secrets.token_hex(8))                      # neue Kennung, sobald der Bestand neu beginnt: Handys merken so, dass sie alles vergleichen muessen
+
+
+        def hello(h, q, b):
+            m = json.loads(get('meta', 'null'))
+            return dict(ok=True, vault=m is not None, rev=rev(), epoch=get('epoch', ''), t=(m or {}).get('t', 0), box=((m or {}).get('box') or {}).get('pub'),
+                        inbox=db.execute('SELECT count(*) FROM inbox').fetchone()[0])
+
+
+        def meta_get(h, q, b):
+            m = get('meta')
+            if not m: raise Stop(404, 'leer')
+            return dict(meta=json.loads(m))
+
+
+        def claim(h, q, b):
+            t = h.token()
+            if len(t) < 40 or not isinstance(b.get('meta'), dict): raise Stop(400, 'unvollstaendig')
+            with txn():
+                if get('owner'): raise Stop(409, 'vergeben')
+                put('owner', digest(t)); put('meta', json.dumps(b['meta'])); put('rev', '0'); fresh()
+            return dict(rev=0, epoch=get('epoch'))
+
+
+        def meta_put(h, q, b):
+            if not isinstance(b.get('meta'), dict): raise Stop(400, 'unvollstaendig')
+            with txn(): put('meta', json.dumps(b['meta']))
+            return dict(ok=True)
+
+
+        def store(k, v, n):
+            old = db.execute('SELECT rev, v FROM rec WHERE k=?', (k,)).fetchone()
+            if old and old[1] is not None: db.execute('INSERT INTO hist VALUES(?,?,?,?)', (k, old[0], old[1], time.time()))
+            db.execute('INSERT INTO rec VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET rev=excluded.rev, v=excluded.v', (k, n, v))
+
+
+        def push(h, q, b):
+            items = b.get('items')
+            if not isinstance(items, list) or not isinstance(b.get('base'), int): raise Stop(400, 'unvollstaendig')
+            for i in items:
+                if not isinstance(i, dict) or not KEY.fullmatch(str(i.get('k', ''))) or not (i.get('del') or (isinstance(i.get('iv'), str) and isinstance(i.get('ct'), str))): raise Stop(400, 'ungueltiger Datensatz')
+            with txn():
+                if b['base'] != rev() or b.get('epoch') != get('epoch'): raise Stop(409, 'veraltet', rev=rev(), epoch=get('epoch'))
+                n = rev() + 1
+                for i in items: store(i['k'], None if i.get('del') else json.dumps([i['iv'], i['ct']]), n)
+                put('rev', str(n)); db.execute('DELETE FROM hist WHERE gone<?', (time.time() - KEEP_DAYS * 86400,))
+            return dict(rev=n)
+
+
+        def reset(h, q, b):
+            with txn():
+                n = rev() + 1
+                db.execute('INSERT INTO hist SELECT k, rev, v, ? FROM rec WHERE v IS NOT NULL', (time.time(),)); db.execute('DELETE FROM rec'); put('rev', str(n)); fresh()
+            return dict(rev=n, epoch=get('epoch'))
+
+
+        def changes(h, q, b):
+            """Portionsweise nach (rev, k), damit auch viele Fotos in kleinen Haeppchen kommen."""
+            try: since, after = int(q.get('since', '0')), q.get('after', '')
+            except ValueError: raise Stop(400, 'since')
+            with lock:
+                out, size, more, last = [], 0, False, None
+                for k, r, v in db.execute('SELECT k, rev, v FROM rec WHERE rev>? OR (rev=? AND k>?) ORDER BY rev, k', (since, since, after)) if after else db.execute('SELECT k, rev, v FROM rec WHERE rev>? ORDER BY rev, k', (since,)):
+                    if out and (size > 6_000_000 or len(out) >= 2000): more = True; break
+                    out.append(dict(k=k, **({'del': 1} if v is None else dict(zip(('iv', 'ct'), json.loads(v)))))); size += len(v or ''); last = [r, k]
+                return dict(items=out, more=more, last=last, rev=rev(), epoch=get('epoch'))
+
+
+        def drop(h, q, b):
+            r = b.get('rec')
+            if not isinstance(r, dict) or not ID.fullmatch(str(r.get('id', ''))) or not isinstance(r.get('head'), dict): raise Stop(400, 'ungueltig')
+            v = json.dumps(r)
+            with txn():
+                if not get('owner'): raise Stop(409, 'kein Tresor')
+                if db.execute('SELECT 1 FROM inbox WHERE id=?', (r['id'],)).fetchone(): return dict(ok=True)      # zweimal geschickt, einmal behalten
+                n, s = db.execute('SELECT count(*), coalesce(sum(length(v)),0) FROM inbox').fetchone()
+                if n >= MAX_DROPS or s + len(v) > MAX_DROP_BYTES: raise Stop(507, 'voll')
+                db.execute('INSERT INTO inbox VALUES(?,?,?)', (r['id'], time.time(), v))
+            return dict(ok=True)
+
+
+        def inbox(h, q, b):
+            out, size, more = [], 0, False
+            with lock:
+                for (v,) in db.execute('SELECT v FROM inbox ORDER BY at'):
+                    if out and size + len(v) > 24_000_000: more = True; break
+                    out.append(json.loads(v)); size += len(v)
+            return dict(items=out, more=more)
+
+
+        def done(h, q, b):
+            ids = [str(i) for i in b.get('ids', [])][:1000]
+            with txn(): db.executemany('DELETE FROM inbox WHERE id=?', [(i,) for i in ids])
+            return dict(ok=True)
+
+
+        ROUTES = {('GET', 'hallo'): (hello, False), ('GET', 'meta'): (meta_get, False), ('POST', 'claim'): (claim, False), ('POST', 'drop'): (drop, False),
+                  ('POST', 'meta'): (meta_put, True), ('POST', 'push'): (push, True), ('POST', 'reset'): (reset, True), ('GET', 'changes'): (changes, True), ('GET', 'inbox'): (inbox, True), ('POST', 'done'): (done, True)}
+
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version, server_version, sys_version = 'HTTP/1.1', 'Tresor', ''
+            timeout = 60
+
+            def log_message(self, *a): pass
+            def token(self): return (self.headers.get('Authorization') or '').removeprefix('Bearer ').strip()
+
+            def send(self, code, body, kind='application/json'):
+                raw = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+                self.send_response(code)
+                for k, v in (('Content-Type', kind + '; charset=utf-8'), ('Content-Length', str(len(raw))), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')): self.send_header(k, v)
+                self.end_headers(); self.wfile.write(raw)
+
+            def run(self):
+                u = urlsplit(self.path); name = u.path.rstrip('/').rsplit('/', 1)[-1]
+                try:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    if n > MAX_BODY: self.close_connection = True; raise Stop(413, 'zu gross')
+                    data = self.rfile.read(n) if n else b''
+                    if self.command == 'GET' and u.path.rstrip('/') in ('', '/tresor'):
+                        with lock: s = hello(self, {}, None)
+                        return self.send(200, '<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><title>Tresor-Speicher</title><body style="font:18px system-ui;max-width:32em;margin:15vh auto;padding:0 1em"><h1>Tresor-Speicher l&auml;uft</h1><p>' + ('Ein Tresor ist verbunden.' if s['vault'] else 'Noch kein Tresor verbunden. &Ouml;ffne den Finanzbereich am Handy.') + '</p><p>Hier liegt nur Verschl&uuml;sseltes. Lesen kann es nur dein Handy.</p>', 'text/html')
+                    route = ROUTES.get((self.command, name))
+                    if not route: raise Stop(404, 'unbekannt')
+                    if self.command == 'POST' and not (self.headers.get('Content-Type') or '').startswith('application/json'): raise Stop(415, 'nur JSON')
+                    if route[1]:
+                        with lock: o = get('owner')
+                        if not o or not hmac.compare_digest(o, digest(self.token())): raise Stop(403, 'kein Zugang')
+                    try: body = json.loads(data) if data else {}
+                    except ValueError: raise Stop(400, 'kein JSON')
+                    if not isinstance(body, dict): raise Stop(400, 'kein Objekt')
+                    with lock: out = route[0](self, {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}, body)   # eine Verbindung zur Datenbank, also strikt nacheinander
+                    self.send(200, out)
+                except Stop as e: self.send(e.code, e.body)
+                except (BrokenPipeError, ConnectionResetError, TimeoutError): self.close_connection = True
+                except sqlite3.OperationalError as e:                       # z. B. Platte voll oder schreibgeschuetzt
+                    print('Speicherfehler', str(e)[:80], flush=True); self.send(507, dict(error='voll' if 'full' in str(e) else 'speicher'))
+                except Exception as e:
+                    print('Fehler', name, type(e).__name__, flush=True)
+                    try: self.send(500, dict(error='intern'))
+                    except OSError: pass
+
+            do_GET = do_POST = run
+
+
+        if __name__ == '__main__':
+            import signal, sys
+            signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+            print('Tresor-Speicher bereit', flush=True)
+            ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()

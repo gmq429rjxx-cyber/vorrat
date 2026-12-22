@@ -467,6 +467,27 @@ const Vault = (() => {
       await sv(e); if (inWork) { const id = inWork; inWork = null; await boxDelete(id); setTimeout(() => { if (!offering) openInbox(true); }, 700); } };
     window.closeSheet = o => { const was = inWork; cl(o); if (was) setTimeout(() => { if (inWork === was) inWork = null; }, 1500); };
   }
+  /* ---------- Einträge löschen, Einrichtung behalten ----------
+     Weg: Buchungen, Konten, Karten, Budgets, Ziele, Personen, Kategorien, Mikes Gedächtnis, Sicherungsstände, Fotos, Einwürfe.
+     Bleibt: Tresor mit Face ID und Notfall-Code, API-Schlüssel, Aussehen. Der Pi bekommt die Löschungen wie jede andere Änderung. */
+  /* Mikes einmalige Umbauten gelten als erledigt, sonst schriebe er ein später geladenes Backup beim nächsten Start noch einmal um */
+  const MIGS = ['mig-merchant1', 'mig-colors1', 'mig-split1', 'mig-bankname1', 'mig-groups2'];
+  async function resetEntries(){
+    need(); await chain;
+    for (;;) { let c; try { c = await Sync.call('GET', 'inbox', null, 8000); } catch (_) { break; } if (!c.items || !c.items.length) break; try { await Sync.call('POST', 'done', {ids:c.items.map(r => r.id)}); } catch (_) { break; } }
+    await raw(['inbox'], 'readwrite', s => { s('inbox').clear(); });
+    const keep = {}; for (const k of ['apiKey', 'model', 'backupEncrypt', 'backupPhotos']) if (SET[k] !== undefined) keep[k] = SET[k];
+    for (const k of Object.keys(SET)) delete SET[k]; Object.assign(SET, {lastBackup:null}, keep); S.canScan = !!SET.apiKey;
+    S.entries = new Map(); S.profile = normalizeProfile(defaultProfile()); blobUrls.forEach(u => URL.revokeObjectURL(u)); blobUrls.clear(); try { aiChat = []; aiLog = []; } catch (_) {}
+    await tx(['kv', 'entries', 'blobs'], 'readwrite', ([kv, es, bs]) => { es.clear(); bs.clear(); kv.clear(); kv.put(clean(SET), 'settings'); kv.put(clean(S.profile), 'profile'); kv.put(APP_VERSION, 'appVersion'); MIGS.forEach(k => kv.put(1, k)); });
+    try { Object.keys(localStorage).filter(k => k.startsWith('kb-') && !['kb-look', 'kb-intro', 'kb-version'].includes(k)).forEach(k => localStorage.removeItem(k)); } catch (_) {}
+  }
+  function askReset(box){
+    box.innerHTML = '<div class="confirm"><strong>Alle Einträge löschen?</strong><span class="note">Auch auf dem Pi. Das lässt sich nicht rückgängig machen. Mach vorher ein Backup, wenn du etwas davon noch brauchst.</span><label class="field"><span>Zur Sicherheit LÖSCHEN eintippen</span><input class="input" id="vr-inp" autocomplete="off" autocapitalize="characters" autocorrect="off"></label><div class="btnrow"><button type="button" class="btn danger small" id="vr-yes" disabled>Einträge löschen</button><button type="button" class="btn small" id="vr-no">Abbrechen</button></div></div>';
+    const i = box.querySelector('#vr-inp'), y = box.querySelector('#vr-yes'); i.oninput = () => { y.disabled = i.value.trim().toUpperCase() !== 'LÖSCHEN'; }; box.querySelector('#vr-no').onclick = () => { box.innerHTML = ''; };
+    y.onclick = async () => { y.disabled = true; try { await resetEntries(); closeSheet(); S.tab = 'uebersicht'; render(); toast('Alle Einträge gelöscht. Face ID, Notfall-Code und API-Schlüssel sind noch da.'); } catch (_) { toast('Das hat nicht geklappt. Bitte nochmal versuchen.'); y.disabled = false; } };
+  }
+
   /* ---------- Bon in den Vorrat ----------
      Verlässt den Tresor nur auf Tipp, und nur Geschäft, Datum, Artikel und Einzelpreise. Nie Summe, Konto, Notiz oder Foto. */
   const ls = (k, d) => { try { const v = localStorage.getItem('vorrat_' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } };
@@ -571,7 +592,7 @@ const Vault = (() => {
       });
   }
   return {
-    tx, openPanel, lock, idle: () => chain,
+    tx, openPanel, askReset, lock, idle: () => chain,
     async open(){ if (window.top !== window.self) { screen('<h1>Nicht hier</h1><p>Der Tresor öffnet sich nur direkt, nicht eingebettet in eine andere Seite.</p>'); return new Promise(() => {}); } if (!db) { db = await openDb(); meta = await readMeta(); } await (meta ? unlock() : noVault()); return db; }, pi:() => ({state:Sync.state, at:Sync.at})
   };
 })();

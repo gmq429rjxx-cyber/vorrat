@@ -5596,7 +5596,8 @@ function openSettings(){
       '<div class="field"><span>Neue Barcodes online nachschlagen (Open Food Facts)</span><div class="seg"><button aria-pressed="'+(cfg.off!==false)+'" onclick="setCfg(\'off\',true)">Ein</button><button aria-pressed="'+(cfg.off===false)+'" onclick="setCfg(\'off\',false)">Aus</button></div><p class="hint">Gesendet wird nur die Barcode-Nummer.</p></div>'+
       (isDemo() ? '' : '<button class="btn block" id="testBtn" onclick="testConn()">Verbindung testen</button><p class="hint" id="testOut"></p>')+
       '<p class="hint">Am iPhone: Teilen → „Zum Home-Bildschirm“. Offline-Modus: <b>'+swState+'</b></p>'+
-      '<button class="btn danger block" onclick="resetLocal()">Alle lokalen Daten löschen</button>';
+      (isDemo() || cfg.easy ? '' : '<section class="panel stack" style="gap:8px"><div class="sect" style="margin:0">Von vorne anfangen</div><p class="hint" style="margin:0">Löscht alle Produkte, Bestände, Barcodes, die Einkaufsliste, Preise und Verläufe in Grocy, für alle Handys. Der API-Schlüssel, eure Einstellungen, Lagerorte, Kategorien und Einheiten bleiben.</p><button class="btn danger block" onclick="askWipe()">Alle Einträge löschen</button></section>')+
+      '<button class="btn danger block" onclick="resetLocal()">Alle lokalen Daten löschen</button><p class="hint" style="text-align:center">Setzt nur dieses Handy ganz zurück, auch den API-Schlüssel. In Grocy bleibt alles.</p>';
   };
   openSheet('Einstellungen', '', {refresh:draw}); draw();
 }
@@ -5620,6 +5621,28 @@ function resetLocal(){
   if(!confirm('Alle lokalen Daten inkl. API-Schlüssel und offener Buchungen löschen? In Grocy bleibt alles erhalten.')) return;
   try{ Object.keys(localStorage).filter(k=>k.startsWith('vorrat_')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
   location.reload();
+}
+/* Alle Einträge löschen: Grocy entfernt mit einem Produkt auch Bestand, Verlauf, Barcodes und Listeneinträge. Grundeinrichtung und Schlüssel bleiben. */
+function askWipe(){
+  openSheet('Alle Einträge löschen', '<div id="wipeBox" class="stack"><p style="margin:0"><b>'+D.products.length+' Produkte</b> mit Bestand, Preisen und Verlauf, dazu '+D.shop.length+' Einträge auf der Einkaufsliste, werden endgültig gelöscht. Das gilt auch für die anderen Handys und lässt sich nicht rückgängig machen.</p><p class="hint" style="margin:0">Es bleiben: API-Schlüssel, Einstellungen, Lagerorte, Kategorien und Einheiten.</p>'+
+    '<label class="field"><span>Zur Sicherheit LÖSCHEN eintippen</span><input class="input" id="wipeInp" autocomplete="off" autocapitalize="characters" autocorrect="off" oninput="$(\'wipeGo\').disabled=this.value.trim().toUpperCase()!==\'LÖSCHEN\'"></label>'+
+    '<button class="btn dangerfill block" id="wipeGo" disabled onclick="wipeEntries()">Endgültig löschen</button><button class="btn block" onclick="openSettings()">Abbrechen</button></div>');
+}
+async function wipeEntries(){
+  if($('wipeInp').value.trim().toUpperCase()!=='LÖSCHEN') return; $('wipeGo').disabled = true;
+  for(let i=0; i<150 && syncing; i++) await new Promise(r=>setTimeout(r,200));
+  if(syncing){ toast('Grocy ist gerade beschäftigt – gleich nochmal'); $('wipeGo').disabled = false; return; }
+  syncing = true; let failed = 0; const say = t => { const b = $('wipeBox'); if(b) b.innerHTML = '<p style="margin:0;text-align:center"><b>'+esc(t)+'</b></p><p class="hint" style="text-align:center">Bitte offen lassen.</p>'; };
+  const del = async (table, l) => { for(const x of l){ try{ await api('/objects/'+table+'/'+x.id, 'DELETE'); }catch(e){ if(!e.grocy || e.status===401) throw e; failed++; } } };
+  try{
+    say('Hole die Liste …'); const [ps, sl, shops, tasks] = await Promise.all([api('/objects/products'), api('/objects/shopping_list'), api('/objects/shopping_locations'), api('/objects/tasks')]);
+    queue = []; ['bons','bonsDone','bonSkip','bonCount','cooked','recipeShop'].forEach(k => { try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }); lastDate = {}; saveLocal();   // erst wenn Grocy sicher erreichbar ist
+    for(let i=0; i<ps.length; i++){ say((i+1)+' von '+ps.length+' Produkten'); await del('products', [ps[i]]); }
+    say('Noch die Listen …'); const left = new Set(((await api('/objects/shopping_list'))||[]).map(x=>+x.id)); await del('shopping_list', sl.filter(x=>left.has(+x.id))); await del('shopping_locations', shops); await del('tasks', tasks.filter(t => String(t.name||'').startsWith(UNK)));
+    await loadAll(); online = true; lastSync = new Date().toISOString(); saveLocal(); closeSheet(); showTab('dash');
+    toast(failed || D.products.length ? 'Fast alles gelöscht, '+Math.max(failed, D.products.length)+' ließen sich nicht entfernen' : 'Alle Einträge gelöscht. Es kann neu losgehen.');
+  }catch(e){ closeSheet(); toast('Abgebrochen: '+(e.status===401 ? 'API-Schlüssel ungültig' : 'Verbindung verloren')+'. Einfach nochmal starten.'); }
+  finally{ syncing = false; renderAll(); if(!isDemo()) syncAll(); }
 }
 function applyTheme(){ if(cfg.color==='ruhig') delete document.documentElement.dataset.color; else document.documentElement.dataset.color = 'bunt';  if(cfg.theme==='auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = cfg.theme; }
 

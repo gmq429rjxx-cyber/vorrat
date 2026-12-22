@@ -63,6 +63,7 @@ function openSettings(){
     '<p class="note">Kategorien mit Buchungen lassen sich umbenennen, aber nicht löschen.</p></section>' +
     '<section class="panel"><h3>Beispieldaten</h3><p class="note">Drei Monate Beispiel-Buchungen, drei Konten und sechs Budgets. Alles ist als Beispiel markiert.</p><div class="btnrow">' + (hasEx ? '<button class="btn small danger" data-act="examples-remove">Beispieldaten entfernen</button>' : '<button class="btn small" data-act="examples-load">Beispieldaten laden</button>') + '</div></section>' +
     '<p class="note" style="text-align:center;margin:0">Mike Version ' + APP_VERSION + '</p><div class="btnrow" style="justify-content:center"><button class="btn small" id="s-upd">Nach Update suchen</button></div>' +
+    '<section class="panel"><h3>Einträge löschen</h3><p class="note">Entfernt Buchungen, Konten, Karten, Budgets, Ziele, Personen, eigene Kategorien und Belegfotos. Face ID, Notfall-Code, API-Key und Aussehen bleiben.</p><div class="btnrow"><button class="btn small danger" id="s-reset">Alle Einträge löschen</button></div><div id="s-reset-c"></div></section>' +
     '<section class="panel"><h3>Alles löschen</h3><p class="note">Entfernt alle Buchungen, Konten, Budgets, Belegfotos und den API-Key von diesem iPhone.</p><div class="btnrow"><button class="btn small danger" id="s-wipe">Alle Daten löschen</button></div><div id="s-wipe-c"></div></section>',
     root => {
       root.querySelectorAll('input[data-cat]').forEach(inp => inp.addEventListener('change', () => {
@@ -113,6 +114,7 @@ function openSettings(){
         $('#s-snap-go', root).onclick = () => openSnapshotRestore(s0); }).catch(() => {});
       const ph = $('#s-photos', root); if (ph) { ph.onchange = () => { SET.backupPhotos = ph.checked; saveSettings(); }; blobStats().then(b => { const z = $('#s-photos-size', root); if (z && b.n) { const mb = b.bytes / 1048576 * 1.37; z.textContent = '(' + b.n + (b.n === 1 ? ' Foto' : ' Fotos') + ', ca. ' + (mb < 0.1 ? '< 0,1' : mb.toFixed(1).replace('.', ',')) + ' MB)'; } }); }
       $('#s-upd', root).onclick = async () => { lastCheck = 0; await checkUpdate(); if (S.updateReady) { closeSheet(); toast('Update ' + S.updateReady + ' bereit'); } else toast('Du hast die neueste Version.'); };
+      $('#s-reset', root).onclick = () => Vault.askReset($('#s-reset-c', root));
       $('#s-wipe', root).onclick = () => {
         $('#s-wipe-c', root).innerHTML = '<div class="confirm"><strong>Wirklich alles löschen?</strong><span class="note">Das lässt sich nicht rückgängig machen. Mach vorher ein Backup.</span><div class="btnrow"><button type="button" class="btn danger small" id="s-wipe-yes">Ja, alles löschen</button><button type="button" class="btn small" id="s-wipe-no">Abbrechen</button></div></div>';
         $('#s-wipe-no', root).onclick = () => { $('#s-wipe-c', root).innerHTML = ''; };

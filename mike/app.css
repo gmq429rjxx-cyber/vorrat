@@ -695,3 +695,8 @@ td .isel{min-height:40px}
 .v-on .tabbar,.v-on .v-test{visibility:hidden}
 .v-cover::after{content:"";position:fixed;inset:0;z-index:190;background:var(--bg)}
 .v-test{position:relative;z-index:1;text-align:center;font-size:12px;font-weight:600;padding:4px 12px;background:#F2C14E;color:#2A1D00}
+.v-hint{font-size:13px;opacity:.7;min-height:1em}.v-err.v-good{color:var(--good,#2F9E63);font-weight:600}
+.v-seg{display:grid;width:100%}.v-form{display:flex;flex-direction:column;gap:14px;text-align:left}.v-form .field{text-align:left}.v-amt{font-size:26px!important;font-weight:700;min-height:58px!important}.v-txt{padding:12px!important;min-height:96px!important;resize:none;font-family:inherit}
+.v-file{position:relative;min-height:84px!important;border-style:dashed}
+.v-item b{font-size:17px}.v-item p{margin:2px 0 0}.v-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.v-form .v-err{text-align:center;margin:-4px 0}

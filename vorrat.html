@@ -285,6 +285,7 @@ input[type="date"].input::-webkit-date-and-time-value{text-align:left;margin:0}
 .ingi.ok{background:var(--ok-soft);color:var(--ok)}.ingi.warn{background:var(--warn-soft);color:var(--warn)}.ingi.bad{background:var(--bad-soft);color:var(--bad)}.ingi.mute{background:var(--surface-2);color:var(--muted)}
 .ing .row-sub,.ing .row-title{white-space:normal}
 .ing.tap{cursor:pointer}.ing.tap:active{background:var(--surface-2)}
+.ing .row-amt small{display:block;font-size:var(--t-s);color:var(--muted);text-align:right}
 .ingadd{flex:none;width:36px;height:36px;margin-right:-4px;border-radius:50%;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);display:grid;place-items:center;padding:0}.ingadd svg{width:18px;height:18px}
 .ingadd[aria-pressed="true"]{background:var(--ok);border-color:var(--ok);color:#fff}:root[data-theme="dark"] .ingadd[aria-pressed="true"]{color:#0C0C0E}
 .onlist{color:var(--ok);font-weight:600}
@@ -1384,16 +1385,27 @@ function itemKey(label){
   return {base:singular(name), strict:strict ? strict[0] : '', flex:flex ? flex[0] : ''};
 }
 function sameItem(a, b){ const x = itemKey(a), y = itemKey(b); return x.base===y.base && x.strict===y.strict && (x.flex===y.flex || !x.flex || !y.flex); }
+/* Übliches Stückgewicht in g aus den Rezepten, 0 = keines */
+const wCache = {};
+function pieceW(label){
+  const b = itemKey(label).base; if(b in wCache) return wCache[b];
+  let w = 0; for(const r of RECIPES){ const i = r.ing.find(i => i.w && itemKey(i.label).base===b); if(i){ w = i.w; break; } }
+  return wCache[b] = w;
+}
+/* Mengen immer als Gewicht – außer bei Dingen, die niemand abwiegt */
+const BY_PIECE = /^(eier|semmel|brot|toast|burger|hot-dog|fladen|tortilla|baguette|beilage|käsekrainer|oblate|vanillezucker|backpulver|trockengerm|häuptelsalat|römersalat|salat)/;
+const byWeight = label => !BY_PIECE.test(itemKey(label).base) && pieceW(label) > 0;
+const caPieces = (label, g) => byWeight(label) ? 'ca. '+Math.max(1, Math.round(g/pieceW(label)))+' Stk.' : '';
 /* Stück ↔ Gramm über das übliche Stückgewicht aus den Rezepten; null = nicht umrechenbar */
 function convAmt(label, amt, from, to){
   if(from===to) return amt;
-  const b = itemKey(label).base; let w = 0;
-  for(const r of RECIPES){ const i = r.ing.find(i => i.w && itemKey(i.label).base===b); if(i){ w = i.w; break; } }
+  const w = pieceW(label);
   return !w ? null : from==='Stk' && to==='g' ? amt*w : from==='g' && to==='Stk' ? amt/w : null;
 }
 /* Doppelte offene Einträge zusammenlegen (nur Freitext, Abgehaktes bleibt unberührt) */
 function mergeShop(){
-  const open = D.shop.filter(i => !i.done && !i.product_id && i.note); let n = 0;
+  const open = D.shop.filter(i => !i.done && !i.product_id && i.note); let n = 0, conv = 0;
+  open.forEach(i => { const np = noteParts(i.note); if(np && np.unit==='Stk' && byWeight(np.label)){ enqueue({type:'shopNote', id:i.id, note:noteText(np.label, convAmt(np.label, np.base, 'Stk', 'g'), 'g')}, true); conv++; } });
   for(let a=0;a<open.length;a++) for(let b=a+1;b<open.length;b++){
     const A = open[a], B = open[b]; if(!A || !B || !sameItem(shopName(A), shopName(B))) continue;
     const pa = noteParts(A.note), pb = noteParts(B.note); let note = A.note;
@@ -1402,10 +1414,11 @@ function mergeShop(){
     if(note !== A.note) enqueue({type:'shopNote', id:A.id, note}, true);
     enqueue({type:'shopDelete', id:B.id}, true); open[b] = null; n++;
   }
+  if(conv && !n) renderAll();
   if(n){ renderAll(); toast(n===1 ? 'Doppelten Eintrag zusammengelegt' : n+' doppelte Einträge zusammengelegt'); }
 }
 /* Gekauft werden ganze Stück */
-const buyQty = np => np.unit==='Stk' ? fmtDec(Math.ceil(np.base - 0.001), 0)+' Stk.' : fmtBase(np.base, np.unit);
+const buyQty = np => np.unit==='Stk' ? fmtDec(Math.ceil(np.base - 0.001), 0)+' Stk.' : fmtBase(np.base, np.unit)+(np.unit==='g' && caPieces(np.label, np.base) ? ' · '+caPieces(np.label, np.base) : '');
 function shopName(i){ if(i.product_id) return pname(i.product_id); const np = noteParts(i.note); return np ? np.label : i.note; }
 function shopQty(i){
   const p = i.product_id && prod(i.product_id);
@@ -5095,7 +5108,7 @@ function fmtAmt(a, unit){
   if(unit==='Stk') return txt+' Stk.';
   return txt+' '+(n > 1 ? (UNIT_PL[unit]||unit) : unit);
 }
-function fmtNeed(row, x){ const a = row.amt; return a ? fmtAmt(a, row.ing.unit) : ''; }
+function fmtNeed(row, x){ const a = row.amt; if(!a) return ''; if(row.ing.unit==='Stk' && byWeight(row.ing.label)) return fmtAmt(convAmt(row.ing.label, a, 'Stk', 'g'), 'g')+'<small>'+fmtAmt(a, 'Stk')+'</small>'; return fmtAmt(a, row.ing.unit); }
 /* Mengen in Schritten wie {150 ml} auf die Portionen umrechnen */
 function scaleStep(text){
   const f = cookFactor();
@@ -5185,7 +5198,8 @@ function addRow(id, row){
     const need = isNone(p) ? null : needIn(p, row.ing, row.amt), have = row.take.reduce((s,t)=>s+t.amount,0);
     enqueue({type:'shopAdd', tmp, pid:p.id, amount:need===null || !p.size ? 1 : Math.max(1, Math.ceil((need-have)/p.size - 0.001))}, true); return true;
   }
-  const unit = row.ing.unit, amt = Math.round(row.amt*100)/100, sized = !row.ing.basic && amt > 0 && ['g','ml','Stk'].includes(unit), ex = rowItem(row);
+  let unit = row.ing.unit, amt = Math.round(row.amt*100)/100; if(unit==='Stk' && byWeight(row.ing.label)){ amt = convAmt(row.ing.label, amt, 'Stk', 'g'); unit = 'g'; }
+  const sized = !row.ing.basic && amt > 0 && ['g','ml','Stk'].includes(unit), ex = rowItem(row);
   if(ex){ const np = noteParts(ex.note); if(!np || !sized) return false; const add = convAmt(row.ing.label, amt, unit, np.unit); if(add===null) return false; setShopNote(ex, noteText(np.label, np.base + add/ex.amount, np.unit)); }
   else enqueue({type:'shopAdd', tmp, pid:null, note:sized ? noteText(row.ing.label, amt, unit) : row.ing.label, amount:1}, true);   // Gewürze & Co. ohne Menge: man kauft ein Glas, keinen Teelöffel
   const m = LS.get('recipeShop', {}); m[rowKey(id, row)] = sized ? {a:amt, u:unit} : 0; LS.set('recipeShop', m); return true;
@@ -5194,7 +5208,7 @@ function dropRow(id, row){
   const i = rowItem(row); if(!i) return;
   const m = LS.get('recipeShop', {}), k = rowKey(id, row), np = !i.product_id && noteParts(i.note), had = m[k] && typeof m[k]==='object' ? m[k] : {a:m[k]||0, u:np ? np.unit : ''}, rest = np ? np.base - (convAmt(np.label, had.a, had.u, np.unit)||0)/i.amount : 0;
   delete m[k]; LS.set('recipeShop', m);
-  if(np && rest > 0.02) setShopNote(i, noteText(np.label, rest, np.unit)); else enqueue({type:'shopDelete', id:i.id}, true);
+  if(np && rest > (np.unit==='Stk' ? 0.02 : 6)) setShopNote(i, noteText(np.label, rest, np.unit)); else enqueue({type:'shopDelete', id:i.id}, true);
 }
 function toggleIng(id, k){
   const x = cookPlans().find(y => y.r.id===id), row = x && x.rows[k]; if(!row) return;

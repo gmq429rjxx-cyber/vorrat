@@ -5,6 +5,13 @@
    Er liegt nur verpackt vor: einmal für Face ID (Passkey mit PRF), einmal für den Notfall-Code.
    Offen existiert er nur im Arbeitsspeicher dieser Seite und lässt sich nicht auslesen.
    ================================================================= */
+/* Beträge im Freitext richtig lesen: „1.500 Miete“ sind tausendfünfhundert, und bei „Lidl 3x Milch 4,50“ zählt die Zahl mit Komma oder Euro */
+function mikeNum(text){
+  let t = String(text || '').replace(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+)(?![\d.])/g, m => m.replace(/\./g, ''));
+  const m = t.match(/(?<![\d.,])(?:€\s*\d{1,6}(?:,\d{1,2})?|\d{1,6}(?:[.,]\d{1,2})?\s*(?:€|euro?\b))/i) || t.match(/(?<![\d.,])\d{1,6},\d{1,2}(?![\d.])/);
+  if (m && /\d/.test(t.slice(0, m.index))) t = m[0] + ' ' + t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length);
+  return t;
+}
 const Vault = (() => {
   const DB = 'mike-tresor', te = new TextEncoder(), td = new TextDecoder(), sub = crypto.subtle;
   const rnd = n => crypto.getRandomValues(new Uint8Array(n));
@@ -32,7 +39,7 @@ const Vault = (() => {
   const aad = (store, id) => te.encode('mike/1/' + store + '/' + id);   // bindet jeden Datensatz an seinen Platz: Vertauschen fällt auf
   const isBlob = v => typeof Blob !== 'undefined' && v instanceof Blob;
   async function pack(v){                                              // Form: 4 Byte Länge | Kopf (JSON) | Inhalt
-    const blob = isBlob(v.blob), head = te.encode(JSON.stringify(blob ? {b:1, t:v.blob.type} : {})), body = blob ? new Uint8Array(await v.blob.arrayBuffer()) : v.json;
+    const blob = isBlob(v.blob), head = te.encode(JSON.stringify(Object.assign({m:v.m || Date.now()}, v.gone ? {x:1} : {}, blob ? {b:1, t:v.blob.type} : {}))), body = v.gone ? new Uint8Array(0) : blob ? new Uint8Array(await v.blob.arrayBuffer()) : v.json;
     const u = new Uint8Array(4 + head.length + body.length); new DataView(u.buffer).setUint32(0, head.length); u.set(head, 4); u.set(body, 4 + head.length); return u;
   }
   function unpack(buf){
@@ -41,6 +48,8 @@ const Vault = (() => {
   }
   async function seal(store, id, v){ const iv = rnd(12); return {iv, ct:await sub.encrypt({name:'AES-GCM', iv, additionalData:aad(store, id)}, need(), await pack(v))}; }
   async function open1(store, id, r){ return r === undefined ? undefined : unpack(await sub.decrypt({name:'AES-GCM', iv:r.iv, additionalData:aad(store, id)}, need(), r.ct)); }
+  /* Kopf eines Datensatzes: m = Zeitpunkt der Änderung, x = gelöscht. Wirft, wenn er nicht mit diesem Tresor verschlossen wurde. */
+  async function peek(store, id, r){ const u = new Uint8Array(await sub.decrypt({name:'AES-GCM', iv:r.iv, additionalData:aad(store, id)}, need(), r.ct)); return JSON.parse(td.decode(u.subarray(4, 4 + new DataView(u.buffer).getUint32(0)))); }
   function need(){ if (!key) throw new Error('Tresor ist gesperrt'); return key; }
 
   /* Ersatz für den direkten Datenbankzugriff, gleiche Aufrufe wie bisher.
@@ -57,7 +66,7 @@ const Vault = (() => {
       const job = chain.then(async () => {
         const enc = await Promise.all(ops.map(o => o.v ? seal(o.n, o.id, o.v) : null));
         await raw(names.concat('sync'), 'readwrite', s => {              // Änderung und Vormerkung für den Pi gemeinsam: es geht nie eine davon verloren
-          const mark = (n, id) => s('sync').put(newItemId(), n + '/' + id);
+          const mark = (n, id) => s('sync').put(stamp(), n + '/' + id);
           ops.forEach((o, i) => { const st = s(o.n);
             if (o.clear) { st.getAllKeys().onsuccess = ev => ev.target.result.forEach(id => mark(o.n, id)); st.clear(); return; }
             if (o.del) st.delete(o.id); else if (o.n === 'entries') st.put(Object.assign({id:o.id}, enc[i])); else st.put(enc[i], o.id);
@@ -72,7 +81,11 @@ const Vault = (() => {
     return chain.then(async () => {
       if (!out || !q.includes(out)) return undefined;
       const r = await raw(names, 'readonly', s => out.all ? s(out.n).getAll() : s(out.n).get(out.k));
-      return out.all ? Promise.all(r.map(x => open1(out.n, x.id, x))) : open1(out.n, out.k, r);
+      if (!out.all) return open1(out.n, out.k, r);
+      /* Ein einzelner beschädigter Datensatz darf nicht alles andere mitreißen */
+      const l = await Promise.allSettled(r.map(x => open1(out.n, x.id, x))), good = l.filter(x => x.status === 'fulfilled').map(x => x.value), lost = l.length - good.length;
+      if (lost) { if (!good.length) throw new Error('nichts lesbar'); setTimeout(() => toast(lost === 1 ? '1 Buchung ist beschädigt und fehlt in der Anzeige' : lost + ' Buchungen sind beschädigt und fehlen in der Anzeige'), 1500); }
+      return good;
     });
   }
 
@@ -130,7 +143,10 @@ const Vault = (() => {
   const enc64 = v => v instanceof ArrayBuffer || ArrayBuffer.isView(v) ? {$b:b64(v)} : Array.isArray(v) ? v.map(enc64) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc64(x)])) : v;
   const dec64 = v => v && typeof v === 'object' ? (typeof v.$b === 'string' ? un64(v.$b) : Array.isArray(v) ? v.map(dec64) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, dec64(x)]))) : v;
   const splitKey = k => { const i = k.indexOf('/'); return [k.slice(0, i), k.slice(i + 1)]; };
+  const stamp = () => Date.now().toString(36) + '-' + newItemId();                    // Vormerkung: Zeitpunkt und Zufall
+  const STORES = ['kv', 'entries', 'blobs'];
   const Sync = {
+    broken:0,
     state:'aus', at:0, _t:null, _run:null, _again:false,
     async call(method, path, body, ms){
       const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 60000);
@@ -144,16 +160,27 @@ const Vault = (() => {
     info(){ return raw(['meta'], 'readonly', s => s('meta').get('sync')); },
     save(o){ return raw(['meta'], 'readwrite', s => { s('meta').put(o, 'sync'); }); },
     pending(){ return raw(['sync'], 'readonly', s => s('sync').count()); },
-    markAll(){ return raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const n of ['kv', 'entries', 'blobs']) s(n).getAllKeys().onsuccess = ev => ev.target.result.forEach(id => s('sync').put(newItemId(), n + '/' + id)); }); },
+    markAll(){ return raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const n of ['kv', 'entries', 'blobs']) s(n).getAllKeys().onsuccess = ev => ev.target.result.forEach(id => s('sync').put(stamp(), n + '/' + id)); }); },
     /* Übernimmt, was der Pi Neues hat. Hier noch nicht gelieferte Änderungen gewinnen. Abbruch mittendrin ist unschädlich, es geht an derselben Stelle weiter. */
     async pull(i, step, seen){
       let since = i.rev, after = i.after || '', n = 0;
       for (;;) {
         const c = await this.call('GET', 'changes?since=' + since + '&after=' + encodeURIComponent(after));
-        const got = c.items.map(x => { const [st, id] = splitKey(x.k); return {k:x.k, st, id, v:x.del ? null : {iv:un64(x.iv), ct:un64(x.ct).buffer}}; });
-        await raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const g of got) { const q = s('sync').getKey(g.k); q.onsuccess = () => { if (q.result !== undefined) return; const o = s(g.st); if (!g.v) o.delete(g.id); else if (g.st === 'entries') o.put(Object.assign({id:g.id}, g.v)); else o.put(g.v, g.id); }; } });
         if (c.epoch !== i.epoch) throw Object.assign(new Error('neu begonnen'), {again:true});
-        if (seen) got.forEach(g => seen.add(g.k)); n += got.length; if (step) step(n);
+        /* Erst prüfen, dann übernehmen: Was sich nicht öffnen lässt oder älter ist als hier, ersetzt nie etwas Gutes. Stattdessen bekommt der Pi die Fassung von hier zurück. */
+        const got = [], heal = [];
+        for (const x of c.items) {
+          const [st, id] = splitKey(String(x.k)); if (!STORES.includes(st) || !id) continue; if (seen) seen.add(x.k);
+          const v = x.iv && x.ct ? {iv:un64(x.iv), ct:un64(x.ct).buffer} : null; if (!v) continue;                                   // Löschung ohne Siegel: nicht glauben
+          const mine = await raw([st], 'readonly', s => s(st).get(id)); if (mine && b64(mine.iv) === x.iv) continue;
+          let h; try { h = await peek(st, id, v); } catch (_) { this.broken++; if (mine) heal.push(x.k); continue; }
+          if (!!x.del !== !!h.x) { this.broken++; continue; }
+          if (mine) { let o = {}; try { o = await peek(st, id, mine); } catch (_) {} if ((o.m || 0) > (h.m || 0)) { heal.push(x.k); continue; } } else if (h.x) continue;
+          got.push({k:x.k, st, id, v:h.x ? null : v});
+        }
+        if (heal.length) await raw(['sync'], 'readwrite', s => { for (const k of heal) { const q = s('sync').getKey(k); q.onsuccess = () => { if (q.result === undefined) s('sync').put(stamp(), k); }; } });
+        await raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const g of got) { const q = s('sync').getKey(g.k); q.onsuccess = () => { if (q.result !== undefined) return; const o = s(g.st); if (!g.v) o.delete(g.id); else if (g.st === 'entries') o.put(Object.assign({id:g.id}, g.v)); else o.put(g.v, g.id); }; } });
+        n += got.length; if (step) step(n);
         if (!c.more) { i.rev = c.rev; i.after = ''; await this.save(i); return n; }
         [since, after] = c.last; Object.assign(i, {rev:since, after}); if (!seen) await this.save(i);
       }
@@ -163,7 +190,7 @@ const Vault = (() => {
         const marks = await new Promise((res, rej) => { const t = db.transaction('sync'), st = t.objectStore('sync'), a = st.getAllKeys(null, 400), b = st.getAll(null, 400); t.oncomplete = () => res(a.result.map((k, x) => [k, b.result[x]])); t.onerror = () => rej(t.error); });
         if (!marks.length) return; const items = [], used = []; let size = 0;
         for (const [k, nonce] of marks) {
-          const [n, id] = splitKey(k), r = await raw([n], 'readonly', s => s(n).get(id)); const it = r === undefined ? {k, del:1} : {k, iv:b64(r.iv), ct:b64(r.ct)};
+          const [n, id] = splitKey(k), r = await raw([n], 'readonly', s => s(n).get(id)); const it = r === undefined ? await (async () => { const z = await seal(n, id, {gone:true, m:parseInt(nonce, 36) || Date.now()}); return {k, del:1, iv:b64(z.iv), ct:b64(z.ct)}; })() : {k, iv:b64(r.iv), ct:b64(r.ct)};
           if (items.length && size + (it.ct || '').length > 8e6) break; items.push(it); used.push([k, nonce]); size += (it.ct || '').length;
         }
         let r; try { r = await this.call('POST', 'push', {base:i.rev, epoch:i.epoch, items}); }
@@ -177,7 +204,7 @@ const Vault = (() => {
     /* Erster Kontakt oder neu begonnener Bestand: beide Seiten zusammenführen. Im Zweifel bleibt etwas doppelt erhalten, nie verschwindet etwas. */
     async merge(i){
       const seen = new Set(), n = await this.pull(i, null, seen);
-      await raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const st of ['kv', 'entries', 'blobs']) s(st).getAllKeys().onsuccess = ev => ev.target.result.forEach(id => { if (!seen.has(st + '/' + id)) s('sync').put(newItemId(), st + '/' + id); }); });
+      await raw(['kv', 'entries', 'blobs', 'sync'], 'readwrite', s => { for (const st of ['kv', 'entries', 'blobs']) s(st).getAllKeys().onsuccess = ev => ev.target.result.forEach(id => { if (!seen.has(st + '/' + id)) s('sync').put(stamp(), st + '/' + id); }); });
       return n;
     },
     async once(){
@@ -199,7 +226,7 @@ const Vault = (() => {
     run(){ if (!key) return Promise.resolve(); if (this._run) { this._again = true; return this._run; } let tries = 0; this._run = (async () => { do { this._again = false; await this.once(); } while (this._again && ++tries < 8); })().catch(() => { this.state = 'fehler'; }).then(() => { this._run = null; this.show(); }); return this._run; },
     kick(){ if (!key) return; clearTimeout(this._t); this._t = setTimeout(() => this.run(), 700); },
     text(n){ const z = this.at ? new Date(this.at).toLocaleTimeString('de-AT', {hour:'2-digit', minute:'2-digit'}) : '';
-      return this.state === 'ok' ? (n ? n + ' Änderungen werden übertragen …' : '✓ Alles auch auf dem Pi, zuletzt ' + z) : this.state === 'fremd' ? 'Auf dem Pi liegt ein anderer Tresor. Hier wird nichts überschrieben.' : this.state === 'voll' ? 'Der Pi hat keinen Platz mehr. Hier am Handy ist alles sicher.' : this.state === 'kaputt' ? 'Der Stand auf dem Pi ist beschädigt und wird nicht übernommen. Hier am Handy ist alles in Ordnung.' : this.state === 'fehler' ? 'Der Pi meldet einen Fehler. Hier am Handy ist alles sicher.' : this.state === 'aus' ? 'Wird geprüft …' : 'Der Pi ist gerade nicht erreichbar' + (n ? ', ' + n + (n === 1 ? ' Änderung wartet.' : ' Änderungen warten.') : '.') + ' Hier geht alles normal weiter.'; },
+      return this.state === 'ok' ? (n ? n + ' Änderungen werden übertragen …' : '✓ Alles auch auf dem Pi, zuletzt ' + z + (this.broken ? '. ' + this.broken + (this.broken === 1 ? ' beschädigter Datensatz' : ' beschädigte Datensätze') + ' vom Pi abgewiesen, hier ist alles in Ordnung' : '')) : this.state === 'fremd' ? 'Auf dem Pi liegt ein anderer Tresor. Hier wird nichts überschrieben.' : this.state === 'voll' ? 'Der Pi hat keinen Platz mehr. Hier am Handy ist alles sicher.' : this.state === 'kaputt' ? 'Der Stand auf dem Pi ist beschädigt und wird nicht übernommen. Hier am Handy ist alles in Ordnung.' : this.state === 'fehler' ? 'Der Pi meldet einen Fehler. Hier am Handy ist alles sicher.' : this.state === 'aus' ? 'Wird geprüft …' : 'Der Pi ist gerade nicht erreichbar' + (n ? ', ' + n + (n === 1 ? ' Änderung wartet.' : ' Änderungen warten.') : '.') + ' Hier geht alles normal weiter.'; },
     async show(){ const e = document.getElementById('vp-pi'); if (e) e.textContent = this.text(await this.pending());
       const sh = document.getElementById('sheet'); if (this.foreign && S.ready && (!sh || sh.hidden)) { this.foreign = false; await refresh(); } }
   };
@@ -253,13 +280,13 @@ const Vault = (() => {
   /* Eigenes Handy: Einwürfe vom Pi holen, hier sichern, erst dann dort löschen */
   async function fetchDrops(){
     if (!key || Sync.state === 'fremd') return;
-    try { for (;;) { const c = await Sync.call('GET', 'inbox'); if (!c.items.length) return; const l = c.items.map(dec64); await raw(['inbox'], 'readwrite', s => { for (const r of l) s('inbox').put(Object.assign(r, {remote:1})); }); await Sync.call('POST', 'done', {ids:l.map(r => r.id)}); if (!c.more) return; } } catch (_) {}
+    try { for (;;) { const c = await Sync.call('GET', 'inbox'); if (!c.items.length) return; const l = c.items.map(dec64).filter(r => r && /^[A-Za-z0-9_-]{8,64}$/.test(r.id) && r.head && r.eph instanceof Uint8Array); if (!l.length) return; await raw(['inbox'], 'readwrite', s => { for (const r of l) s('inbox').put(Object.assign(r, {remote:1})); }); await Sync.call('POST', 'done', {ids:l.map(r => r.id)}); if (!c.more) return; } } catch (_) {}
   }
   const boxCount = () => raw(['inbox'], 'readonly', s => s('inbox').count());
   async function boxRead(){
     const out = [];
     for (const r of await raw(['inbox'], 'readonly', s => s('inbox').getAll())) {
-      try { const k = await boxKey(boxPriv, r.eph, r.eph, meta.box.pub), part = async (n, p) => unpack(await sub.decrypt({name:'AES-GCM', iv:p.iv, additionalData:aad('inbox-' + n, r.id)}, k, p.ct)); out.push(Object.assign({id:r.id, remote:r.remote, file:r.file ? () => part('file', r.file) : null}, tidy(await part('head', r.head)))); }
+      try { const k = await boxKey(boxPriv, r.eph, r.eph, meta.box.pub), part = async (n, p) => unpack(await sub.decrypt({name:'AES-GCM', iv:p.iv, additionalData:aad('inbox-' + n, r.id)}, k, p.ct)); out.push(Object.assign({id:r.id, remote:r.remote, file:r.file ? async () => { const f = await part('file', r.file); return /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf)$/.test(f.type) ? f : new Blob([f], {type:'image/jpeg'}); } : null}, tidy(await part('head', r.head)))); }
       catch (_) { out.push({id:r.id, kind:'kaputt', at:''}); }
     }
     return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
@@ -458,7 +485,7 @@ const Vault = (() => {
     const list = await boxRead(); if (!list.length) { if (!quiet) toast('Der Briefkasten ist leer'); return; }
     hookSave();
     const head = it => { const p = toBooking(it); return p ? '<b>' + (p.type === 'income' ? 'Einnahme ' : 'Ausgabe ') + money(p.amount) + '</b><p class="note">' + esc([p.merchant, catById(p.catId).name, DAYL.format(parseISO(p.date)), (cardById(p.cardId) || {}).name].filter(Boolean).join(' · ')) + '</p>' + (it.kind === 'text' ? '<p class="note">„' + esc(it.text) + '“</p>' : p.note ? '<p class="note">' + esc(p.note) + '</p>' : '')
-      : it.kind === 'bon' ? '<b>Bon</b><p class="note">' + esc([it.note, 'eingeworfen ' + new Date(it.at).toLocaleString('de-AT', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})].filter(Boolean).join(' · ')) + '</p><div class="v-bon" data-bon="' + it.id + '"></div>'
+      : it.kind === 'bon' ? '<b>Bon</b><p class="note">' + esc([it.note, 'eingeworfen ' + new Date(it.at).toLocaleString('de-AT', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})].filter(Boolean).join(' · ')) + '</p><div class="v-bon" data-bon="' + esc(it.id) + '"></div>'
       : it.kind === 'text' ? '<b>Nachricht</b><p class="note">„' + esc(it.text) + '“</p>' : '<b>Nicht lesbar</b><p class="note">Dieser Einwurf ist beschädigt.</p>'; };
     openSheet('Briefkasten', '<p class="note">' + (list.length === 1 ? '1 Einwurf' : list.length + ' Einwürfe') + '. Gebucht wird erst, wenn du bestätigst.</p>' + list.map((it, i) => '<div class="panel v-item" data-i="' + i + '">' + head(it) + (it.remote ? '<p class="note">📮 vom anderen Handy</p>' : '') + '<div class="v-acts">' + (toBooking(it) ? '<button type="button" class="btn small primary" data-a="ok">Buchen</button><button type="button" class="btn small" data-a="edit">Ändern</button>' : it.kind === 'bon' ? '<button type="button" class="btn small primary" data-a="bon">Bon prüfen</button><button type="button" class="btn small" data-a="hand">Von Hand</button>' : it.kind === 'text' ? '<button type="button" class="btn small primary" data-a="done">Erledigt</button>' : '') + (it.kind === 'text' && !toBooking(it) ? '' : '<button type="button" class="btn small" data-a="del">Verwerfen</button>') + '</div></div>').join(''),
       root => {
@@ -506,6 +533,6 @@ const Vault = (() => {
   }
   return {
     tx, openPanel, lock, idle: () => chain,
-    async open(){ if (!db) { db = await openDb(); meta = await readMeta(); } await (meta ? unlock() : noVault()); return db; }, pi:() => ({state:Sync.state, at:Sync.at})
+    async open(){ if (window.top !== window.self) { screen('<h1>Nicht hier</h1><p>Der Tresor öffnet sich nur direkt, nicht eingebettet in eine andere Seite.</p>'); return new Promise(() => {}); } if (!db) { db = await openDb(); meta = await readMeta(); } await (meta ? unlock() : noVault()); return db; }, pi:() => ({state:Sync.state, at:Sync.at})
   };
 })();

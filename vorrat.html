@@ -2,6 +2,7 @@
 <html lang="de-AT">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://images.openfoodfacts.org https://images.openfoodfacts.net https://static.openfoodfacts.org; connect-src 'self' https://world.openfoodfacts.org http://localhost:*; media-src 'self' blob:; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Vorrat</title>
 <meta name="referrer" content="no-referrer">
@@ -505,6 +506,8 @@ function saveLocal(){ LS.set(DKEY(), D); LS.set('queue', queue); LS.set('lastSyn
 /* ---------- Hilfen ---------- */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* Text als Argument in einem onclick: erst für JavaScript, dann für HTML entschärfen */
+const jsArg = s => esc("'"+String(s ?? '').replace(/[^\w .:,-]/g, c => '\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))+"'");
 const prod = id => D.products.find(p => p.id===id);
 const pname = id => (prod(id) || {}).name || ('Produkt #'+id);
 const fmtDec = (n, max) => (+n||0).toLocaleString('de-AT',{maximumFractionDigits:max});
@@ -803,12 +806,30 @@ function computeVol(X){
    ================================================================= */
 async function api(path, method='GET', body){
   if(!cfg.key){ const e=new Error('Kein API-Schlüssel'); e.status=0; e.config=true; throw e; }
-  const r = await fetch((cfg.base||'').replace(/\/$/,'') + '/api' + path, {
+  const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(), 25000);      // hängt die Verbindung, nicht ewig blockieren
+  try{
+  const r = await fetch((/^http:\/\/localhost:\d+$/.test(cfg.base||'') ? cfg.base : '') + '/api' + path, {      // immer dieselbe Adresse wie die App, der Schlüssel geht nirgends sonst hin
     method, headers:{'GROCY-API-KEY':cfg.key,'Content-Type':'application/json','Accept':'application/json'},
-    body: body===undefined ? undefined : JSON.stringify(body)
+    body: body===undefined ? undefined : JSON.stringify(body), signal:ctl.signal
   });
-  if(!r.ok){ let m=''; try{ m=(await r.json()).error_message; }catch(e){} const e=new Error(m || 'Fehler '+r.status); e.status=r.status; throw e; }
+  if(!r.ok){ let m=''; try{ m=(await r.json()).error_message; }catch(e){} const e=new Error(m || 'Fehler '+r.status); e.status=r.status; e.grocy=!!m; throw e; }   // grocy: Die Antwort kommt wirklich von Grocy, nicht von etwas dazwischen
   const txt = await r.text(); return txt ? JSON.parse(txt) : null;
+  }finally{ clearTimeout(timer); }
+}
+/* Doppelt buchen verhindern: Geht nur die Antwort verloren (Funkloch, App zu), hat Grocy trotzdem gebucht.
+   Darum vor dem Senden die letzte Nummer merken und beim zweiten Versuch nachsehen, ob die Buchung schon da ist. */
+const OPS = {add:['stock_log','purchase'], addBarcode:['stock_log','purchase'], consume:['stock_log','consume'], consumeBarcode:['stock_log','consume'], open:['stock_log','product-opened'], shopAdd:['shopping_list'], unknown:['tasks']};
+const lastRows = (table, n) => api('/objects/'+table+'?order=id:desc&limit='+n);
+async function markSent(op){ const t = OPS[op.type]; if(!t) return; const l = await lastRows(t[0], 1); op.sent = Math.max(0, ...(l||[]).map(x => +x.id||0)); saveLocal(); }
+async function alreadyBooked(op){
+  const t = OPS[op.type]; if(!t || op.sent==null) return false;
+  const l = ((await lastRows(t[0], 100))||[]).filter(x => +x.id > op.sent);
+  if(op.type==='unknown') return l.some(x => x.name===UNK+op.code && x.description===op.dir+'|'+op.name);
+  if(op.type==='shopAdd') return l.some(x => op.pid ? +x.product_id===op.pid : !x.product_id && x.note===op.note);
+  let pid = op.pid, amount = op.amount; if(!pid){ pid = +(await api('/stock/products/by-barcode/'+encodeURIComponent(op.code))).product.id; amount = op.amount*((prod(pid)||{}).size||1); }
+  const want = amount/((prod(pid)||{}).f||1), sum = {};
+  l.filter(x => +x.product_id===pid && x.transaction_type===t[1] && +x.undone!==1).forEach(x => { const k = x.transaction_id || x.id; sum[k] = (sum[k]||0) + Math.abs(+x.amount); });
+  return Object.values(sum).some(a => Math.abs(a - want) < 0.001);
 }
 
 async function loadAll(){
@@ -966,10 +987,13 @@ async function syncAll(manual){
   if(syncing) return; syncing = true;
   try{
     while(queue.length){
-      try{ await runOp(queue[0]); queue.shift(); saveLocal(); }
+      const op = queue[0], done = () => { queue = queue.filter(o => o!==op); saveLocal(); };   // genau diese Buchung entfernen: Die Reihe kann sich inzwischen geändert haben
+      try{ if(!(await alreadyBooked(op))){ await markSent(op); if(!queue.includes(op)) continue; await runOp(op); } done(); }
       catch(e){
-        if(e.status >= 400 && e.status < 500 && e.status !== 401){ toast('Übersprungen: '+e.message); queue.shift(); saveLocal(); }
-        else throw e;
+        /* Verwerfen nur, wenn Grocy selbst ablehnt. Eine Fehlerseite von unterwegs darf nie eine Buchung kosten. */
+        if(e.grocy && e.status >= 400 && e.status < 500 && e.status !== 401){ toast('Übersprungen: '+e.message); done(); }
+        else if(e.grocy && e.status >= 500 && (op.tries = (op.tries||0)+1) >= 5){ toast('Übersprungen: '+e.message); done(); }
+        else { saveLocal(); throw e; }
       }
     }
     await loadAll(); online = true; lastSync = new Date().toISOString(); saveLocal();
@@ -1443,7 +1467,7 @@ function updShop(){
   D.shop.forEach(i => { const p = i.product_id && prod(i.product_id); const g = (p && D.groups[p.group_id]) || 'Sonstiges'; (groups[g] = groups[g]||[]).push(i); });
   box.innerHTML = Object.keys(groups).sort((a,b)=>a==='Sonstiges'?1:b==='Sonstiges'?-1:a.localeCompare(b,'de')).map(g =>
     '<div class="group-head tinted" style="--t:'+toneOf(g)+'">'+esc(g)+'</div><div class="list">' + groups[g].sort((a,b)=>a.done-b.done).map(i=>{
-      const name = shopName(i), have = i.product_id && !isNone(prod(i.product_id)) ? (D.stock[i.product_id]?.amount||0) : null, sid = "'"+esc(i.id)+"'";
+      const name = shopName(i), have = i.product_id && !isNone(prod(i.product_id)) ? (D.stock[i.product_id]?.amount||0) : null, sid = jsArg(i.id);
       return '<div class="row">'+
         '<button class="glyph emo'+(i.done?' done':'')+'" style="border:0;--t:'+(i.product_id ? tone(prod(i.product_id)) : 'var(--c12)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done ? ICON.check : esc(i.product_id ? icon(prod(i.product_id)) : hit(EMO, String(name).toLowerCase()) || '🛒'))+'</button>'+
         '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub" style="white-space:normal">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span></div>'+
@@ -1638,12 +1662,14 @@ async function undoBooking(id, silent, noSync){
 /* „Rückgängig“ im Hinweis nach einer Schnellbuchung: echte Löschung statt Gegenbuchung */
 async function undoOp(op){
   if(isDemo()){ if(op._logId){ await undoBooking(op._logId, true); toast('Rückgängig gemacht'); } return; }
-  const pull = () => { const i = queue.indexOf(op); if(i < 0) return false; queue.splice(i,1); applyLocal({type: op.type==='add' ? 'consume' : 'add', pid:op.pid, amount:op.amount}); saveLocal(); renderAll(); toast('Rückgängig gemacht'); return true; };
+  const pull = () => { const i = queue.indexOf(op); if(i < 0 || op.sent!=null) return false;   // schon unterwegs: könnte in Grocy angekommen sein
+    queue.splice(i,1); applyLocal({type: op.type==='add' ? 'consume' : 'add', pid:op.pid, amount:op.amount}); saveLocal(); renderAll(); toast('Rückgängig gemacht'); return true; };
   if(!syncing && pull()) return;
   for(let i=0; i<50 && syncing; i++) await new Promise(r=>setTimeout(r,200));
   if(pull()) return;
+  if(queue.includes(op)){ toast('Gerade keine Verbindung – später im Verlauf löschen'); return; }
   const type = op.type==='add' ? 'purchase' : 'consume', t0 = Date.now() - 30*60000;
-  const l = D.log.find(x=>!x.undone && x.pid===op.pid && x.type===type && parseTs(x.ts).getTime() >= t0);
+  const l = D.log.find(x=>!x.undone && x.pid===op.pid && x.type===type && parseTs(x.ts).getTime() >= t0 && Math.abs(Math.abs(x.amount) - op.amount) < 0.01*Math.max(1, op.amount/100));   // auch die Menge muss passen, sonst träfe es die Buchung vom anderen Handy
   if(!l){ toast('Buchung nicht gefunden – bitte im Verlauf löschen'); return; }
   if(await undoBooking(l.id, true)) toast('Rückgängig gemacht');
 }
@@ -1786,7 +1812,7 @@ function drawBook(){
   $('sheetTitle').textContent = P.replace ? 'Buchung ändern' : consume ? (P.spoiled ? 'Wegwerfen' : 'Ausbuchen') : 'Einbuchen';
   $('sheetBody').innerHTML =
     (P.replace ? '<p class="hint" style="margin:0">Neue Menge eintragen. Die alte Buchung wird dabei gelöscht und durch die neue ersetzt.</p>' : '')+
-    '<div class="seg"'+(P.replace ? ' hidden' : '')+'><button aria-pressed="'+!consume+'" onclick="scanMode=\'add\';bookSheet('+(P.pid||'null')+','+(P.code ? "'"+esc(P.code)+"'" : 'null')+',\'add\')">＋ Einbuchen</button><button aria-pressed="'+consume+'" onclick="scanMode=\'consume\';bookSheet('+(P.pid||'null')+','+(P.code ? "'"+esc(P.code)+"'" : 'null')+',\'consume\')">− Ausbuchen</button></div>'+
+    '<div class="seg"'+(P.replace ? ' hidden' : '')+'><button aria-pressed="'+!consume+'" onclick="scanMode=\'add\';bookSheet('+(P.pid||'null')+','+(P.code ? jsArg(P.code) : 'null')+',\'add\')">＋ Einbuchen</button><button aria-pressed="'+consume+'" onclick="scanMode=\'consume\';bookSheet('+(P.pid||'null')+','+(P.code ? jsArg(P.code) : 'null')+',\'consume\')">− Ausbuchen</button></div>'+
     '<div class="mike-head">'+(p ? glyph(P.pid) : '')+'<div><b>'+esc(p ? p.name : 'Barcode '+P.code)+'</b><span>'+(p ? 'Daheim: '+esc(qty(P.pid, have))+(packDef(p) ? ' · '+esc(packDef(p)) : '') : 'Offline – wird bei Verbindung gebucht')+'</span></div></div>'+
     (canBase ? '<div class="seg seg-sm"><button aria-pressed="'+P.inPacks+'" onclick="setPU(true)">in '+esc(p.packPl)+'</button><button aria-pressed="'+!P.inPacks+'" onclick="setPU(false)">in '+(p.unit==='g' ? 'Gramm' : p.unit==='ml' ? 'Milliliter' : 'Stück')+'</button></div>' : '')+
     '<div class="bigstep stepper"><button aria-label="Weniger" onclick="stepAmount(-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(valTxt)+'</b><span>'+esc(valSub)+'</span></div><button aria-label="Mehr" onclick="stepAmount(1)">'+ICON.plus+'</button></div>'+
@@ -2181,7 +2207,7 @@ function unknownGroups(){
 }
 function openUnknown(){
   const draw = () => { const g = unknownGroups();
-    $('sheetBody').innerHTML = (g.length ? '<p class="hint">Gescannt oder eingetippt, aber noch nicht angelegt.</p><div class="list">'+g.map(x => '<div class="row"><div class="row-main"><span class="row-title">'+esc(x.name || 'Ohne Namen')+'</span><span class="row-sub">'+(NOCODE.test(x.code) ? 'ohne Barcode' : esc(x.code))+' · '+(x.n > 0 ? x.n+'× rein' : x.n < 0 ? -x.n+'× raus' : 'rein und wieder raus')+'</span></div><button class="btn small" onclick="dropUnknown(\''+esc(x.code)+'\')" aria-label="Verwerfen">✕</button><button class="btn small primary" onclick="takeUnknown(\''+esc(x.code)+'\')">'+(D.barcodes[x.code] ? 'Buchen' : 'Anlegen')+'</button></div>').join('')+'</div>' : '<div class="empty"><strong>Alles angelegt</strong></div>'); };
+    $('sheetBody').innerHTML = (g.length ? '<p class="hint">Gescannt oder eingetippt, aber noch nicht angelegt.</p><div class="list">'+g.map(x => '<div class="row"><div class="row-main"><span class="row-title">'+esc(x.name || 'Ohne Namen')+'</span><span class="row-sub">'+(NOCODE.test(x.code) ? 'ohne Barcode' : esc(x.code))+' · '+(x.n > 0 ? x.n+'× rein' : x.n < 0 ? -x.n+'× raus' : 'rein und wieder raus')+'</span></div><button class="btn small" onclick="dropUnknown('+jsArg(x.code)+')" aria-label="Verwerfen">✕</button><button class="btn small primary" onclick="takeUnknown('+jsArg(x.code)+')">'+(D.barcodes[x.code] ? 'Buchen' : 'Anlegen')+'</button></div>').join('')+'</div>' : '<div class="empty"><strong>Alles angelegt</strong></div>'); };
   openSheet('Noch nicht angelegt', '', {refresh:draw}); draw();
 }
 function dropUnknown(code){ (D.unknown||[]).filter(u=>u.code===code).forEach(u => enqueue({type:'unknownDone', id:u.id}, true)); renderAll(); }
@@ -5384,7 +5410,6 @@ function openSettings(){
       (isDemo()
         ? '<section class="panel stack"><p class="hint" style="color:var(--fg)">150 Beispielprodukte mit Inhalt und 30 Tagen Verlauf. Alles, was du hier buchst, bleibt nur auf diesem Gerät.</p><p class="hint">Barcodes zum Testen: '+demoCode(1)+' bis '+demoCode(150)+'.</p><button class="btn block" onclick="resetDemo()">Demo neu erzeugen</button></section>'
         : '<section class="panel stack">'+
-            '<label class="field"><span>Grocy-Adresse</span><input class="input" id="cfgBase" value="'+esc(cfg.base)+'" placeholder="leer = gleiche Adresse wie diese Seite" autocapitalize="off" autocorrect="off"></label>'+
             '<label class="field"><span>API-Schlüssel</span><input class="input" id="cfgKey" type="password" autocomplete="off" value="'+esc(cfg.key)+'" placeholder="Grocy → Einstellungen → API-Schlüssel"></label>'+
             '<button class="btn primary block" onclick="saveGrocy()">Speichern &amp; verbinden</button>'+
             '<p class="hint">'+(queue.length ? queue.length+' Buchung(en) warten auf Grocy.' : 'Alles synchronisiert.')+'</p>'+
@@ -5420,7 +5445,7 @@ async function testConn(){
 }
 function setCfg(k, v){ cfg[k] = v; LS.set('cfg', cfg); applyTheme(); if(k==='days'){ if(isDemo()) D.vol = computeVol(D); else syncAll(); } renderAll(); }
 function setSource(m){ if(cfg.mode===m) return; cfg.mode = m; LS.set('cfg', cfg); loadData(); online = false; showTab(tab); if(!isDemo()) syncAll(); }
-function saveGrocy(){ cfg.base = $('cfgBase').value.trim(); cfg.key = $('cfgKey').value.trim(); LS.set('cfg', cfg); syncAll(true); }
+function saveGrocy(){ cfg.key = $('cfgKey').value.trim(); LS.set('cfg', cfg); syncAll(true); }
 function resetDemo(){ D = buildDemo(); saveLocal(); renderAll(); toast('Demo neu erzeugt'); }
 function dropQueue(){ if(queue.length && confirm(queue.length+' offene Buchung(en) endgültig verwerfen?')){ queue = []; saveLocal(); syncAll(true); } }
 function resetLocal(){

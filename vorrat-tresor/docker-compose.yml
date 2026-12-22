@@ -11,6 +11,20 @@ services:
     image: python:3.13-alpine
     restart: on-failure
     init: true
+    mem_limit: 512m
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
     stop_grace_period: 10s
     ports:
       # nur auf dem Pi selbst erreichbar, von dort reicht Tailscale es an eure Handys weiter
@@ -20,6 +34,7 @@ services:
     environment:
       PORT: "8791"
       DATA: /data
+      GROCY: grocy_server_1:80
     command:
       - python3
       - -u
@@ -27,12 +42,13 @@ services:
       - |
         """Tresor-Speicher: legt verschluesselte Datensaetze ab. Er kann nichts davon lesen.
         Einwerfen darf jeder, der ihn erreicht. Lesen, aendern, loeschen nur mit dem Zugangswort, das erst beim Oeffnen des Tresors entsteht."""
-        import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time
+        import hashlib, hmac, http.client, json, os, re, secrets, sqlite3, threading, time
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from urllib.parse import urlsplit, parse_qs
 
         DATA, PORT = os.environ.get('DATA', '/data'), int(os.environ.get('PORT', '8791'))
         MAX_BODY, MAX_DROPS, MAX_DROP_BYTES, KEEP_DAYS = 32_000_000, 500, 600_000_000, 30
+        GROCY = os.environ.get('GROCY', '')                                 # z. B. grocy_server_1:80, beim Namen gerufen, weil sich die Adresse nach jedem Neustart aendern kann
         KEY, ID = re.compile(r'(kv|entries|blobs)/.{1,300}', re.S), re.compile(r'[A-Za-z0-9_-]{8,64}')
         os.makedirs(DATA, exist_ok=True)
         if os.getuid() == 0:                                                # Ordner uebernehmen, dann die Verwalterrechte abgeben
@@ -114,7 +130,7 @@ services:
             with txn():
                 if b['base'] != rev() or b.get('epoch') != get('epoch'): raise Stop(409, 'veraltet', rev=rev(), epoch=get('epoch'))
                 n = rev() + 1
-                for i in items: store(i['k'], None if i.get('del') else json.dumps([i['iv'], i['ct']]), n)
+                for i in items: store(i['k'], json.dumps([i['iv'], i['ct']] + ([1] if i.get('del') else [])) if isinstance(i.get('iv'), str) and isinstance(i.get('ct'), str) else None, n)
                 put('rev', str(n)); db.execute('DELETE FROM hist WHERE gone<?', (time.time() - KEEP_DAYS * 86400,))
             return dict(rev=n)
 
@@ -134,7 +150,7 @@ services:
                 out, size, more, last = [], 0, False, None
                 for k, r, v in db.execute('SELECT k, rev, v FROM rec WHERE rev>? OR (rev=? AND k>?) ORDER BY rev, k', (since, since, after)) if after else db.execute('SELECT k, rev, v FROM rec WHERE rev>? ORDER BY rev, k', (since,)):
                     if out and (size > 6_000_000 or len(out) >= 2000): more = True; break
-                    out.append(dict(k=k, **({'del': 1} if v is None else dict(zip(('iv', 'ct'), json.loads(v)))))); size += len(v or ''); last = [r, k]
+                    out.append(dict(k=k, **({'del': 1} if v is None else dict(zip(('iv', 'ct', 'del'), json.loads(v)))))); size += len(v or ''); last = [r, k]
                 return dict(items=out, more=more, last=last, rev=rev(), epoch=get('epoch'))
 
 
@@ -186,9 +202,12 @@ services:
             def run(self):
                 u = urlsplit(self.path); name = u.path.rstrip('/').rsplit('/', 1)[-1]
                 try:
-                    n = int(self.headers.get('Content-Length') or 0)
+                    cl = self.headers.get_all('Content-Length') or ['0']
+                    if self.headers.get('Transfer-Encoding') or len(cl) > 1 or not re.fullmatch(r'[0-9]{1,12}', cl[0].strip()): self.close_connection = True; raise Stop(400, 'Laenge unklar')   # sonst liesse sich eine zweite Anfrage einschmuggeln
+                    n = int(cl[0])
                     if n > MAX_BODY: self.close_connection = True; raise Stop(413, 'zu gross')
                     data = self.rfile.read(n) if n else b''
+                    if u.path.startswith('/grocy/api/'): return self.grocy(u, data)
                     if self.command == 'GET' and u.path.rstrip('/') in ('', '/tresor'):
                         with lock: s = hello(self, {}, None)
                         return self.send(200, '<!doctype html><html lang="de"><meta name="viewport" content="width=device-width"><title>Tresor-Speicher</title><body style="font:18px system-ui;max-width:32em;margin:15vh auto;padding:0 1em"><h1>Tresor-Speicher l&auml;uft</h1><p>' + ('Ein Tresor ist verbunden.' if s['vault'] else 'Noch kein Tresor verbunden. &Ouml;ffne den Finanzbereich am Handy.') + '</p><p>Hier liegt nur Verschl&uuml;sseltes. Lesen kann es nur dein Handy.</p>', 'text/html')
@@ -212,11 +231,34 @@ services:
                     try: self.send(500, dict(error='intern'))
                     except OSError: pass
 
+            def grocy(self, u, data):
+                """Reicht nur die Grocy-Schnittstelle weiter, nur mit Schluessel und nur mit den noetigen Kopfzeilen."""
+                if not GROCY or not self.headers.get('GROCY-API-KEY'): raise Stop(401, 'kein Schluessel')
+                c = http.client.HTTPConnection(GROCY, timeout=30)
+                try:
+                    try:
+                        c.request(self.command, u.path[6:] + ('?' + u.query if u.query else ''), data or None, {k: self.headers[k] for k in ('GROCY-API-KEY', 'Content-Type', 'Accept') if self.headers.get(k)})
+                        r = c.getresponse(); raw = r.read(MAX_BODY + 1)
+                    except (OSError, http.client.HTTPException): raise Stop(502, 'Grocy antwortet nicht')
+                    if len(raw) > MAX_BODY: raise Stop(502, 'zu gross')
+                    self.send_response(r.status)
+                    if r.status not in (204, 304): self.send_header('Content-Length', str(len(raw)))
+                    for k, v in (('Content-Type', r.headers.get('Content-Type') or 'application/json'), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')): self.send_header(k, v)
+                    self.end_headers()
+                    if r.status not in (204, 304): self.wfile.write(raw)
+                finally: c.close()
+
+            def other(self):
+                if self.path.startswith('/grocy/api/'): return self.run()
+                self.close_connection = True; self.send(405, dict(error='nicht erlaubt'))
+
             do_GET = do_POST = run
+            do_PUT = do_DELETE = other
 
 
         if __name__ == '__main__':
             import signal, sys
             signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
             print('Tresor-Speicher bereit', flush=True)
+            ThreadingHTTPServer.request_queue_size = 128; ThreadingHTTPServer.daemon_threads = True
             ThreadingHTTPServer(('0.0.0.0', PORT), H).serve_forever()

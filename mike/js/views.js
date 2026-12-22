@@ -3,12 +3,12 @@
 /* ---------- rendering ---------- */
 function render(){
   const ml = $('#modeLine');
-  ml.textContent = S.mode === 'local' ? 'Nur auf diesem Gerät' : S.mode === 'error' ? 'Kein Speicher' : 'Wird geladen …';
+  ml.textContent = S.mode === 'local' ? 'Verschlüsselt' : S.mode === 'error' ? 'Kein Speicher' : 'Wird geladen …';
   const b = [];
   if (S.banner) b.push('<div class="banner"><b>Hinweis</b><span>' + esc(S.banner) + '</span></div>');
   if (S.ready && S.entries.size >= 5) {
     const days = SET.lastBackup ? dayDiff(today(), SET.lastBackup.slice(0, 10)) : null;
-    if ((days == null || days >= 7) && S.tab === 'uebersicht') b.push('<div class="banner"><b>Backup</b><span>' + (days == null ? 'Noch kein Backup.' : 'Letztes vor ' + days + ' Tagen.') + ' Daten liegen nur auf diesem iPhone. <button class="linkbtn" data-act="backup">Jetzt sichern</button></span></div>');
+    if ((days == null || days >= 7) && S.tab === 'uebersicht') b.push('<div class="banner"><b>Backup</b><span>' + (days == null ? 'Noch kein Backup.' : 'Letztes vor ' + days + ' Tagen.') + ' Ein eigenes Backup schützt auch, wenn Handy und Pi gleichzeitig ausfallen. <button class="linkbtn" data-act="backup">Jetzt sichern</button></span></div>');
   }
   if (S.updateReady) b.unshift('<div class="banner" style="background:var(--accent-soft)"><b style="color:var(--accent)">Update</b><span>Eine neue Version ist da. <button class="linkbtn" data-act="reload">Jetzt neu laden</button></span></div>');
   $('#banners').innerHTML = b.join('');

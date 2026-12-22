@@ -4,7 +4,7 @@ name: Tresor-Speicher
 tagline: Verschlüsselte Ablage für den Finanzbereich
 icon: https://raw.githubusercontent.com/gmq429rjxx-cyber/vorrat/main/icon-192.png
 category: finance
-version: "1.0.0"
+version: "1.1.0"
 port: 8794
 description: >-
   Bewahrt den Finanzbereich der Vorrats-App auf deinem Pi auf. Hier kommt nur fertig Verschlüsseltes an, lesen kann es nur das Handy, das den Tresor öffnet.
@@ -19,7 +19,7 @@ repo: https://github.com/gmq429rjxx-cyber/vorrat
 support: https://github.com/gmq429rjxx-cyber/vorrat/issues
 gallery: []
 releaseNotes: >-
-  Erste Fassung.
+  Prüft strenger, was ankommt, und findet Grocy auch nach einem Neustart wieder.
 dependencies: []
 path: ""
 defaultUsername: ""

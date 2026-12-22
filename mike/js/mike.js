@@ -110,7 +110,7 @@ function mikeTips(){
     if (parseISO(t).getDate() <= 10 && entriesIn(pm).length && closeSeen() !== pm) tips.push({prio:80, mood:'happy', text:'Der ' + esc(monthLabel(pm).split(' ')[0]) + ' ist abgeschlossen. Machen wir den Monatsabschluss? Dauert eine Minute.', acts:[{label:'Monatsabschluss', act:'mike-close', data:{k:pm}}, {label:'Rückblick', act:'review', data:{k:pm}}]}); }
   /* 6 · Backup */
   if (S.entries.size >= 5) { const d = SET.lastBackup ? dayDiff(t, SET.lastBackup.slice(0, 10)) : null;
-    if (d == null || d >= 14) tips.push({prio:50, mood:'worried', text:(d == null ? 'Es gibt noch kein Backup.' : 'Letztes Backup vor ' + d + ' Tagen.') + ' Deine Daten liegen nur auf diesem iPhone.', acts:[{label:'Jetzt sichern', act:'backup'}]}); }
+    if (d == null || d >= 14) tips.push({prio:50, mood:'worried', text:(d == null ? 'Es gibt noch kein Backup.' : 'Letztes Backup vor ' + d + ' Tagen.') + ' Ein eigenes Backup schützt auch, wenn Handy und Pi gleichzeitig ausfallen.', acts:[{label:'Jetzt sichern', act:'backup'}]}); }
   /* 7 · Tagesbudget: Lob oder Bremse */
   { const d = mikeDay();
     if (d && d.perDay <= 0) tips.push({prio:88, mood:'shocked', text:'Das Budget für diesen Monat ist ohne Fixkosten aufgebraucht. Ab jetzt zählt jeder Euro.', acts:[{label:'Budgets', act:'tab', data:{tab:'budgets'}}]});
@@ -159,6 +159,7 @@ const MIKE_SHOPS = [
   [/\b(gehalt|lohn)\b/i, /gehalt|lohn/i],
 ];
 function mikeParse(text){
+  text = mikeNum(text);
   let s = ' ' + String(text || '').replace(/\s+/g, ' ').trim() + ' ';
   let date = today();
   const dm = s.match(/\b(vorgestern|gestern|heute)\b/i), dd = s.match(/\bam\s+(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?\b/) || s.match(/\b(\d{1,2})\.(\d{1,2})\.(\d{2,4})?(?=\s)/);   // Datum nur mit „am“ oder Schlusspunkt, damit 3.12 als Betrag bleibt

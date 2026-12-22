@@ -7,6 +7,11 @@ Eigene Oberfläche für [Grocy](https://grocy.info): Lebensmittelbestand mit Men
 
 Die App enthält keine Zugangsdaten. Grocy-Adresse und API-Schlüssel werden nur lokal im Browser des Geräts gespeichert. Ohne Verbindung läuft ein Demo-Modus mit Beispielprodukten.
 
+## Sicherheit in Kürze
+- Der Server sieht vom Finanzbereich nur Verschlüsseltes. Übernommen wird von dort nur, was sich mit dem Schlüssel des Tresors öffnen lässt und nicht älter ist als der Stand am Handy.
+- Buchungen in Grocy werden bei verlorener Antwort nicht doppelt ausgeführt.
+- Grenze: Wer den Server oder dieses Repo übernimmt, könnte veränderten Programmcode ausliefern. Deshalb beides mit Zwei-Faktor-Anmeldung schützen und Updates nur mit fester Versionsnummer (Commit) laden.
+
 ## Finanzbereich (`mike/`, Testversion)
 Eigener Raum mit dem Haushaltsbuch „Mike“. Alle Daten sind auf dem Gerät mit AES-256-GCM verschlüsselt. Der zufällige Hauptschlüssel ist doppelt verpackt: über einen Passkey (Face ID, WebAuthn PRF) und über einen Notfall-Code (100 Bit, PBKDF2). Im Repo liegt nur Code, keine Daten.
 
@@ -18,6 +23,12 @@ Einrichten: Adresse dieses Repos in Umbrel unter „Community App Stores“ hinz
 
 ```
 sudo docker exec tailscale_web_1 tailscale serve --bg --https=8443 --set-path /tresor http://127.0.0.1:8792
+```
+
+Damit Grocy auch nach einem Neustart gefunden wird, reicht der Dienst dessen Schnittstelle weiter (nur mit API-Schlüssel):
+
+```
+sudo docker exec tailscale_web_1 tailscale serve --bg --https=8443 --set-path /api http://127.0.0.1:8792/grocy/api
 ```
 
 Ganz neu anfangen: App in Umbrel löschen und neu installieren.

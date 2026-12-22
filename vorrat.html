@@ -491,7 +491,7 @@ const LS = {
   set(k, v){ try{ localStorage.setItem('vorrat_'+k, JSON.stringify(v)); }catch(e){} }
 };
 let cfg = Object.assign({mode:'demo', base:'', key:'', days:5, cur:'EUR', theme:'auto'}, LS.get('cfg', {}));
-const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1, unknown:[]});
+const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1, unknown:[], shops:{}, prices:{}});
 let D = EMPTY();
 let queue = LS.get('queue', []);
 let lastSync = LS.get('lastSync', null);
@@ -833,11 +833,12 @@ async function alreadyBooked(op){
 }
 
 async function loadAll(){
-  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log, srvTime, tasks] = await Promise.all([
+  const [prods, bcs, locs, grps, qus, convs, st, vol, sl, log, srvTime, tasks, shops, buys] = await Promise.all([
     api('/objects/products'), api('/objects/product_barcodes'), api('/objects/locations'),
     api('/objects/product_groups'), api('/objects/quantity_units'), api('/objects/quantity_unit_conversions').catch(()=>[]),
     api('/stock'), api('/stock/volatile?due_soon_days='+(cfg.days||5)), api('/objects/shopping_list'),
-    api('/objects/stock_log?order=id:desc&limit=800'), api('/system/time').catch(()=>null), api('/objects/tasks').catch(()=>[])
+    api('/objects/stock_log?order=id:desc&limit=800'), api('/system/time').catch(()=>null), api('/objects/tasks').catch(()=>[]), api('/objects/shopping_locations').catch(()=>[]),
+    api('/objects/stock_log?query%5B%5D=transaction_type%3Dpurchase&order=id:desc&limit=1000').catch(()=>null)
   ]);
   /* Grocy speichert Zeiten in der Zeitzone des Servers (am Pi meist UTC). Abweichung zur Uhr des Handys messen und ausgleichen. */
   const tl = srvTime && (srvTime.time_local_sqlite3 || srvTime.time_local);
@@ -883,6 +884,10 @@ async function loadAll(){
     if(key && byTx.has(key)){ const a = byTx.get(key); a.amount += r.amount; a.sids.push(l.stock_id); a.val = (a.val===null || r.val===null) ? null : a.val + r.val; return; }
     if(key) byTx.set(key, r); X.log.push(r);
   });
+  (shops||[]).forEach(x => X.shops[+x.id] = x.name);
+  X.prices = {};                                                    // je Produkt und Geschäft der letzte Preis pro Grundeinheit
+  (Array.isArray(buys) ? buys : log).forEach(l => { const pid = +l.product_id, sid = +l.shopping_location_id, pr = +l.price; if(l.transaction_type!=='purchase' || +l.undone===1 || !(pr > 0) || !X.shops[sid] || !known.has(pid)) return;
+    const t = String(l.purchased_date || l.row_created_timestamp || '').slice(0,10), o = X.prices[pid] || (X.prices[pid] = {}); if(!o[sid] || t > o[sid].t) o[sid] = {u:pr/F(pid), t}; });
   X.unknown = (tasks||[]).filter(t => +t.done!==1 && String(t.name||'').startsWith(UNK)).map(t => { const [dir, ...n] = String(t.description||'').split('|'); return {id:+t.id, code:t.name.slice(UNK.length).trim(), dir:dir==='raus' ? 'raus' : 'rein', name:n.join('|')}; });
   D = X;
   D.log.forEach(l => { if(l.val===null) l.val = Math.abs(l.amount)*unitPrice(l.pid); });
@@ -900,7 +905,9 @@ function applyLocal(op){
       st.value += val; st.amount += op.amount;
       if(op.bbd && (!st.bbd || st.bbd.startsWith('2999') || op.bbd < st.bbd)) st.bbd = op.bbd;
       else if(!st.bbd && demo) st.bbd = p.shelf ? isoDay(p.shelf) : '2999-12-31';
-      log(op.amount, 'purchase', false, val); break;
+      log(op.amount, 'purchase', false, val);
+      if(op.shop && op.price){ const n = shopFind(op.shop) || op.shop; let sid = Object.keys(D.shops).find(k=>D.shops[k]===n); if(!sid && demo){ sid = Object.keys(D.shops).length+1; D.shops[sid] = n; } if(sid){ (D.prices[pid] = D.prices[pid]||{})[sid] = {u:op.price/p.size, t:op.date||isoDay(0)}; } }
+      break;
     }
     case 'consume': {
       if(!st) break;
@@ -921,6 +928,7 @@ function applyLocal(op){
     case 'shopDone': { const i = D.shop.find(x=>String(x.id)===String(op.id)); if(i) i.done = op.done; break; }
     case 'unknown': (D.unknown = D.unknown||[]).push({id:op.tmp, code:op.code, dir:op.dir, name:op.name}); break;
     case 'unknownDone': D.unknown = (D.unknown||[]).filter(u=>String(u.id)!==String(op.id)); break;
+    case 'bonAlias': if(p) p.desc = descWithAlias(p.desc, op.key); break;
     case 'shopNote': { const i = D.shop.find(x=>String(x.id)===String(op.id)); if(i) i.note = op.note; break; }
     case 'shopDelete': D.shop = D.shop.filter(x=>String(x.id)!==String(op.id)); break;
     case 'addMissing': D.vol.missing.filter(m=>!onList(m.pid)).forEach((m,i)=>{ const pp = prod(m.pid); D.shop.push({id:'tmp'+Date.now()+'_'+i, product_id:m.pid, note:'', amount:Math.max(1, Math.ceil(m.missing/(pp?.size||1))), done:false}); }); break;
@@ -953,12 +961,13 @@ async function runOp(op){
   const p = op.pid ? prod(op.pid) : null;
   const g = a => p ? +(a/(p.f||1)).toFixed(4) : a;                        // Grundeinheit → Grocy-Lagereinheit
   const gp = pr => p && pr ? +(pr/(p.size/(p.f||1))).toFixed(7) : pr;     // Preis/Packung → Preis/Lagereinheit
-  const extras = b => { if(op.bbd) b.best_before_date = op.bbd; if(op.price) b.price = gp(op.price); return b; };
+  const extras = b => { if(op.bbd) b.best_before_date = op.bbd; if(op.price) b.price = gp(op.price); if(op.date) b.purchased_date = op.date; return b; };
   switch(op.type){
     case 'add': {
       const b = extras({amount:g(op.amount)});
       if(p && p.never) b.best_before_date = NEVER;
       else if(!b.best_before_date && p && !p.shelf) b.best_before_date = NEVER;   // ohne Angabe würde Grocy „heute“ eintragen
+      if(op.shop){ const sid = await shopId(op.shop); if(sid) b.shopping_location_id = sid; }
       return api('/stock/products/'+op.pid+'/add','POST',b);
     }
     case 'consume': return api('/stock/products/'+op.pid+'/consume','POST',{amount:g(op.amount), spoiled:!!op.spoiled});
@@ -974,6 +983,7 @@ async function runOp(op){
     case 'shopDone': return api('/objects/shopping_list/'+op.id,'PUT',{done:op.done?1:0});
     case 'unknown': return api('/objects/tasks','POST',{name:UNK+op.code, description:op.dir+'|'+op.name});
     case 'unknownDone': return api('/objects/tasks/'+op.id,'DELETE');
+    case 'bonAlias': { const cur = (await api('/objects/products/'+op.pid)).description || '', d = descWithAlias(cur, op.key); if(d!==cur) await api('/objects/products/'+op.pid, 'PUT', {description:d}); return; }
     case 'shopNote': return api('/objects/shopping_list/'+op.id,'PUT',{note:op.note});
     case 'shopAmount': { const i = D.shop.find(x=>String(x.id)===String(op.id)), pp = i && i.product_id && prod(i.product_id); return api('/objects/shopping_list/'+op.id,'PUT', pp ? {amount:+(op.amount*pp.size/(pp.f||1)).toFixed(4), qu_id:pp.qs} : {amount:op.amount}); }
     case 'shopDelete': return api('/objects/shopping_list/'+op.id,'DELETE');
@@ -1127,6 +1137,8 @@ function mikeTips(){
     acts:[[miss.length===1 ? 'Auf die Liste' : 'Alle auf die Liste', miss.length===1 ? 'toShop('+x.pid+')' : 'addMissing()','primary']]}); }
   const odd = isDemo() ? [] : D.products.filter(p => p.unit!=='Stk' && p.size===1 && p.qs!==p.qp);
   if(odd.length) tips.unshift({mood:'worried', text:'Bei '+esc(odd.slice(0,3).map(p=>p.name).join(', '))+(odd.length>3 ? ' und '+(odd.length-3)+' weiteren' : '')+' stimmt die Packungsgröße nicht: 1 '+esc(odd[0].pack)+' = 1 '+odd[0].unit+'. Bitte einmal richtig eintragen.', acts:[['Korrigieren','editProd('+odd[0].id+')','primary']]});
+  const bon = bonList()[0];
+  if(bon) tips.unshift({mood:'happy', text:'Der Bon von '+esc(bon.shop||'deinem Einkauf')+' wartet: '+bonOpen(bon).length+' Artikel.', acts:[['Abhaken','openBon()','primary']]});
   const unk = unknownGroups();
   if(unk.length) tips.unshift({mood:'thinking', text: unk.length===1 ? '„'+esc(unk[0].name || unk[0].code)+'“ ist neu und noch nicht angelegt.' : unk.length+' neue Sachen sind noch nicht angelegt.', acts:[['Jetzt anlegen','openUnknown()','primary']]});
   const top = topUsage(30)[0];
@@ -1394,6 +1406,7 @@ function tplShop(){ return `
     <button class="tab-add" style="width:38px;height:38px;box-shadow:none" aria-label="Hinzufügen">${ICON.plus}</button>
   </form>
   <div class="btngrid"><button class="btn small" onclick="addMissing()">Knappe übernehmen</button><button class="btn small" onclick="clearDone()">Erledigte entfernen</button></div>
+  <button class="btn block" id="bonBtn" onclick="openBon()" hidden></button>
   <div id="shopList" class="stack"></div>
   <button class="btn primary block" id="buyBtn" onclick="bookPurchases()" hidden></button>`; }
 /* Freitext-Einträge mit Menge: "Hühnerbrust – 500 g" */
@@ -1456,6 +1469,7 @@ function shopQty(i){
   return fmtDec(i.amount,1)+' '+packName(p, i.amount)+' à '+fmtBase(p.size, p.unit, p.unit==='Stk' ? stkLabel(p,p.size) : '');
 }
 function updShop(){
+  { const l = bonList(), b = $('bonBtn'), n = l.reduce((a,x)=>a+bonOpen(x).length, 0); b.hidden = !n; b.textContent = '🧾 Bon abhaken · '+n+' Artikel'; }
   const open = D.shop.filter(i=>!i.done), done = D.shop.length - open.length;
   countUp($('shopBig'), open.length); $('shopBar').style.width = (D.shop.length ? done/D.shop.length*100 : 0)+'%';
   $('shopPct').textContent = done+' von '+D.shop.length+' erledigt';
@@ -1470,7 +1484,7 @@ function updShop(){
       const name = shopName(i), have = i.product_id && !isNone(prod(i.product_id)) ? (D.stock[i.product_id]?.amount||0) : null, sid = jsArg(i.id);
       return '<div class="row">'+
         '<button class="glyph emo'+(i.done?' done':'')+'" style="border:0;--t:'+(i.product_id ? tone(prod(i.product_id)) : 'var(--c12)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done ? ICON.check : esc(i.product_id ? icon(prod(i.product_id)) : hit(EMO, String(name).toLowerCase()) || '🛒'))+'</button>'+
-        '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub" style="white-space:normal">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span></div>'+
+        '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub" style="white-space:normal">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span>'+(i.done ? '' : cheapLine(i.product_id))+'</div>'+
         (i.done ? '' : '<div class="stepper"><button aria-label="Weniger" onclick="shopAmt('+sid+',-1)">'+ICON.minus+'</button><button aria-label="Mehr" onclick="shopAmt('+sid+',1)">'+ICON.plus+'</button></div>')+'</div>';
     }).join('') + '</div>').join('');
   const n = D.shop.filter(i=>i.done && i.product_id && !isNone(prod(i.product_id))).length;
@@ -1755,6 +1769,7 @@ function openProd(pid){
         '<dt>Reicht noch</dt><dd>'+(reach===null ? '–' : 'ca. '+reach+' Tage')+'</dd>'+
         '<dt>Preis</dt><dd>'+esc(priceRef(pid))+'</dd>'+
         '<dt>Warenwert</dt><dd>'+fmtMoney2(s.value)+'</dd>'+
+        priceList(pid).map((x,k) => '<dt>'+esc(x.shop)+(k===0 && priceList(pid).length > 1 ? ' <span class="chip ok">am günstigsten</span>' : '')+'</dt><dd>'+esc(perUnit(p, x.u))+' <small style="color:var(--muted)">'+esc(fmtDate(x.t))+'</small></dd>').join('')+
         (code ? '<dt>Barcode</dt><dd style="font-weight:400">'+esc(code)+'</dd>' : '')+
       '</dl></section>'+
       '<div class="btngrid">'+
@@ -2218,6 +2233,137 @@ function takeUnknown(code){
   const n = takeN; showNew(code); takeN = n; if(x.name){ $('newName').value = x.name; drawNewMode(); }
 }
 function takeBook(pid, code){ const n = takeN; takeN = 0; dropUnknown(code); if(isNone(prod(pid))) return openProd(pid); bookSheet(pid, NOCODE.test(code) ? null : code, 'add'); if(pending){ pending.inPacks = true; pending.val = n || 1; drawBook(); } }
+
+/* =================================================================
+   Bon abhaken: Artikel vom Kassenbon in den Vorrat übernehmen
+   Der Finanzbereich legt nur Geschäft, Datum, Artikel und Preise hier ab, nie Konto oder Summe.
+   ================================================================= */
+const bonList = () => LS.get('bons', []).filter(b => b && b.id && Array.isArray(b.items));
+const bonSave = b => { const l = bonList().filter(x=>x.id!==b.id); if(bonOpen(b).length) l.unshift(b); else LS.set('bonsDone', [b.id].concat(LS.get('bonsDone', [])).slice(0,200)); LS.set('bons', l); };
+const bonOpen = b => b.items.filter(x => !x.done && !x.skip);
+const bonGet = id => bonList().find(b=>b.id===id);
+const ALIAS_RE = /\s*\[Bon: ([^\]]*)\]/;
+const aliasesOf = d => { const m = ALIAS_RE.exec(String(d||'')); return m ? m[1].split(';').map(x=>x.trim()).filter(Boolean) : []; };
+const bonKey = n => String(n||'').toLowerCase().replace(/[^a-z0-9äöüß,.%]+/g,' ').trim().slice(0,50);
+function descWithAlias(d, key){ const l = aliasesOf(d); if(!key || l.includes(key)) return String(d||''); return (String(d||'').replace(ALIAS_RE,'')+' [Bon: '+l.concat(key).slice(-12).join('; ')+']').trim(); }
+/* Geschäfte: „Lidl“, „LIDL “ und „lidl“ sind dasselbe */
+const shopKey = n => String(n||'').toLowerCase().replace(/[^a-z0-9äöüß]/g,'');
+const shopFind = n => Object.values(D.shops||{}).find(x => shopKey(x)===shopKey(n));
+async function shopId(name){
+  const k = shopKey(name); if(!k) return null; let id = Object.keys(D.shops||{}).find(i => shopKey(D.shops[i])===k); if(id) return +id;
+  const l = (await api('/objects/shopping_locations'))||[], hit = l.find(x => shopKey(x.name)===k); id = hit ? +hit.id : +(await api('/objects/shopping_locations','POST',{name:String(name).trim().slice(0,60)})).created_object_id;
+  D.shops[id] = hit ? hit.name : String(name).trim().slice(0,60); return id;
+}
+/* Preisvergleich aus eigenen Einkäufen, immer pro kg, Liter oder Stück */
+const perUnit = (p, u) => p.unit==='g' ? fmtMoney2(u*1000)+' / kg' : p.unit==='ml' ? fmtMoney2(u*1000)+' / l' : fmtMoney2(u)+' / '+(p.stk||'Stk.');
+function priceList(pid){ const o = (D.prices||{})[pid] || {}; return Object.keys(o).filter(k=>D.shops[k]).map(k=>({shop:D.shops[k], u:o[k].u, t:o[k].t})).sort((a,b)=>a.u-b.u); }
+function cheapLine(pid){
+  const p = pid && prod(pid), l = p ? priceList(pid) : []; if(l.length < 2 || l[1].u - l[0].u < 0.005*l[0].u) return '';
+  const old = -(daysUntil(l[0].t) ?? 0) > 90;
+  return '<span class="row-sub" style="white-space:normal;color:var(--ok)">💶 '+esc(l[0].shop)+' '+esc(perUnit(p, l[0].u))+' · '+Math.round((1-l[0].u/l[1].u)*100)+' % unter '+esc(l[1].shop)+(old ? ' (Preis vom '+esc(fmtDate(l[0].t))+')' : '')+'</span>';
+}
+/* Welches Produkt ist gemeint? Gemerktes gilt sicher, Ähnliches ist nur ein Vorschlag. */
+const BON_NOISE = /^(bio|spar|sbudget|budget|clever|billa|hofer|lidl|penny|dm|natur|pur|natürlich|free|from|original|frisch|frische|xxl|pkg|packung|stk|stück|kg|er|ca|die|der|das|mit|und|in|statt|abverkauf|aktion|österreich|aus)$/;
+const bonWords = n => String(n||'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/s-budget/g,' ').replace(/\d+([.,]\d+)? ?(kg|g|ml|cl|l|er|x|%|stk|stück)?\b/g,' ').split(/[^a-zäöüß]+/).filter(w => w.length > 2 && !BON_NOISE.test(w));
+const bonSame = (a, b) => a===b || singular(a)===singular(b) || !/^erd(ä|a)pf/.test(a+' '+b) && !/ erd(ä|a)pf/.test(a+' '+b) && (l => Math.abs(a.length-b.length) <= 3 && l >= 5 && (a.startsWith(b) || b.startsWith(a)) || l >= 4 && (a.endsWith(b) || b.endsWith(a)))(Math.min(a.length,b.length));   // im Deutschen zählt das Wortende: Weizenmehl ist Mehl, Butterkeks ist nicht Butter
+function bonMatch(item){
+  const keys = [bonKey(item.raw), bonKey(item.n)].filter(Boolean);
+  const sure = D.products.find(p => aliasesOf(p.desc).some(a => keys.includes(a))) || D.products.find(p => bonKey(p.name)===keys[keys.length-1]); if(sure) return {pid:sure.id, sure:true};
+  const iw = bonWords(item.n), len = a => a.reduce((t,w)=>t+w.length,0); if(!iw.length) return null; let best = null;
+  D.products.forEach(p => { const pw = bonWords(p.name); if(!pw.length) return; const a = len(pw.filter(w => iw.some(x=>bonSame(x,w))))/len(pw), b = len(iw.filter(w => pw.some(x=>bonSame(x,w))))/len(iw), sc = a*0.6 + b*0.4; if(a >= 0.5 && b >= 0.5 && (!best || sc > best.sc)) best = {pid:p.id, sc}; });
+  return best ? {pid:best.pid, sure:false} : null;
+}
+/* Stückzahl oder Gewicht vom Bon in die Einheit des Produkts bringen */
+function bonAmount(item, p){
+  let q = +item.q || 1; const n = String(item.n||'').replace(/,(?=\d)/g,'.');
+  if(q===1){ const x = /(?:^|[ (])(\d{1,2}) ?[x×](?![a-z0-9.])/i.exec(n) || /[ (][x×] ?(\d{1,2})(?![\d.]| ?(?:g|kg|ml|l|eur)\b)/i.exec(n) || /(?:^| )(\d{1,2}) ?stk\b/i.exec(n); if(x && p.unit!=='Stk') q = +x[1] || 1; else if(x && p.size===1) q = +x[1] || 1; }
+  if(p.unit==='g' && !isPack(p)){ const w = /(?:^|[ (])(\d{1,2}\.\d{2,3}) ?kg/i.exec(n); if(w && +w[1] > 0) return Math.round(+w[1]*1000); }
+  if(Math.abs(q - Math.round(q)) > 0.001) return p.unit==='g' || p.unit==='ml' ? Math.round(q*1000) : p.size;   // 0,532 kg an der Kassa gewogen
+  q = Math.max(1, Math.round(q)); const sz = isPack(p) ? null : parseOffQty({quantity:n.replace(/\([^)]*\)|[x×] ?\d{1,2}(?= |$)/g,' ')});
+  return q*(sz && sz.unit===p.unit && p.unit!=='Stk' && sz.size >= 5 ? sz.size : p.size);                         // steht am Bon eine andere Packungsgröße, gilt die
+}
+function bonPrepare(b){
+  b.items.forEach(x => { if(x.done || x.skip) return; if(x.pid && prod(x.pid)) return; x.pid = null; x.ok = false; if((LS.get('bonSkip', [])).includes(bonKey(x.n))){ x.skip = true; return; } const m = bonMatch(x); if(m){ x.pid = m.pid; x.ok = m.sure; x.amt = bonAmount(x, prod(m.pid)); } });
+  return b;
+}
+const bonPrice = x => fmtMoney2(x.t/100);
+const bonPacks = x => { const p = prod(x.pid); return p ? (packsText(x.pid, x.amt) || qty(x.pid, x.amt)) : ''; };
+function openBon(id){
+  const l = bonList(); if(!l.length){ toast('Kein Bon zum Abhaken'); return; }
+  const bid = id || l[0].id; { const b = bonGet(bid); if(b) bonSave(bonPrepare(b)); }
+  const draw = () => {
+    const b = bonGet(bid); if(!b) return closeSheet();
+    const open = bonOpen(b), ready = open.filter(x=>x.pid && x.ok), idx = x => b.items.indexOf(x), a = jsArg(b.id);
+    const row = x => { const p = x.pid && prod(x.pid), i = idx(x), none = isNone(p);
+      return '<div class="row bonrow'+(x.ok ? ' ok' : '')+'"><button class="glyph emo'+(x.ok ? ' done' : '')+'" style="border:0;--t:'+(p ? tone(p) : 'var(--c12)')+'" aria-label="'+(x.ok ? 'Abwählen' : 'Übernehmen')+'" onclick="bonTick('+a+','+i+')">'+(x.ok ? ICON.check : esc(p ? icon(p) : hit(EMO, x.n.toLowerCase()) || '🛒'))+'</button>'+
+        '<div class="row-main" onclick="bonItem('+a+','+i+')"><span class="row-title" style="white-space:normal">'+esc(x.n)+'</span><span class="row-sub" style="display:block;white-space:normal">'+(!p ? 'antippen und zuordnen' : (x.ok ? '→ ' : '')+'<b>'+esc(p.name)+'</b>'+(x.ok ? (none ? ' · wird nicht gezählt' : ' · '+esc(bonPacks(x))+(x.bbd ? ' · bis '+esc(fmtDate(x.bbd)) : '')) : '?'))+'</span></div><span class="row-amt">'+bonPrice(x)+'</span></div>'; };
+    const sec = (t, arr) => arr.length ? '<div class="group-head">'+t+'</div><div class="list">'+arr.map(row).join('')+'</div>' : '';
+    $('sheetTitle').textContent = 'Bon'+(b.shop ? ' von '+b.shop : '');
+    $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+esc(fmtDate(b.date))+' · '+open.length+' Artikel offen'+(l.length > 1 ? ' · noch '+(l.length-1)+' weitere'+(l.length===2 ? 'r Bon' : ' Bons') : '')+'</p>'+
+      sec('Erkannt', ready)+sec('Meinst du das? Symbol antippen für Ja', open.filter(x=>x.pid && !x.ok))+sec('Noch zuordnen', open.filter(x=>!x.pid))+
+      (ready.length ? '<button class="btn primary block" onclick="bonBook('+a+')">'+ready.length+' Artikel einbuchen</button>' : '')+
+      '<button class="btn block" onclick="bonDrop('+a+')">Rest nicht in den Vorrat</button><p class="hint" style="text-align:center">Ablaufdatum: Artikel antippen oder später unter „Im Bestand“ eintragen.</p>';
+  };
+  openSheet('Bon', '', {refresh:draw}); draw();
+}
+function bonEdit(id, i, fn){ const b = bonGet(id), x = b && b.items[i]; if(!x) return null; fn(x, b); bonSave(b); return x; }
+function bonTick(id, i){ const x = bonGet(id)?.items[i]; if(!x) return; if(!x.pid) return bonItem(id, i); if(!x.ok) return bonAssign(id, i, x.pid); bonEdit(id, i, y => { y.ok = false; }); renderAll(); }
+/* Zuordnung merken: beim nächsten Bon geht es von selbst, auf allen Handys */
+function bonAssign(id, i, pid){
+  const p = prod(pid); if(!p) return;
+  const x = bonEdit(id, i, y => { if(y.pid!==pid || !y.amt) y.amt = bonAmount(y, p); y.pid = pid; y.ok = true; }); if(!x) return;
+  const key = bonKey(x.raw || x.n); if(key && !aliasesOf(p.desc).includes(key) && bonKey(p.name)!==key) enqueue({type:'bonAlias', pid, key}, true);
+  openBon(id); renderAll();
+}
+let bonQ = '';
+function bonItem(id, i){
+  const x = bonGet(id)?.items[i]; if(!x) return openBon(id); const a = jsArg(id)+','+i; bonQ = '';
+  const p = x.ok && prod(x.pid);
+  openSheet(x.n, '<p class="hint" style="margin:0">'+(x.raw && x.raw!==x.n ? 'Am Bon: '+esc(x.raw)+' · ' : '')+bonPrice(x)+'</p>'+
+    (p && !isNone(p) ? '<section class="panel stack" style="gap:10px"><b>'+esc(p.name)+'</b><div class="bigstep stepper"><button aria-label="Weniger" onclick="bonStep('+a+',-1)">'+ICON.minus+'</button><div class="val"><b id="bonAmt">'+esc(qty(p.id, x.amt))+'</b><span id="bonPk">'+esc(packsText(p.id, x.amt))+'</span></div><button aria-label="Mehr" onclick="bonStep('+a+',1)">'+ICON.plus+'</button></div>'+
+      (p.never ? '' : '<label class="field"><span>Ablaufdatum (optional)</span><input class="input" type="date" id="bonBbd" value="'+esc(x.bbd||'')+'" onchange="bonDate('+a+',this.value)"></label>')+'<button class="btn primary block" onclick="openBon('+jsArg(id)+')">Fertig</button></section>' : '')+
+    '<div class="field"><span>'+(p ? 'Doch etwas anderes?' : 'Welches Produkt ist das?')+'</span><input class="input" id="bonQ" type="search" placeholder="Name suchen …" autocomplete="off" oninput="bonQ=this.value;bonDraw('+a+')"></div><div id="bonPick"></div>'+
+    '<div class="btngrid"><button class="btn" onclick="bonScan('+a+')">📷 Barcode scannen</button><button class="btn" onclick="bonNew('+a+')">Neu anlegen</button></div>'+
+    '<div class="btngrid"><button class="btn" onclick="bonSkip('+a+')">Nicht in den Vorrat</button><button class="btn" onclick="bonSkip('+a+',true)">Nie in den Vorrat</button></div><button class="btn block" onclick="openBon('+jsArg(id)+')">Zurück zum Bon</button>');
+  bonDraw(id, i);
+}
+function bonDraw(id, i){
+  const box = $('bonPick'), x = bonGet(id)?.items[i]; if(!box || !x) return; const q = bonQ.trim().toLowerCase(), iw = bonWords(x.n);
+  const l = (q ? D.products.filter(p => p.name.toLowerCase().includes(q)) : D.products.filter(p => p.id===x.pid || bonWords(p.name).some(w => iw.some(y => bonSame(y, w) || (w.length > 3 && y.includes(w)) || (y.length > 3 && w.includes(y)))))).filter(p => !(x.ok && p.id===x.pid)).slice(0, 9);
+  box.innerHTML = l.length ? '<div class="pgrid">'+l.map(p => '<button class="ptile" style="--t:'+tone(p)+'" onclick="bonAssign('+jsArg(id)+','+i+','+p.id+')"><span aria-hidden="true">'+esc(icon(p))+'</span><b>'+esc(p.name)+'</b></button>').join('')+'</div>' : '<p class="hint" style="margin:0">'+(q ? 'Nichts gefunden.' : 'Nichts Ähnliches im Vorrat. Such nach dem Namen, scann den Barcode oder leg es neu an.')+'</p>';
+}
+function bonStep(id, i, d){ const x = bonEdit(id, i, y => { const p = prod(y.pid); const r = y.amt/p.size, whole = Math.abs(r-Math.round(r)) < 0.001; y.amt = Math.max(p.size, (whole ? Math.round(r)+d : d > 0 ? Math.ceil(r) : Math.floor(r))*p.size); }); if(x){ $('bonAmt').textContent = qty(x.pid, x.amt); $('bonPk').textContent = packsText(x.pid, x.amt); } }
+function bonDate(id, i, v){ bonEdit(id, i, y => { y.bbd = v || null; }); }
+function bonSkip(id, i, always){ const x = bonEdit(id, i, y => { y.skip = true; }); if(x && always) LS.set('bonSkip', [bonKey(x.n)].concat(LS.get('bonSkip', [])).slice(0,300)); bonGet(id) ? openBon(id) : closeSheet(); renderAll(); }
+function bonDrop(id){
+  const b = bonGet(id); if(!b) return closeSheet(); const n = bonOpen(b).length;
+  if(!confirm(n+' Artikel nicht in den Vorrat übernehmen?')) return; b.items.forEach(x => { if(!x.done) x.skip = true; }); bonSave(b); closeSheet(); renderAll();
+}
+function bonNew(id, i, code){
+  const x = bonGet(id)?.items[i]; if(!x) return; showNew(code || noCodeKey(x.n), {bon:id, i});
+  $('newName').value = x.n.replace(/\s*\(\d+ ?x\)/i,'').trim(); const q = parseOffQty({quantity:x.n}); if(q){ const big = q.size >= 1000 && q.unit!=='Stk'; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; } drawNewMode();
+}
+async function bonScan(id, i){
+  openSheet('Barcode scannen', '<div class="scanwrap" id="scanwrap"><div id="reader"></div><div class="scanframe"></div></div><p class="hint" id="scanHint"></p><div class="field"><span>Oder Nummer eintippen</span><div style="display:flex;gap:8px"><input class="input" id="manualCode" inputmode="numeric" placeholder="EAN-Nummer"><button class="btn" onclick="bonCode('+jsArg(id)+','+i+',$(\'manualCode\').value.trim())">OK</button></div></div><button class="btn block" onclick="bonItem('+jsArg(id)+','+i+')">Zurück</button>', {onClose:stopScanner});
+  startCamera(code => bonCode(id, i, code));
+}
+async function bonCode(id, i, code){
+  if(!code) return; await stopScanner(); let pid = D.barcodes[code];
+  if(!pid && !isDemo()){ try{ pid = +(await api('/stock/products/by-barcode/'+encodeURIComponent(code))).product.id; }catch(e){ if(!e.grocy){ toast('Neue Barcodes gehen nur mit Verbindung zu Grocy'); return bonItem(id, i); } } }
+  if(pid && prod(pid)) bonAssign(id, i, pid); else bonNew(id, i, code);
+}
+/* Einbuchen: Menge, Preis, Geschäft und Kaufdatum. Was auf der Einkaufsliste stand, ist damit erledigt. */
+function bonBook(id){
+  const b = bonGet(id); if(!b) return; const before = JSON.parse(JSON.stringify(b)), take = bonOpen(b).filter(x=>x.pid && x.ok && prod(x.pid)), ops = []; let off = 0;
+  take.forEach(x => {
+    const p = prod(x.pid);
+    if(!isNone(p)){ const op = {type:'add', pid:p.id, amount:x.amt, price:x.t > 0 ? +(x.t/100/(x.amt/p.size)).toFixed(4) : null, bbd:p.never ? null : x.bbd || null, shop:b.shop || null, date:b.date || null}; enqueue(op, true); ops.push(op); }
+    D.shop.filter(s => !s.done && (s.product_id===p.id || (!s.product_id && (sameItem(shopName(s), p.name) || sameItem(shopName(s), x.n))))).forEach(s => { enqueue({type:'shopDelete', id:s.id}, true); off++; });
+    x.done = true;
+  });
+  bonSave(b); renderAll(); bonGet(id) ? openBon(id) : closeSheet();
+  toast(ops.length+' eingebucht'+(off ? ' · '+off+' von der Einkaufsliste' : ''), 'Rückgängig', async () => { for(const op of ops.slice().reverse()) await undoOp(op); LS.set('bonsDone', LS.get('bonsDone', []).filter(x=>x!==id)); bonSave(before); renderAll(); });
+}
 
 /* =================================================================
    Kochen: Rezeptideen aus dem, was da ist
@@ -5274,8 +5420,9 @@ function cookToShop(id){
 }
 
 /* ---------- Neues Produkt (mit Inhalt) ---------- */
-function showNew(code){
-  newCode = code; takeN = 0;
+let newFor = null;                                                  // Bon-Artikel, für den gerade ein Produkt angelegt wird
+function showNew(code, forBon){
+  newCode = code; takeN = 0; newFor = forBon || null;
   const opts = (obj, none, filter) => (none ? '<option value="">'+none+'</option>' : '') + Object.entries(obj).filter(([id,v])=>!filter || filter(v)).map(([id,v])=>'<option value="'+id+'">'+esc(typeof v==='string'?v:v.name)+'</option>').join('');
   openSheet('Neues Produkt',
     (NOCODE.test(code) ? '<p class="hint">Ohne Barcode, z. B. Obst, Gemüse oder Semmeln. Einzelnes am besten mit Inhalt 1 und Einheit Stück anlegen.</p>' : '<p class="hint">Barcode '+esc(code)+' ist noch unbekannt. Einmal anlegen, ab dann reicht der Scan.</p>')+
@@ -5389,7 +5536,7 @@ async function createProduct(){
   D.products.push({id:pid, name, location_id:loc, group_id:grp, unit, f, size, pack:pk.name, packPl:pk.plural||pk.name, stk:'', stkPl:'', min, shelf:0, price:0, never, mode, desc:descWithMode('', mode)});
   D.products.sort((a,b)=>a.name.localeCompare(b.name,'de')); if(!NOCODE.test(newCode)) D.barcodes[newCode] = pid; D.stock[pid] = {amount:0, bbd:null, value:0, opened:0};
   if(isDemo()) D.vol = computeVol(D);
-  saveLocal(); renderAll(); toast('„'+name+'“ angelegt'); if(takeN || (D.unknown||[]).some(u=>u.code===newCode)) takeBook(pid, newCode); else if(mode==='none') openProd(pid); else bookSheet(pid, NOCODE.test(newCode) ? null : newCode, 'add');
+  saveLocal(); renderAll(); toast('„'+name+'“ angelegt'); if(newFor){ const f = newFor; newFor = null; bonAssign(f.bon, f.i, pid); } else if(takeN || (D.unknown||[]).some(u=>u.code===newCode)) takeBook(pid, newCode); else if(mode==='none') openProd(pid); else bookSheet(pid, NOCODE.test(newCode) ? null : newCode, 'add');
 }
 
 /* ---------- Mike-Sheet ---------- */
@@ -5462,7 +5609,8 @@ let swState = 'nur über HTTPS';
 try{ ['demo','data','demo2'].forEach(k=>localStorage.removeItem('vorrat_'+k)); }catch(e){}   // alte Datenformate ohne Mengen
 document.addEventListener('selectstart', e => { const t = e.target.nodeType===1 ? e.target : e.target.parentElement; if(!t || !t.closest('input,textarea')) e.preventDefault(); });
 ['gesturestart','gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive:false}));   // iPhone ignoriert die Zoom-Sperre im Kopf der Seite
-applyTheme(); loadData(); showTab('dash'); showStart();
+applyTheme(); loadData(); showTab('dash');
+if(location.hash==='#bon' && bonList().length){ history.replaceState(null,'',location.pathname); showTab('shop'); setTimeout(openBon, 0); } else showStart();
 if(!isDemo()) syncAll();
 window.addEventListener('online', ()=>syncAll());
 document.addEventListener('visibilitychange', ()=>{

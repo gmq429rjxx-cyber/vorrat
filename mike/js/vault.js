@@ -346,7 +346,7 @@ const Vault = (() => {
             const dek = rnd(32), m = {v:1, at:new Date().toISOString()};
             if (useFace) m.face = await wrapFace(dek, await newFace());
             m.code = await codeSteps(dek, 'Dein Notfall-Code');
-            await arm(dek); await writeMeta(m); await ensureBox(); clear(); done();
+            await arm(dek); await writeMeta(m); await ensureBox(); clear(); done(); hookPantry();
           } catch (e) { start(why(e)); }
         };
         $v('#v-face').onclick = ev => go(ev.currentTarget, true); if (msg) $v('#v-nof').onclick = ev => go(ev.currentTarget, false);
@@ -367,7 +367,7 @@ const Vault = (() => {
             screen('<h1>Verbindung unterbrochen</h1><p>Schon Geholtes bleibt. Prüfe, ob Tailscale an ist.</p><button type="button" class="btn primary" id="v-go">Weiter holen</button>'); await new Promise(r => { $v('#v-go').onclick = r; }); screen(owl('thinking') + '<h1>Hole deine Daten</h1><p id="v-prog">Einen Moment …</p>'); } }
           await saveMeta(remote);                                         // erst jetzt gilt der Tresor hier als vollständig
         } else await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]);   // kurz abgleichen, aber nie warten lassen
-        await ensureBox(); clear(); done(); Sync.kick(); setTimeout(greetInbox, 0); };
+        await ensureBox(); clear(); done(); hookPantry(); Sync.kick(); setTimeout(greetInbox, 0); };
       const face = msg => {
         if (!meta.face) return byCode();
         screen(owl('sleep') + '<h1>' + (remote ? 'Tresor vom Pi' : 'Gesperrt') + '</h1>' + (remote ? '<p>Öffnen kann ihn nur, wem er gehört. Danach liegen alle Daten auch auf diesem Handy.</p>' : '') + '<button type="button" class="btn primary" id="v-open">Mit Face ID öffnen</button>' + (meta.box && !remote ? '<button type="button" class="btn" id="v-drop">Etwas einwerfen</button><p class="v-hint" id="v-cnt"></p>' : '') + '<button type="button" class="v-link" id="v-code-go">Notfall-Code verwenden</button>' + back);
@@ -464,9 +464,45 @@ const Vault = (() => {
       if (c && g.cardId && c.value !== g.cardId && !document.getElementById('mg-toggle') && [...c.options].some(o => o.value === g.cardId)) { c.value = g.cardId; c.dispatchEvent(new Event('change', {bubbles:true})); } } return r; };
     window.saveEntry = async e => {
       if (inWork && work && work.id === inWork && work.file && !(e.receipts || []).length) { try { const f = await work.file(), l = await storeForm(new File([f], work.name || 'bon.jpg', {type:f.type})), rec = l.map(b => ({blobId:'b-' + newItemId(), pdf:b.type === 'application/pdf'})); await tx('blobs', 'readwrite', st => { rec.forEach((r, i) => st.put(l[i], r.blobId)); }); e.receipts = rec; } catch (_) { toast('Bon-Foto nicht gespeichert, die Buchung schon.'); } }
-      await sv(e); if (inWork) { const id = inWork; inWork = null; await boxDelete(id); setTimeout(() => openInbox(true), 700); } };
+      await sv(e); if (inWork) { const id = inWork; inWork = null; await boxDelete(id); setTimeout(() => { if (!offering) openInbox(true); }, 700); } };
     window.closeSheet = o => { const was = inWork; cl(o); if (was) setTimeout(() => { if (inWork === was) inWork = null; }, 1500); };
   }
+  /* ---------- Bon in den Vorrat ----------
+     Verlässt den Tresor nur auf Tipp, und nur Geschäft, Datum, Artikel und Einzelpreise. Nie Summe, Konto, Notiz oder Foto. */
+  const ls = (k, d) => { try { const v = localStorage.getItem('vorrat_' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } };
+  function pantryItems(e){
+    const out = [];
+    for (const i of (e && e.type === 'expense' && e.items) || []) {
+      if (i.k === 'discount') { const l = out[out.length - 1]; if (l && l.t + i.t >= 0) l.t += i.t; continue; }     // Rabattzeile gehört zum Artikel darüber
+      if (i.k === 'item' && i.t > 0 && i.n) out.push({n:String(i.n), raw:String(i.raw || ''), q:+i.q || 1, t:i.t});
+    }
+    return out;
+  }
+  const FOOD = /lebensmittel|haushalt|drogerie/i;
+  function pantryFit(e){ if (!pantryItems(e).length) return false; const ids = [e.catId].concat((e.splits || []).map(x => x.catId)); return ids.some(id => FOOD.test(id + ' ' + (catById(id) || {}).name)); }
+  const pantrySent = id => ls('bons', []).some(b => b.id === id) || ls('bonsDone', []).includes(id);
+  function toPantry(e){
+    const l = ls('bons', []).filter(b => b.id !== e.id); l.unshift({id:e.id, shop:String(e.merchant || '').slice(0, 60), date:e.date, items:pantryItems(e)});
+    try { localStorage.setItem('vorrat_bons', JSON.stringify(l.slice(0, 20))); localStorage.setItem('vorrat_bonsDone', JSON.stringify(ls('bonsDone', []).filter(x => x !== e.id))); } catch (_) { toast('Das hat nicht geklappt. Ist der Speicher voll?'); return; }
+    chain.then(() => { location.href = '../#bon'; });
+  }
+  function offerPantry(e, later){
+    const l = pantryItems(e), n = l.length;
+    openSheet('In den Vorrat?', '<p>' + n + ' Artikel' + (e.merchant ? ' von ' + esc(e.merchant) : '') + ' in der Vorrats-App abhaken?</p><p class="note">Übergeben werden nur Geschäft, Datum, Artikel und Preise. Konto, Summe und Foto bleiben hier.</p><button type="button" class="btn primary" id="vp-yes">Ja, abhaken</button><button type="button" class="btn" id="vp-no">Nicht jetzt</button>', root => {
+      root.querySelector('#vp-yes').onclick = () => toPantry(e); root.querySelector('#vp-no').onclick = () => { closeSheet(); if (later) setTimeout(later, 400); };
+    });
+  }
+  let offering = false;
+  function hookPantry(){
+    if (hookPantry.done) return; hookPantry.done = true; const sv = window.saveEntry, oe = window.openEntry;
+    window.saveEntry = async e => {
+      const old = S.entries.get(e.id), fresh = !(old && (old.items || []).length), box = !!inWork; await sv(e);
+      if (fresh && pantryFit(e) && !pantrySent(e.id)) { offering = true; setTimeout(async () => { offering = false; const sh = document.getElementById('sheet'); if (!sh || sh.hidden || box) offerPantry(e, (await boxCount()) ? () => openInbox(true) : null); }, 900); }
+    };
+    window.openEntry = (id, preset) => { oe(id, preset); const e = id && S.entries.get(id), b = document.getElementById('sheetBody'); if (!e || !b || !pantryItems(e).length) return;
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'btn w100'; x.id = 'v-pantry'; x.textContent = pantrySent(id) ? 'Artikel nochmal in den Vorrat' : 'Artikel in den Vorrat'; x.onclick = () => offerPantry(e); b.append(x); };
+  }
+
   /* Aus einer Notiz wie „Supermarkt 3.5. Girokonto“ Geschäft, Kategorie, Tag und Konto lesen. Den Betrag nie raten. */
   function fromNote(it){
     let t = it.note || ''; const named = (S.profile.cards || []).find(c => c.name && t.toLowerCase().includes(c.name.toLowerCase()));

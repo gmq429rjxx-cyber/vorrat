@@ -41,7 +41,8 @@
   --c0:#5BC2A9; --c1:#EE8A62; --c2:#7F9FEA; --c3:#C68ADB; --c4:#D9B04A; --c5:#6CC57B; --c6:#EE7CA2; --c7:#9AA9B6; --c8:#EEA45B; --c9:#5CC6D5; --c10:#5577D6; --c11:#A9C0F6; --c12:#86A6CC; --c13:#A8CF6C;
   color-scheme:dark }
 *{box-sizing:border-box;touch-action:pan-x pan-y}   /* nur scrollen: kein Zoom durch Doppeltippen oder zwei Finger */
-button,.row,.ing,.tab,.chip,.glyph,h1,.loc-head,.group-head{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+*,*::before,*::after{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}   /* wie eine App: kein Text markieren … */
+input,textarea,select{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}   /* … außer beim Tippen */
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%) no-repeat,var(--bg);color:var(--fg);font-family:var(--f-body);font-size:var(--t-l);line-height:1.45;-webkit-font-smoothing:antialiased;padding-top:env(safe-area-inset-top,0px)}
@@ -5409,6 +5410,7 @@ function applyTheme(){ if(cfg.color==='ruhig') delete document.documentElement.d
    ================================================================= */
 let swState = 'nur über HTTPS';
 try{ ['demo','data','demo2'].forEach(k=>localStorage.removeItem('vorrat_'+k)); }catch(e){}   // alte Datenformate ohne Mengen
+document.addEventListener('selectstart', e => { const t = e.target.nodeType===1 ? e.target : e.target.parentElement; if(!t || !t.closest('input,textarea')) e.preventDefault(); });
 ['gesturestart','gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive:false}));   // iPhone ignoriert die Zoom-Sperre im Kopf der Seite
 applyTheme(); loadData(); showTab('dash'); showStart();
 if(!isDemo()) syncAll();

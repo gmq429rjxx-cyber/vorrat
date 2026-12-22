@@ -378,9 +378,9 @@ body.easy .tabbar{display:none}body.easy .easyback{display:block}
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand">Vorrat<small><span class="dot" id="dot"></span><span id="modeLine">Wird geladen …</span></small></div>
+    <div class="brand" role="button" tabindex="0" onclick="goStart()" onkeydown="if(event.key==='Enter')goStart()" title="Zum Startbildschirm">Vorrat<small><span class="dot" id="dot"></span><span id="modeLine">Wird geladen …</span></small></div>
     <div class="topacts">
-      <button class="iconbtn" id="finBtn" onclick="openFin()" aria-label="Finanzen, geschützt" hidden></button>
+      <button class="iconbtn" id="finBtn" onclick="openFin(cfg.fin==='drop')" hidden></button>
       <button class="iconbtn mikebtn" id="mikeBtn" onclick="openMike()" aria-label="Mike fragen"></button>
       <button class="iconbtn" onclick="openSettings()" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
@@ -1137,7 +1137,7 @@ function renderAll(){
   if(sheetRefresh) sheetRefresh();
 }
 function renderHeader(){
-  $('finBtn').hidden = cfg.fin!==true || !!cfg.easy; if(!$('finBtn').innerHTML) $('finBtn').innerHTML = ICON_SAFE;
+  { const b = $('finBtn'), d = cfg.fin==='drop'; b.hidden = !cfg.fin; b.innerHTML = d ? ICON_BOX : ICON_SAFE; b.setAttribute('aria-label', d ? 'Ausgabe einwerfen' : 'Finanzen, geschützt'); }
   const dot = $('dot');
   if(isDemo()){ dot.className='dot demo'; $('modeLine').textContent = 'Demo · '+D.products.length+' Beispielprodukte'; }
   else {
@@ -2065,9 +2065,10 @@ function startInner(){
       chip("closeStart();showTab('shop')", EICON.cart, 'Einkauf'+(open ? ' · '+open : ''))+chip("closeStart();showTab('cook')", EICON.pot, 'Kochen')+(cfg.fin ? chip('openFin(true)', ICON_BOX, 'Einwerfen') : '')+(cfg.fin===true ? chip('openFin()', ICON_SAFE, 'Finanzen') : '')+'</div>'+
     '<button type="button" class="linkbtn" style="margin-top:18px" onclick="closeStart()">Zur Übersicht</button></div>';
 }
-function showStart(){
+function goStart(){ easyFull = false; closeSheet(true); renderAll(); showStart(true); drawStart(); }      // Tipp auf „Vorrat“ oben links
+function showStart(force){
   if($('start')) return;
-  if(!isEasy() && cfg.intro===false) return;
+  if(!force && !isEasy() && cfg.intro===false) return;
   const el = document.createElement('div'); el.id = 'start'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Start');
   el.innerHTML = startInner(); document.body.appendChild(el); document.body.classList.add('start-open');
 }
@@ -2075,7 +2076,7 @@ function drawStart(){ const el = $('start'); if(el && !$('easy')){ const h = sta
 function closeStart(){ const el = $('start'); if(el) el.remove(); document.body.classList.remove('start-open'); }
 function easyShop(){ closeStart(); showTab('shop'); }
 function easyHome(){ closeSheet(true); showStart(); }
-function easyAll(){ easyFull = true; closeStart(); renderAll(); showTab('dash'); toast('Beim nächsten Öffnen wieder einfach'); }
+function easyAll(){ easyFull = true; closeStart(); renderAll(); showTab('dash'); toast('Zurück geht es oben links über „Vorrat“'); }
 function setEasy(on){ cfg.easy = on; easyFull = false; LS.set('cfg', cfg); closeStart(); renderAll(); if(on){ closeSheet(true); showStart(); } }
 
 /* ---------- Durchgehend scannen: jeder Barcode = 1 Packung ---------- */

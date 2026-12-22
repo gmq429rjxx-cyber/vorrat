@@ -1,0 +1,3 @@
+// Farbschema und Design vor dem ersten Zeichnen setzen (verhindert Aufblitzen)
+function kbMeta(ck){try{var m=document.querySelectorAll('meta[name="theme-color"]');if(m.length>1){m[0].content=ck?"#151B22":"#F5F4F1";m[1].content=ck?"#151B22":"#0C0C0E";}}catch(e){}}
+try{var l=JSON.parse(localStorage.getItem("kb-look")||"{}"),r=document.documentElement;if(l.design==="cockpit"){r.setAttribute("data-design","cockpit");kbMeta(true);}else{if(/^(blau|petrol|pflaume)$/.test(l.accent||""))r.setAttribute("data-accent",l.accent);if(l.theme==="light"||l.theme==="dark")r.setAttribute("data-theme",l.theme);}}catch(e){}

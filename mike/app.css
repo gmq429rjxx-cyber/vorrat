@@ -689,6 +689,7 @@ td .isel{min-height:40px}
 .v-in h1{margin:0;font-size:27px;line-height:1.2}.v-in p{margin:0;line-height:1.5}.v-in .btn{width:100%;min-height:52px;justify-content:center}
 .v-link{border:0;background:none;color:inherit;opacity:.75;min-height:44px;font:inherit;text-decoration:underline;text-underline-offset:3px}.v-dim{opacity:.5}
 .v-code{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0!important}.v-code span{font:700 25px/1 ui-monospace,Menlo,monospace;letter-spacing:.12em;padding:16px 0;border-radius:14px;background:rgba(128,128,128,.16)}
+.v-code span{position:relative}.v-code span::before{content:attr(data-n);position:absolute;top:5px;left:9px;font:600 12px/1 system-ui;letter-spacing:0;opacity:.6}
 .v-inp{text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:19px;letter-spacing:.06em;text-transform:uppercase}
 .v-err{min-height:1.5em;color:var(--bad,#C2410C)}
 .v-on .tabbar,.v-on .v-test{visibility:hidden}

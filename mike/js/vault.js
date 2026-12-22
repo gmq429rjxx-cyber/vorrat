@@ -81,8 +81,11 @@ const Vault = (() => {
 
   /* Face ID: Der Passkey liefert ein Geheimnis, das nur nach erfolgreicher Prüfung entsteht */
   const faceKek = async secret => sub.deriveKey({name:'HKDF', hash:'SHA-256', salt:new Uint8Array(32), info:te.encode('mike/1/face')}, await sub.importKey('raw', secret, 'HKDF', false, ['deriveKey']), {name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
+  let asking = null;                                                   // immer nur eine Abfrage: eine neue bricht die alte ab
+  const stopFace = () => { if (asking) { asking.abort(); asking = null; } };
   async function askFace(id, salt){
-    const c = await navigator.credentials.get({publicKey:{challenge:rnd(32), allowCredentials:[{type:'public-key', id, transports:['internal']}], userVerification:'required', timeout:60000, extensions:{prf:{eval:{first:salt}}}}});
+    stopFace(); const ac = asking = new AbortController();
+    const c = await navigator.credentials.get({signal:ac.signal, publicKey:{challenge:rnd(32), allowCredentials:[{type:'public-key', id, transports:['internal']}], userVerification:'required', timeout:60000, extensions:{prf:{eval:{first:salt}}}}});
     const r = c && c.getClientExtensionResults().prf; if (!r || !r.results || !r.results.first) throw Object.assign(new Error('prf'), {name:'NoPrf'});
     return new Uint8Array(r.results.first);
   }
@@ -114,7 +117,7 @@ const Vault = (() => {
   }
   function clear(){ const v = el(); if (v) v.remove(); document.body.classList.remove('v-on'); const a = document.getElementById('app'); if (a) a.inert = false; }
   const say = t => { const e = document.getElementById('v-err'); if (e) e.textContent = t || ''; };
-  const why = e => e && e.name === 'NoPrf' ? 'Face ID kann auf diesem Gerät nicht verschlüsseln (nötig: iOS 18.4 oder neuer).' : e && e.name === 'NotAllowedError' ? 'Face ID wurde abgebrochen.' : 'Das hat nicht geklappt. Bitte nochmal versuchen.';
+  const why = e => e && e.name === 'NoPrf' ? 'Face ID kann auf diesem Gerät nicht verschlüsseln (nötig: iOS 18.4 oder neuer).' : e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'Face ID wurde abgebrochen.' : 'Das hat nicht geklappt. Bitte nochmal versuchen.';
   const busy = (b, on) => { if (b) b.disabled = on; };
   const back = '<button type="button" class="v-link" id="v-back">Zurück zum Vorrat</button>';
   const goBack = () => { location.href = '../'; };
@@ -124,11 +127,11 @@ const Vault = (() => {
     return new Promise(res => {
       const code = newCode();
       const show = () => {
-        screen(owl('thinking') + '<h1>' + title + '</h1><p>Schreib ihn auf <b>Papier</b>. Er öffnet deine Finanzen, wenn Face ID nicht mehr geht. Ohne Face ID und ohne diesen Code kommt niemand mehr hinein, auch ich nicht.</p><p class="v-code" id="v-code">' + showCode(code).replace('-', '-').split('-').map(x => '<span>' + x + '</span>').join('') + '</p><button type="button" class="btn primary" id="v-next">Habe ich aufgeschrieben</button>');
+        screen(owl('thinking') + '<h1>' + title + '</h1><p>Schreib alle vier Blöcke mit ihrer Nummer auf <b>Papier</b>. Er öffnet deine Finanzen, wenn Face ID nicht mehr geht. Ohne Face ID und ohne diesen Code kommt niemand mehr hinein, auch ich nicht.</p><p class="v-code" id="v-code">' + showCode(code).split('-').map((x, i) => '<span data-n="' + (i + 1) + '">' + x + '</span>').join('') + '</p><button type="button" class="btn primary" id="v-next">Habe ich aufgeschrieben</button>');
         $v('#v-next').onclick = check;
       };
       const check = () => {
-        screen('<h1>Zur Probe eintippen</h1><p>Vom Papier ablesen. Groß und klein und die Striche sind egal.</p><form id="v-form" class="stack"><input class="input v-inp" id="v-inp" aria-label="Notfall-Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="btn primary" id="v-ok">Prüfen</button></form><button type="button" class="v-link" id="v-again">Code nochmal zeigen</button>');
+        screen('<h1>Zur Probe eintippen</h1><p>Vom Papier ablesen, Block 1 bis 4 hintereinander. Groß und klein und die Striche sind egal.</p><form id="v-form" class="stack"><input class="input v-inp" id="v-inp" aria-label="Notfall-Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="btn primary" id="v-ok">Prüfen</button></form><button type="button" class="v-link" id="v-again">Code nochmal zeigen</button>');
         $v('#v-again').onclick = show; $v('#v-inp').focus();
         $v('#v-form').onsubmit = async ev => {
           ev.preventDefault(); const b = $v('#v-ok'); busy(b, true); say('Prüfe …');
@@ -161,12 +164,15 @@ const Vault = (() => {
   }
   function unlock(){
     return new Promise(done => {
-      const fin = async dek => { await arm(dek); clear(); done(); };
+      let auto = document.visibilityState === 'visible'; try { if (sessionStorage.getItem('mt-noauto')) { auto = false; sessionStorage.removeItem('mt-noauto'); } } catch (_) {}
+      let open = false; const fin = async dek => { if (open) return; open = true; stopFace(); await arm(dek); clear(); done(); };
       const face = msg => {
         if (!meta.face) return byCode();
         screen(owl('sleep') + '<h1>Gesperrt</h1><button type="button" class="btn primary" id="v-open">Mit Face ID öffnen</button><button type="button" class="v-link" id="v-code-go">Notfall-Code verwenden</button>' + back);
-        say(msg); $v('#v-back').onclick = goBack; $v('#v-code-go').onclick = () => byCode();
+        say(msg); $v('#v-back').onclick = goBack; $v('#v-code-go').onclick = () => { stopFace(); byCode(); };
         $v('#v-open').onclick = async ev => { const b = ev.currentTarget; busy(b, true); say(''); try { await fin(await dekFromFace(meta.face)); } catch (e) { say(e && e.name === 'OperationError' ? 'Dieser Face-ID-Schlüssel passt nicht mehr. Nimm den Notfall-Code.' : why(e)); busy(b, false); } };
+        /* Beim Öffnen gleich fragen. Lässt das Gerät das ohne Tipp nicht zu, bleibt einfach der Knopf. */
+        if (auto) { auto = false; dekFromFace(meta.face).then(fin).catch(() => {}); }
       };
       const byCode = () => {
         screen('<h1>Notfall-Code</h1><form id="v-form" class="stack"><input class="input v-inp" id="v-inp" aria-label="Notfall-Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button class="btn primary" id="v-ok">Öffnen</button></form>' + (meta.face ? '<button type="button" class="v-link" id="v-f">Doch mit Face ID</button>' : back) + '<button type="button" class="v-link v-dim" id="v-lost">Code verloren?</button>');
@@ -207,7 +213,7 @@ const Vault = (() => {
       '<button type="button" class="btn primary" id="vp-lock">Jetzt sperren</button><button type="button" class="btn" id="vp-code">Neuen Notfall-Code erstellen</button><button type="button" class="btn" id="vp-home">Zurück zum Vorrat</button>',
       root => {
         root.querySelectorAll('#v-gr button').forEach(b => { b.onclick = () => { try { localStorage.setItem('mt-grace', b.dataset.m); } catch (_) {} root.querySelectorAll('#v-gr button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
-        root.querySelector('#vp-lock').onclick = lock; root.querySelector('#vp-home').onclick = () => chain.then(goBack);
+        root.querySelector('#vp-lock').onclick = () => { try { sessionStorage.setItem('mt-noauto', '1'); } catch (_) {} lock(); }; root.querySelector('#vp-home').onclick = () => chain.then(goBack);
         root.querySelector('#vp-code').onclick = async () => {
           let dek; try { if (!meta.face) throw Object.assign(new Error(), {name:'NoFace'}); dek = await dekFromFace(meta.face); } catch (e) { toast(e.name === 'NoFace' ? 'Dafür muss Face ID eingerichtet sein' : why(e)); return; }
           closeSheet(); const w = await codeSteps(dek, 'Dein neuer Notfall-Code'); await writeMeta(Object.assign({}, meta, {code:w})); dek.fill(0); clear(); toast('Neuer Code gilt ab jetzt, der alte nicht mehr');

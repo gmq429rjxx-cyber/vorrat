@@ -974,7 +974,7 @@ async function syncAll(manual){
     if(e.config){ if(manual) toast('Bitte zuerst den API-Schlüssel eintragen'); }
     else if(e.status===401) toast('API-Schlüssel ungültig');
     else if(manual) toast('Grocy nicht erreichbar – Buchungen bleiben gespeichert');
-  }finally{ syncing = false; renderAll(); if(online && queue.length) setTimeout(syncAll, 50); }
+  }finally{ syncing = false; renderAll(); if(online && !queue.length && tab==='shop') mergeShop(); if(online && queue.length) setTimeout(syncAll, 50); }
 }
 
 /* =================================================================
@@ -1123,6 +1123,7 @@ function showTab(t){
   const v = $('view'); v.style.animation='none'; void v.offsetWidth; v.style.animation='';
   v.innerHTML = ({dash:tplDash, stock:tplStock, cook:tplCook, shop:tplShop, log:tplLog})[t]();
   window.scrollTo(0,0); renderAll();
+  if(t==='shop' && !isDemo() && cfg.key) syncAll();       // frische Liste, auch vom anderen Handy
 }
 function renderAll(){
   renderHeader();
@@ -1372,11 +1373,43 @@ function noteParts(note){
   const n = parseFloat(m[2].replace(/\./g,'').replace(',','.')), u = m[3];
   return {label:m[1], base: u==='kg' ? n*1000 : u==='l' ? n*1000 : n, unit: u==='kg'||u==='g' ? 'g' : u==='l'||u==='ml' ? 'ml' : 'Stk'};
 }
-function noteText(label, base, unit){ return label+' – '+(unit==='Stk' ? fmtDec(base, base%1 ? 1 : 0)+' Stk.' : fmtBase(base, unit)); }
+function noteText(label, base, unit){ return label+' – '+(unit==='Stk' ? fmtDec(base, base%1 ? 2 : 0)+' Stk.' : fmtBase(base, unit)); }
+/* Gleiche Zutat, andere Schreibweise: „Zwiebel“ = „Zwiebeln“, „Faschiertes (Rind)“ = „Faschiertes“. Sorten bleiben getrennt (rote Zwiebel, mehlige/speckige Erdäpfel). */
+const SYN = {tomate:'paradeiser', kartoffel:'erdäpfel', erdapfel:'erdäpfel', apfel:'äpfel', ei:'eier', möhre:'karotte', hackfleisch:'faschiertes', sahne:'schlagobers', quark:'topfen', aubergine:'melanzani', blumenkohl:'karfiol', semmel:'semmel', brötchen:'semmel'};
+const singular = w => { const x = w.length > 4 ? w.replace(/n$/,'') : w; return SYN[w] || SYN[x] || x; };
+function itemKey(label){
+  const l = String(label||'').toLowerCase().trim(), q = (l.match(/\(([^)]*)\)/)||[])[1] || '', base = l.replace(/\([^)]*\)/g,' ').replace(/^(reife|frische|rote|grüne)\s+(?=(banane|karotte|gurke|zwiebel|paprika))/, m => /^rot|^grün/.test(m) ? m : '').replace(/\s+/g,' ').trim();
+  const col = base.match(/^(rote|grüne) (zwiebeln?|paprika)$/), name = col ? col[2] : base;
+  const strict = (col ? col[1] : q).match(/rot|grün|cherry|weiß/), flex = q.match(/mehlig|speckig|basmati|langkorn|sushi|penne|fusilli|fleckerl|gemahlen|ganz/);
+  return {base:singular(name), strict:strict ? strict[0] : '', flex:flex ? flex[0] : ''};
+}
+function sameItem(a, b){ const x = itemKey(a), y = itemKey(b); return x.base===y.base && x.strict===y.strict && (x.flex===y.flex || !x.flex || !y.flex); }
+/* Stück ↔ Gramm über das übliche Stückgewicht aus den Rezepten; null = nicht umrechenbar */
+function convAmt(label, amt, from, to){
+  if(from===to) return amt;
+  const b = itemKey(label).base; let w = 0;
+  for(const r of RECIPES){ const i = r.ing.find(i => i.w && itemKey(i.label).base===b); if(i){ w = i.w; break; } }
+  return !w ? null : from==='Stk' && to==='g' ? amt*w : from==='g' && to==='Stk' ? amt/w : null;
+}
+/* Doppelte offene Einträge zusammenlegen (nur Freitext, Abgehaktes bleibt unberührt) */
+function mergeShop(){
+  const open = D.shop.filter(i => !i.done && !i.product_id && i.note); let n = 0;
+  for(let a=0;a<open.length;a++) for(let b=a+1;b<open.length;b++){
+    const A = open[a], B = open[b]; if(!A || !B || !sameItem(shopName(A), shopName(B))) continue;
+    const pa = noteParts(A.note), pb = noteParts(B.note); let note = A.note;
+    if(pa && pb){ const add = convAmt(pb.label, pb.base*B.amount, pb.unit, pa.unit); if(add===null) continue; note = noteText(pa.label.length >= pb.label.length ? pa.label : pb.label, pa.base + add/A.amount, pa.unit); }
+    else if(pb) note = noteText(pb.label, pb.base*B.amount/A.amount, pb.unit);
+    if(note !== A.note) enqueue({type:'shopNote', id:A.id, note}, true);
+    enqueue({type:'shopDelete', id:B.id}, true); open[b] = null; n++;
+  }
+  if(n){ renderAll(); toast(n===1 ? 'Doppelten Eintrag zusammengelegt' : n+' doppelte Einträge zusammengelegt'); }
+}
+/* Gekauft werden ganze Stück */
+const buyQty = np => np.unit==='Stk' ? fmtDec(Math.ceil(np.base - 0.001), 0)+' Stk.' : fmtBase(np.base, np.unit);
 function shopName(i){ if(i.product_id) return pname(i.product_id); const np = noteParts(i.note); return np ? np.label : i.note; }
 function shopQty(i){
   const p = i.product_id && prod(i.product_id);
-  if(!p){ const np = noteParts(i.note); if(np){ const q = np.unit==='Stk' ? fmtDec(np.base, np.base%1 ? 1 : 0)+' Stk.' : fmtBase(np.base, np.unit); return i.amount > 1 ? fmtDec(i.amount,1)+' × '+q : q; } return fmtDec(i.amount,1)+' ×'; }
+  if(!p){ const np = noteParts(i.note); if(np){ const q = buyQty(np); return i.amount > 1 ? fmtDec(i.amount,1)+' × '+q : q; } return fmtDec(i.amount,1)+' ×'; }
   if(simplePack(p)) return fmtDec(i.amount,1)+' '+(i.amount===1 ? p.pack : p.packPl);
   return fmtDec(i.amount,1)+' '+packName(p, i.amount)+' à '+fmtBase(p.size, p.unit, p.unit==='Stk' ? stkLabel(p,p.size) : '');
 }
@@ -1410,6 +1443,7 @@ function addShopNote(){
   const v = $('shopInput').value.trim(); if(!v) return;
   const p = D.products.find(x => x.name.toLowerCase() === v.toLowerCase());
   if(p && onList(p.id)){ toast('Steht schon drauf'); return; }
+  if(!p){ const ex = D.shop.find(i => !i.done && sameItem(shopName(i), v)); if(ex){ toast('„'+shopName(ex)+'“ steht schon drauf'); $('shopInput').value = ''; return; } }
   enqueue({type:'shopAdd', tmp:'tmp'+Date.now(), pid:p?p.id:null, note:v, amount:1}); $('shopInput').value = ''; $('shopInput').focus();
 }
 function toShop(pid){
@@ -5137,8 +5171,7 @@ function cookDone(id){
 /* Zutat ↔ Einkaufsliste. Gemerkt wird, wie viel dieses Rezept beigetragen hat, damit Abwählen nur das wieder abzieht. */
 const rowProd = row => row.free || row.cands[0] || row.known || null;
 const rowKey = (id, row) => id+'|'+row.ing.label;
-const shopLabel = i => ((noteParts(i.note)||{}).label || i.note).toLowerCase();
-function rowItem(row){ const p = rowProd(row); return D.shop.find(i => !i.done && (p ? i.product_id===p.id : !i.product_id && shopLabel(i)===row.ing.label.toLowerCase())); }
+function rowItem(row){ const p = rowProd(row); return D.shop.find(i => !i.done && (p ? i.product_id===p.id : !i.product_id && sameItem(shopName(i), row.ing.label))); }
 function rowOnList(id, row){ const i = rowItem(row); return !!i && (!!i.product_id || !noteParts(i.note) || rowKey(id, row) in LS.get('recipeShop', {})); }
 function setShopNote(i, note){
   const q = queue.find(o => o.type==='shopAdd' && o.tmp===i.id);
@@ -5153,15 +5186,15 @@ function addRow(id, row){
     enqueue({type:'shopAdd', tmp, pid:p.id, amount:need===null || !p.size ? 1 : Math.max(1, Math.ceil((need-have)/p.size - 0.001))}, true); return true;
   }
   const unit = row.ing.unit, amt = Math.round(row.amt*100)/100, sized = !row.ing.basic && amt > 0 && ['g','ml','Stk'].includes(unit), ex = rowItem(row);
-  if(ex){ const np = noteParts(ex.note); if(!np || !sized || np.unit!==unit) return false; setShopNote(ex, noteText(np.label, np.base + amt, unit)); }
+  if(ex){ const np = noteParts(ex.note); if(!np || !sized) return false; const add = convAmt(row.ing.label, amt, unit, np.unit); if(add===null) return false; setShopNote(ex, noteText(np.label, np.base + add/ex.amount, np.unit)); }
   else enqueue({type:'shopAdd', tmp, pid:null, note:sized ? noteText(row.ing.label, amt, unit) : row.ing.label, amount:1}, true);   // Gewürze & Co. ohne Menge: man kauft ein Glas, keinen Teelöffel
-  const m = LS.get('recipeShop', {}); m[rowKey(id, row)] = sized ? amt : 0; LS.set('recipeShop', m); return true;
+  const m = LS.get('recipeShop', {}); m[rowKey(id, row)] = sized ? {a:amt, u:unit} : 0; LS.set('recipeShop', m); return true;
 }
 function dropRow(id, row){
   const i = rowItem(row); if(!i) return;
-  const m = LS.get('recipeShop', {}), k = rowKey(id, row), np = !i.product_id && noteParts(i.note), rest = np ? np.base - (m[k]||0) : 0;
+  const m = LS.get('recipeShop', {}), k = rowKey(id, row), np = !i.product_id && noteParts(i.note), had = m[k] && typeof m[k]==='object' ? m[k] : {a:m[k]||0, u:np ? np.unit : ''}, rest = np ? np.base - (convAmt(np.label, had.a, had.u, np.unit)||0)/i.amount : 0;
   delete m[k]; LS.set('recipeShop', m);
-  if(np && rest > 0.001) setShopNote(i, noteText(np.label, rest, np.unit)); else enqueue({type:'shopDelete', id:i.id}, true);
+  if(np && rest > 0.02) setShopNote(i, noteText(np.label, rest, np.unit)); else enqueue({type:'shopDelete', id:i.id}, true);
 }
 function toggleIng(id, k){
   const x = cookPlans().find(y => y.r.id===id), row = x && x.rows[k]; if(!row) return;

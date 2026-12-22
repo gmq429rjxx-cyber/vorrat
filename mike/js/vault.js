@@ -499,6 +499,9 @@ const Vault = (() => {
       const old = S.entries.get(e.id), fresh = !(old && (old.items || []).length), box = !!inWork; await sv(e);
       if (fresh && pantryFit(e) && !pantrySent(e.id)) { offering = true; setTimeout(async () => { offering = false; const sh = document.getElementById('sheet'); if (!sh || sh.hidden || box) offerPantry(e, (await boxCount()) ? () => openInbox(true) : null); }, 900); }
     };
+    /* Zurück zum Vorrat: ein Tipp, von der Übersicht und vom Startbild aus. Vorher wird alles fertig gespeichert. */
+    const hb = document.getElementById('homeBtn'); if (hb) hb.onclick = () => chain.then(goBack);
+    const si = window.showIntro; if (typeof si === 'function') window.showIntro = (...a) => { const r = si(...a), i = document.getElementById('intro'); if (i && !i.querySelector('.v-home')) { const x = document.createElement('button'); x.type = 'button'; x.className = 'v-home'; x.textContent = '‹ Vorrat'; x.onclick = ev => { ev.stopPropagation(); chain.then(goBack); }; i.append(x); } return r; };
     window.openEntry = (id, preset) => { oe(id, preset); const e = id && S.entries.get(id), b = document.getElementById('sheetBody'); if (!e || !b || !pantryItems(e).length) return;
       const x = document.createElement('button'); x.type = 'button'; x.className = 'btn w100'; x.id = 'v-pantry'; x.textContent = pantrySent(id) ? 'Artikel nochmal in den Vorrat' : 'Artikel in den Vorrat'; x.onclick = () => offerPantry(e); b.append(x); };
   }

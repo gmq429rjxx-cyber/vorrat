@@ -702,3 +702,4 @@ td .isel{min-height:40px}
 .v-form .v-err{text-align:center;margin:-4px 0}
 
 .v-bon{font-size:13px;color:var(--mut,inherit)}.v-bon img{display:block;max-height:180px;max-width:100%;border-radius:12px;cursor:zoom-in}.v-bon.big img{max-height:none;width:100%;cursor:zoom-out}
+.v-home{display:block;width:max-content;min-height:36px;margin:0 0 2px -4px;padding:4px 10px 4px 4px;border:0;background:none;font:600 15px/1.2 var(--f-body,system-ui);letter-spacing:0;color:var(--muted);cursor:pointer}.v-home:active{opacity:.6}#intro .v-home{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:16px;z-index:2;font-size:16px;min-height:44px}

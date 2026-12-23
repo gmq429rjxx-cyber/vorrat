@@ -415,7 +415,7 @@ function mountEntryForm(root, draft, opts){
 /* Herkunft einer Buchung: Bank-PDF, Bon, Apple Pay, manuell */
 const hasBank = e => !!(e.bankKeys && e.bankKeys.length);
 const hasBon = e => !!((e.receipts && e.receipts.length) || (e.items && e.items.length));
-function originTxt(e){ const t = []; if (hasBank(e)) t.push('Bank-PDF'); if (hasBon(e)) t.push('Bon'); if (!t.length) t.push(e.source === 'applepay' ? 'Apple Pay' : 'manuell'); return t.join(' + '); }
+function originTxt(e){ const t = []; if (hasBank(e)) t.push('Bank-PDF'); if (hasBon(e)) t.push('Beleg'); if (!t.length) t.push(e.source === 'applepay' ? 'Apple Pay' : 'manuell'); return t.join(' + '); }
 const TAX = {wk:'Werbungskosten', sa:'Sonderausgaben', agb:'Außergewöhnliche Belastung', kb:'Kinderbetreuung'};
 function openTaxList(year){
   const l = allEntries().filter(e => e.tax && e.date.startsWith(year)).sort((a, b) => a.date.localeCompare(b.date));
@@ -434,7 +434,7 @@ function openWarranties(){
 }
 function originHTML(e){
   const disc = entryDiscount(e);
-  const chips = (hasBank(e) ? '<span class="chip ok">Bank-PDF</span>' : '') + (hasBon(e) ? '<span class="chip ok">Bon</span>' : '') + (!hasBank(e) && !hasBon(e) ? '<span class="chip info">' + esc(originTxt(e)) + '</span>' : '');
+  const chips = (hasBank(e) ? '<span class="chip ok">Bank-PDF</span>' : '') + (hasBon(e) ? '<span class="chip ok">Beleg</span>' : '') + (!hasBank(e) && !hasBon(e) ? '<span class="chip info">' + esc(originTxt(e)) + '</span>' : '');
   return '<div class="panel" style="flex-direction:row;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="note">Quelle</span><span style="display:flex;gap:6px;flex-wrap:wrap">' + chips + (disc ? '<span class="chip ok">Rabatt ' + money(disc) + '</span>' : '') + (e.ai && e.ai.status ? verdictChip(e.ai.status) : '') + '</span>' +
     /* Gründe der Belegprüfung auch später sichtbar, nicht nur direkt nach dem Scan */
     (e.ai && e.ai.status && e.ai.status !== 'ok' && (e.ai.findings || []).length ? '<ul class="findings">' + e.ai.findings.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' : '') + '</div>';

@@ -1,6 +1,6 @@
 // Offline-Speicher für die Vorrats-App: liefert die Seite auch ohne Netz aus.
 // Grocy-Anfragen (/api) und der Tresor-Speicher (/tresor) werden nie zwischengespeichert. Der Finanzbereich (/mike) hat seinen eigenen Speicher.
-const CACHE = 'vorrat-v40';
+const CACHE = 'vorrat-v41';
 const FILES = ['./', './vorrat.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png'];
 
 self.addEventListener('install', e => {

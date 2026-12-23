@@ -566,9 +566,9 @@ function discountsSection(list){
     for (const it of e.items) if (isDiscount(it)) { const k = it.n; const a = lines[k] = lines[k] || {n:0, t:0, m}; a.n++; a.t -= it.t; }
   }
   let h = '<section class="block"><div class="block-head"><h2>Rabatte</h2></div>';
-  if (!tot) return h + '<div class="list"><div class="empty">Auf ' + bons.length + (bons.length === 1 ? ' Bon' : ' Bons') + ' in diesem Zeitraum kein Rabatt.</div></div></section>';
+  if (!tot) return h + '<div class="list"><div class="empty">Auf ' + bons.length + (bons.length === 1 ? ' Beleg' : ' Belegen') + ' in diesem Zeitraum kein Rabatt.</div></div></section>';
   const quote = Math.round(tot / (paid + tot) * 100);
-  h += '<div class="panel" style="flex-direction:row;align-items:center;justify-content:space-between;gap:12px"><div><div class="note">Gespart durch Rabatte</div><div class="note">auf ' + nB + ' von ' + bons.length + ' Bons · ' + quote + ' % vom Normalpreis</div></div><strong class="num pos" style="font-size:var(--t-h2);font-family:var(--f-display)">' + money(tot) + '</strong></div>';
+  h += '<div class="panel" style="flex-direction:row;align-items:center;justify-content:space-between;gap:12px"><div><div class="note">Gespart durch Rabatte</div><div class="note">auf ' + nB + ' von ' + bons.length + ' Belegen · ' + quote + ' % vom Normalpreis</div></div><strong class="num pos" style="font-size:var(--t-h2);font-family:var(--f-display)">' + money(tot) + '</strong></div>';
   const ms = Object.entries(byM).sort((a, b) => b[1] - a[1]);
   if (ms.length > 1) h += '<div class="list">' + ms.slice(0, 6).map(([m, v]) => '<div class="row"><span class="row-main"><span class="row-title">' + esc(m) + '</span></span><span class="row-amt pos">' + money(v) + '</span></div>').join('') + '</div>';
   const top = Object.entries(lines).sort((a, b) => b[1].t - a[1].t).slice(0, 5);

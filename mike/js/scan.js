@@ -268,7 +268,7 @@ function runChecks(r, d, cardMatch, mergeTarget){
   }
   if (vatOk && !vatBad) out.push(['ok', 'Umsatzsteuer rechnerisch korrekt.']);
   if (grossAll && t != null && Math.abs(grossSum - Math.abs(t)) > 0.05) out.push(['warn', 'Steuerzusammenfassung (' + money(Math.round(grossSum * 100)) + ') weicht vom Gesamtbetrag ab.']);
-  if (mergeTarget) out.push(['ok', 'Passt zur Buchung ' + (mergeTarget.merchant || catById(mergeTarget.catId).name) + ' vom ' + DAY.format(parseISO(mergeTarget.date)) + '. Bon und Artikel werden dort angehängt.']);
+  if (mergeTarget) out.push(['ok', 'Passt zur Buchung ' + (mergeTarget.merchant || catById(mergeTarget.catId).name) + ' vom ' + DAY.format(parseISO(mergeTarget.date)) + '. Beleg und Artikel werden dort angehängt.']);
   else if (d.amount) {
     const dup = allEntries().find(e => e.amount === d.amount && validISO(e.date) && Math.abs(dayDiff(e.date, d.date)) <= 3);
     if (dup) out.push(['warn', 'Mögliches Duplikat: ' + (dup.merchant || catById(dup.catId).name) + ' am ' + DAY.format(parseISO(dup.date)) + ' über ' + money(dup.amount) + '.']);
@@ -381,7 +381,7 @@ function findDupReceipt(d, hash){
   const all = allEntries().filter(e => e.id !== d.id);
   let e = hash && all.find(x => x.receiptHash === hash); if (e) return {e, why:'Dieses Foto wurde schon gespeichert'};
   if (d.receiptNo) { e = all.find(x => x.receiptNo && x.receiptNo === d.receiptNo && pKey(x.merchant) === pKey(d.merchant)); if (e) return {e, why:'Gleiche Belegnummer ' + d.receiptNo + ' bei ' + (d.merchant || 'diesem Händler')}; }
-  if (d.amount) { e = all.find(x => hasBon(x) && x.type === d.type && Math.abs(x.amount - d.amount) <= 1 && Math.abs(dayDiff(x.date, d.date)) <= 1 && (!d.merchant || !x.merchant || pKey(x.merchant) === pKey(d.merchant))); if (e) return {e, why:'Gleicher Betrag, Händler und Tag – schon mit Bon erfasst'}; }
+  if (d.amount) { e = all.find(x => hasBon(x) && x.type === d.type && Math.abs(x.amount - d.amount) <= 1 && Math.abs(dayDiff(x.date, d.date)) <= 1 && (!d.merchant || !x.merchant || pKey(x.merchant) === pKey(d.merchant))); if (e) return {e, why:'Gleicher Betrag, Händler und Tag – schon mit Beleg erfasst'}; }
   return null;
 }
 async function onReceiptFiles(files, pre){
@@ -460,7 +460,7 @@ async function onReceiptFiles(files, pre){
     const dd = $('#dup-drop', root); if (dd) { dd.onclick = () => closeSheet(); const sv = $('#f-save', root); if (sv) { sv.textContent = 'Trotzdem speichern'; sv.classList.remove('primary'); } }
     const mg = $('#mg-toggle', root); if (mg) mg.onclick = () => showReview(!useMerge);
     mountEntryForm(root, d0, {
-      savedMsg:useMerge ? 'Bon angehängt' : 'Beleg gespeichert',
+      savedMsg:useMerge ? 'Beleg angehängt' : 'Beleg gespeichert',
       beforeSave: async (e) => {
         if (S.scanQ) S.scanQ.done++;
         if (hash) e.receiptHash = hash; if (draft.receiptNo) e.receiptNo = draft.receiptNo;

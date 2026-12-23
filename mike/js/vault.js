@@ -426,7 +426,7 @@ const Vault = (() => {
   /* ---------- Einwerfen (ohne Face ID) ---------- */
   function dropForm(leave, mode, note){
     mode = mode || 'betrag'; let file = null;
-    const tabs = [['betrag', 'Betrag'], ['text', 'Nachricht'], ['bon', 'Bon']];
+    const tabs = [['betrag', 'Betrag'], ['text', 'Nachricht'], ['bon', 'Beleg']];
     screen('<h1>Briefkasten</h1><p>Einwerfen geht ohne Face ID. Lesen kann es nur, ' + (guestPub ? 'wem der Tresor gehört' : 'wer den Tresor öffnet') + '.</p>' +
       '<div class="seg v-seg" role="group" aria-label="Was einwerfen?">' + tabs.map(([k, t]) => '<button type="button" data-k="' + k + '" aria-pressed="' + (k === mode) + '">' + t + '</button>').join('') + '</div>' +
       '<form id="v-form" class="v-form" novalidate>' +
@@ -436,18 +436,18 @@ const Vault = (() => {
         '<label class="field"><span>Datum</span><input class="input" type="date" id="d-date" value="' + today() + '" max="' + today() + '"></label>' +
         '<label class="field"><span>Notiz (optional)</span><input class="input" id="d-note" autocomplete="off" maxlength="300"></label>'
       : mode === 'text' ? '<label class="field"><span>Nachricht an Mike</span><textarea class="input v-txt" id="d-txt" rows="3" maxlength="600" placeholder="z. B. 45 Tanken gestern"></textarea></label><p class="v-hint">Steht ein Betrag drin, macht Mike später eine Buchung daraus.</p>'
-      : '<label class="btn v-file"><span id="d-fn">Bon fotografieren oder wählen</span><input type="file" id="d-file" accept="image/*,application/pdf" class="visually-hidden"></label><label class="field"><span>Notiz (optional)</span><input class="input" id="d-note" autocomplete="off" maxlength="300"></label>') +
+      : '<label class="btn v-file"><span id="d-fn">Beleg fotografieren oder wählen</span><input type="file" id="d-file" accept="image/*,application/pdf" class="visually-hidden"></label><label class="field"><span>Notiz (optional)</span><input class="input" id="d-note" autocomplete="off" maxlength="300"></label>') +
       '<p class="v-err" id="v-err" role="status"></p><button class="btn primary" id="v-ok">Einwerfen</button></form><button type="button" class="v-link" id="d-leave">' + (guestPub ? 'Das ist mein Tresor' : 'Zum Sperrbildschirm') + '</button>' + (guestPub ? '<p class="v-hint" id="v-cnt"></p>' : '') + back);
     if (note) { const e = document.getElementById('v-err'); e.textContent = note; e.classList.add('v-good'); }
     const bad = t => { document.getElementById('v-err').classList.remove('v-good'); say(t); };
     el().querySelectorAll('[data-k]').forEach(b => { b.onclick = () => dropForm(leave, b.dataset.k); }); $v('#v-back').onclick = goBack; $v('#d-leave').onclick = guestPub ? guest.own : leave; $v('#v-form').addEventListener('input', () => { document.getElementById('v-err').classList.remove('v-good'); say(''); });
     let type = 'expense'; el().querySelectorAll('[data-t]').forEach(b => { b.onclick = () => { type = b.dataset.t; el().querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });
-    if (mode === 'bon') $v('#d-file').onchange = ev => { file = ev.target.files[0] || null; $v('#d-fn').textContent = file ? '✓ ' + (file.type === 'application/pdf' ? 'PDF' : 'Foto') + ' ausgewählt' : 'Bon fotografieren oder wählen'; };
+    if (mode === 'bon') $v('#d-file').onchange = ev => { file = ev.target.files[0] || null; $v('#d-fn').textContent = file ? '✓ ' + (file.type === 'application/pdf' ? 'PDF' : 'Foto') + ' ausgewählt' : 'Beleg fotografieren oder wählen'; };
     $v('#v-form').onsubmit = async ev => {
       ev.preventDefault(); let item; const val = i => { const x = document.getElementById(i); return x ? x.value.trim() : ''; };
       if (mode === 'betrag') { const c = toCents(val('d-amt')); if (!(c > 0 && c < 1e10)) return bad('Bitte einen Betrag eingeben.'); const d = val('d-date'); item = {kind:'betrag', type, amount:c, merchant:val('d-mer'), date:validISO(d) && d <= today() ? d : today(), note:val('d-note')}; }
       else if (mode === 'text') { if (!val('d-txt')) return bad('Bitte etwas schreiben.'); item = {kind:'text', text:val('d-txt'), day:today()}; }
-      else { if (!file) return bad('Bitte zuerst einen Bon wählen.'); if (file.size > 20e6) return bad('Die Datei ist zu groß (höchstens 20 MB).'); item = {kind:'bon', name:file.name || 'bon.jpg', note:val('d-note')}; }
+      else { if (!file) return bad('Bitte zuerst einen Beleg wählen.'); if (file.size > 20e6) return bad('Die Datei ist zu groß (höchstens 20 MB).'); item = {kind:'bon', name:file.name || 'bon.jpg', note:val('d-note')}; }
       busy($v('#v-ok'), true); try { const f = mode === 'bon' ? await shrink(file) : null, sent = await drop(item, f); dropForm(leave, mode, sent ? '✓ Eingeworfen und verschlossen' : '✓ Gemerkt. Geht raus, sobald der Pi erreichbar ist.'); } catch (_) { bad('Das hat nicht geklappt. Ist der Speicher voll?'); busy($v('#v-ok'), false); }
     };
   }
@@ -460,13 +460,13 @@ const Vault = (() => {
   function hookSave(){
     if (hookSave.done) return; hookSave.done = true;
     const sv = window.saveEntry, cl = window.closeSheet, os = window.openSheet;
-    /* Notiz und Konto aus dem Einwurf sichtbar ins Formular übernehmen, auch nach dem Auslesen eines Bons */
+    /* Notiz und Konto aus dem Einwurf sichtbar ins Formular übernehmen, auch nach dem Auslesen eines Belege */
     window.openSheet = (...a) => { const r = os(...a); if (inWork && work && work.id === inWork && work.kind === 'bon' && work.note) {
       const n = document.getElementById('f-note'), c = document.getElementById('f-card'), g = fromNote(work);
       if (n && !n.value.includes(work.note)) n.value = [n.value.trim(), work.note].filter(Boolean).join(' · ');
       if (c && g.cardId && c.value !== g.cardId && !document.getElementById('mg-toggle') && [...c.options].some(o => o.value === g.cardId)) { c.value = g.cardId; c.dispatchEvent(new Event('change', {bubbles:true})); } } return r; };
     window.saveEntry = async e => {
-      if (inWork && work && work.id === inWork && work.file && !(e.receipts || []).length) { try { const f = await work.file(), l = await storeForm(new File([f], work.name || 'bon.jpg', {type:f.type})), rec = l.map(b => ({blobId:'b-' + newItemId(), pdf:b.type === 'application/pdf'})); await tx('blobs', 'readwrite', st => { rec.forEach((r, i) => st.put(l[i], r.blobId)); }); e.receipts = rec; } catch (_) { toast('Bon-Foto nicht gespeichert, die Buchung schon.'); } }
+      if (inWork && work && work.id === inWork && work.file && !(e.receipts || []).length) { try { const f = await work.file(), l = await storeForm(new File([f], work.name || 'bon.jpg', {type:f.type})), rec = l.map(b => ({blobId:'b-' + newItemId(), pdf:b.type === 'application/pdf'})); await tx('blobs', 'readwrite', st => { rec.forEach((r, i) => st.put(l[i], r.blobId)); }); e.receipts = rec; } catch (_) { toast('Beleg-Foto nicht gespeichert, die Buchung schon.'); } }
       await sv(e); if (inWork) { const id = inWork; inWork = null; await boxDelete(id); setTimeout(() => { if (!offering) openInbox(true); }, 700); } };
     window.closeSheet = o => { const was = inWork; cl(o); if (was) setTimeout(() => { if (inWork === was) inWork = null; }, 1500); };
   }
@@ -491,7 +491,7 @@ const Vault = (() => {
     y.onclick = async () => { y.disabled = true; try { await resetEntries(); closeSheet(); S.tab = 'uebersicht'; render(); toast('Alle Einträge gelöscht. Face ID, Notfall-Code und API-Schlüssel sind noch da.'); } catch (_) { toast('Das hat nicht geklappt. Bitte nochmal versuchen.'); y.disabled = false; } };
   }
 
-  /* ---------- Bon in den Vorrat ----------
+  /* ---------- Beleg in den Vorrat ----------
      Verlässt den Tresor nur auf Tipp, und nur Geschäft, Datum, Artikel und Einzelpreise. Nie Summe, Konto, Notiz oder Foto. */
   const ls = (k, d) => { try { const v = localStorage.getItem('vorrat_' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } };
   function pantryItems(e){
@@ -514,7 +514,7 @@ const Vault = (() => {
   const leave = async to => { await chain; await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]); location.href = to; };
   async function openShopping(){
     for (let i = 0; i < 100 && !S.ready; i++) await new Promise(r => setTimeout(r, 50)); if (!S.ready) return;
-    openSheet('Einkauf', '<div id="v-shop" class="stack"><p class="note">Bon fotografieren und prüfen. Nach dem Speichern hakst du die Artikel für den Vorrat ab.</p><button type="button" class="btn primary w100" data-act="scan">Bon fotografieren</button><button type="button" class="btn w100" data-act="add">Betrag eintippen</button></div>');
+    openSheet('Einkauf', '<div id="v-shop" class="stack"><p class="note">Beleg fotografieren und prüfen. Nach dem Speichern hakst du die Artikel für den Vorrat ab.</p><button type="button" class="btn primary w100" data-act="scan">Beleg fotografieren</button><button type="button" class="btn w100" data-act="add">Betrag eintippen</button></div>');
   }
   function offerPantry(e, later){
     const l = pantryItems(e), n = l.length;
@@ -529,7 +529,7 @@ const Vault = (() => {
       const old = S.entries.get(e.id), fresh = !(old && (old.items || []).length), box = !!inWork, shop = shopping && !old && e.type === 'expense'; await sv(e);
       if (shop) { shopping = false;
         if (pantryFit(e) && !pantrySent(e.id)) { offering = true; toast('Gespeichert, jetzt einräumen …'); toPantry(e); return; }
-        if (!pantryItems(e).length) { offering = true; setTimeout(() => { offering = false; const to = document.getElementById('toast'); if (to) to.hidden = true; openSheet('Auch einräumen?', '<p class="note">Die Ausgabe ist gebucht. Ohne Bon scannst du die Artikel einzeln in den Vorrat.</p><button type="button" class="btn primary w100" id="vp-in">Artikel scannen</button><button type="button" class="btn w100" id="vp-fin">Fertig</button>', root => { root.querySelector('#vp-in').onclick = () => leave('../#rein'); root.querySelector('#vp-fin').onclick = () => leave('../'); }); }, 700); return; } }
+        if (!pantryItems(e).length) { offering = true; setTimeout(() => { offering = false; const to = document.getElementById('toast'); if (to) to.hidden = true; openSheet('Auch einräumen?', '<p class="note">Die Ausgabe ist gebucht. Ohne Beleg scannst du die Artikel einzeln in den Vorrat.</p><button type="button" class="btn primary w100" id="vp-in">Artikel scannen</button><button type="button" class="btn w100" id="vp-fin">Fertig</button>', root => { root.querySelector('#vp-in').onclick = () => leave('../#rein'); root.querySelector('#vp-fin').onclick = () => leave('../'); }); }, 700); return; } }
       if (fresh && pantryFit(e) && !pantrySent(e.id)) { offering = true; setTimeout(async () => { offering = false; const sh = document.getElementById('sheet'); if (!sh || sh.hidden || box) offerPantry(e, (await boxCount()) ? () => openInbox(true) : null); }, 900); }
     };
     /* Zurück zum Vorrat: ein Tipp, von der Übersicht und vom Startbild aus. Vorher wird alles fertig gespeichert. */
@@ -544,7 +544,7 @@ const Vault = (() => {
   function fromNote(it){
     let t = it.note || ''; const named = (S.profile.cards || []).find(c => c.name && t.toLowerCase().includes(c.name.toLowerCase()));
     if (named) { const i = t.toLowerCase().indexOf(named.name.toLowerCase()); t = t.slice(0, i) + ' ' + t.slice(i + named.name.length); }
-    t = t.replace(/\b(einkauf|einkaufen|bon|rechnung|kassenbon)\b/gi, ' '); const p = t.trim() ? mikeParse('1 € ' + t + ' ') || {} : {};
+    t = t.replace(/\b(einkauf|einkaufen|bon|beleg|rechnung|kassenbon)\b/gi, ' '); const p = t.trim() ? mikeParse('1 € ' + t + ' ') || {} : {};
     return {type:'expense', date:validISO(p.date) && p.date <= today() ? p.date : String(it.at).slice(0, 10), merchant:p.merchant || '', catId:p.catId || undefined, cardId:(named || {}).id || undefined};
   }
   function toBooking(it){
@@ -558,13 +558,13 @@ const Vault = (() => {
     const list = await boxRead(); if (!list.length) { if (!quiet) toast('Der Briefkasten ist leer'); return; }
     hookSave();
     const head = it => { const p = toBooking(it); return p ? '<b>' + (p.type === 'income' ? 'Einnahme ' : 'Ausgabe ') + money(p.amount) + '</b><p class="note">' + esc([p.merchant, catById(p.catId).name, DAYL.format(parseISO(p.date)), (cardById(p.cardId) || {}).name].filter(Boolean).join(' · ')) + '</p>' + (it.kind === 'text' ? '<p class="note">„' + esc(it.text) + '“</p>' : p.note ? '<p class="note">' + esc(p.note) + '</p>' : '')
-      : it.kind === 'bon' ? '<b>Bon</b><p class="note">' + esc([it.note, 'eingeworfen ' + new Date(it.at).toLocaleString('de-AT', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})].filter(Boolean).join(' · ')) + '</p><div class="v-bon" data-bon="' + esc(it.id) + '"></div>'
+      : it.kind === 'bon' ? '<b>Beleg</b><p class="note">' + esc([it.note, 'eingeworfen ' + new Date(it.at).toLocaleString('de-AT', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})].filter(Boolean).join(' · ')) + '</p><div class="v-bon" data-bon="' + esc(it.id) + '"></div>'
       : it.kind === 'text' ? '<b>Nachricht</b><p class="note">„' + esc(it.text) + '“</p>' : '<b>Nicht lesbar</b><p class="note">Dieser Einwurf ist beschädigt.</p>'; };
-    openSheet('Briefkasten', '<p class="note">' + (list.length === 1 ? '1 Einwurf' : list.length + ' Einwürfe') + '. Gebucht wird erst, wenn du bestätigst.</p>' + list.map((it, i) => '<div class="panel v-item" data-i="' + i + '">' + head(it) + (it.remote ? '<p class="note">📮 vom anderen Handy</p>' : '') + '<div class="v-acts">' + (toBooking(it) ? '<button type="button" class="btn small primary" data-a="ok">Buchen</button><button type="button" class="btn small" data-a="edit">Ändern</button>' : it.kind === 'bon' ? '<button type="button" class="btn small primary" data-a="bon">Bon prüfen</button><button type="button" class="btn small" data-a="hand">Von Hand</button>' : it.kind === 'text' ? '<button type="button" class="btn small primary" data-a="done">Erledigt</button>' : '') + (it.kind === 'text' && !toBooking(it) ? '' : '<button type="button" class="btn small" data-a="del">Verwerfen</button>') + '</div></div>').join(''),
+    openSheet('Briefkasten', '<p class="note">' + (list.length === 1 ? '1 Einwurf' : list.length + ' Einwürfe') + '. Gebucht wird erst, wenn du bestätigst.</p>' + list.map((it, i) => '<div class="panel v-item" data-i="' + i + '">' + head(it) + (it.remote ? '<p class="note">📮 vom anderen Handy</p>' : '') + '<div class="v-acts">' + (toBooking(it) ? '<button type="button" class="btn small primary" data-a="ok">Buchen</button><button type="button" class="btn small" data-a="edit">Ändern</button>' : it.kind === 'bon' ? '<button type="button" class="btn small primary" data-a="bon">Beleg prüfen</button><button type="button" class="btn small" data-a="hand">Von Hand</button>' : it.kind === 'text' ? '<button type="button" class="btn small primary" data-a="done">Erledigt</button>' : '') + (it.kind === 'text' && !toBooking(it) ? '' : '<button type="button" class="btn small" data-a="del">Verwerfen</button>') + '</div></div>').join(''),
       root => {
-        const urls = []; list.filter(it => it.kind === 'bon' && it.file).forEach(async it => {      // Bon gleich zeigen, Tipp vergrößert
+        const urls = []; list.filter(it => it.kind === 'bon' && it.file).forEach(async it => {      // Beleg gleich zeigen, Tipp vergrößert
           const box = root.querySelector('[data-bon="' + it.id + '"]'); try { const f = await it.file(); if (!box || !box.isConnected) return; if (f.type === 'application/pdf') { box.textContent = 'PDF, ' + Math.max(1, Math.round(f.size / 1024)) + ' KB'; return; }
-            const u = URL.createObjectURL(f), i = new Image(); urls.push(u); i.alt = 'Foto vom Bon, tippen zum Vergrößern'; i.src = u; i.onclick = () => box.classList.toggle('big'); box.append(i); } catch (_) { if (box) box.textContent = 'Das Foto ist beschädigt.'; } });
+            const u = URL.createObjectURL(f), i = new Image(); urls.push(u); i.alt = 'Foto vom Beleg, tippen zum Vergrößern'; i.src = u; i.onclick = () => box.classList.toggle('big'); box.append(i); } catch (_) { if (box) box.textContent = 'Das Foto ist beschädigt.'; } });
         root.querySelectorAll('[data-a]').forEach(b => { b.onclick = async () => {
         const it = list[+b.closest('.v-item').dataset.i], a = b.dataset.a, p = toBooking(it);
         if (a === 'del' && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich verwerfen?'; return; }

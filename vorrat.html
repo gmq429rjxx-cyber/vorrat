@@ -523,7 +523,7 @@ const SYNC_STATE = {pending:'wartet', sent:'gesendet', confirmed:'bestätigt', w
 function opText(op){
   const it = op.id!=null && D.shop.find(x => String(x.id)===String(op.id)), pid = op.pid || (it && it.product_id), p = pid && prod(pid);
   const what = p ? p.name : op.note ? (noteParts(op.note)||{}).label || op.note : it ? shopName(it) : op.name || op.code || '', a = op.pid && p && op.amount && op.type!=='shopAdd' ? qty(op.pid, op.amount)+' ' : '';
-  const verb = {add:'Rein', addBarcode:'Rein', consume:op.spoiled ? 'Entsorgt' : 'Raus', consumeBarcode:op.spoiled ? 'Entsorgt' : 'Raus', open:'Geöffnet', inventory:'Bestand gesetzt', shopAdd:'Auf die Liste', shopDone:op.done ? 'Abgehakt' : 'Haken entfernt', shopDelete:'Von der Liste', shopNote:'Liste geändert', shopAmount:'Liste geändert', unknown:'Unbekannter Barcode', unknownDone:'Barcode erledigt', bonAlias:'Bon-Name gemerkt', addMissing:'Knappes auf die Liste'}[op.type] || op.type;
+  const verb = {add:'Rein', addBarcode:'Rein', consume:op.spoiled ? 'Entsorgt' : 'Raus', consumeBarcode:op.spoiled ? 'Entsorgt' : 'Raus', open:'Geöffnet', inventory:'Bestand gesetzt', shopAdd:'Auf die Liste', shopDone:op.done ? 'Abgehakt' : 'Haken entfernt', shopDelete:'Von der Liste', shopNote:'Liste geändert', shopAmount:'Liste geändert', unknown:'Unbekannter Barcode', unknownDone:'Barcode erledigt', bonAlias:'Beleg-Name gemerkt', addMissing:'Knappes auf die Liste'}[op.type] || op.type;
   return verb+(a || what ? ': '+a+what : '');
 }
 function slog(op, st, msg){
@@ -1189,7 +1189,7 @@ function mikeTips(){
   const odd = isDemo() ? [] : D.products.filter(p => p.unit!=='Stk' && p.size===1 && p.qs!==p.qp);
   if(odd.length) tips.unshift({mood:'worried', text:'Bei '+esc(odd.slice(0,3).map(p=>p.name).join(', '))+(odd.length>3 ? ' und '+(odd.length-3)+' weiteren' : '')+' stimmt die Packungsgröße nicht: 1 '+esc(odd[0].pack)+' = 1 '+odd[0].unit+'. Bitte einmal richtig eintragen.', acts:[['Korrigieren','editProd('+odd[0].id+')','primary']]});
   const bon = bonList()[0];
-  if(bon) tips.unshift({mood:'happy', text:'Der Bon von '+esc(bon.shop||'deinem Einkauf')+' wartet: '+bonOpen(bon).length+' Artikel.', acts:[['Abhaken','openBon()','primary']]});
+  if(bon) tips.unshift({mood:'happy', text:'Der Beleg von '+esc(bon.shop||'deinem Einkauf')+' wartet: '+bonOpen(bon).length+' Artikel.', acts:[['Abhaken','openBon()','primary']]});
   const unk = unknownGroups();
   if(unk.length) tips.unshift({mood:'thinking', text: unk.length===1 ? '„'+esc(unk[0].name || unk[0].code)+'“ ist neu und noch nicht angelegt.' : unk.length+' neue Sachen sind noch nicht angelegt.', acts:[['Jetzt anlegen','openUnknown()','primary']]});
   const top = topUsage(30)[0];
@@ -1277,7 +1277,7 @@ function needs(){
   if(!isDemo() && !cfg.key) return [{icon:'🔌', title:'Grocy verbinden', sub:'Danach siehst du hier deinen Vorrat', fn:'openSettings()'}];
   if(failed.length && !isDemo()) add('⚠️', failN(), 'Sie stehen noch nicht in Grocy', 'openFailed()', null, 'bad');
   if(cfg.fin===true && inboxN) add('📮', inboxN===1 ? '1 Einwurf im Briefkasten' : inboxN+' Einwürfe im Briefkasten', 'In den Finanzen ansehen und buchen', 'openFin()');
-  bonList().slice(0,1).forEach(b => { const n = bonOpen(b).length; add('🧾', 'Bon'+(b.shop ? ' von '+b.shop : ''), n===1 ? '1 Artikel wartet aufs Abhaken' : n+' Artikel warten aufs Abhaken', 'openBon()'); });
+  bonList().slice(0,1).forEach(b => { const n = bonOpen(b).length; add('🧾', 'Beleg'+(b.shop ? ' von '+b.shop : ''), n===1 ? '1 Artikel wartet aufs Abhaken' : n+' Artikel warten aufs Abhaken', 'openBon()'); });
   const unk = unknownGroups(); if(unk.length) add('✨', unk.length===1 ? '„'+(unk[0].name || unk[0].code)+'“ ist neu' : unk.length+' neue Sachen', 'Noch nicht angelegt', 'openUnknown()');
   const odd = isDemo() ? [] : D.products.filter(p => p.unit!=='Stk' && p.size===1 && p.qs!==p.qp);
   if(odd.length) add('📏', odd[0].name+(odd.length>1 ? ' und '+(odd.length-1)+' weitere' : ''), 'Packungsgröße stimmt nicht', 'editProd('+odd[0].id+')');
@@ -1295,7 +1295,7 @@ function updDash(){
   $('homeOwl').innerHTML = mikeSVG(l.some(x=>x.cls==='bad') ? 'worried' : l.length ? 'neutral' : h >= 23 || h < 5 ? 'sleepy' : empty ? 'wave' : 'happy', 'bob');
   $('homeHi').textContent = greeting();
   $('homeSub').textContent = l.length ? (l.length===1 ? 'Eine Sache braucht dich.' : 'Ein paar Sachen brauchen dich.') : empty ? 'Noch nichts eingeräumt. Fang mit dem nächsten Einkauf an.' : 'Alles gut im Vorrat.';
-  $('buySub').textContent = cfg.fin===true ? 'Bon buchen und einräumen' : cfg.fin==='drop' ? 'Bon einwerfen oder einräumen' : 'Ich räume etwas ein';
+  $('buySub').textContent = cfg.fin===true ? 'Beleg buchen und einräumen' : cfg.fin==='drop' ? 'Beleg einwerfen oder einräumen' : 'Ich räume etwas ein';
   $('plainIn').hidden = cfg.fin!==true;
   $('needBox').hidden = !l.length;
   $('needList').innerHTML = l.map(x => '<div class="row tap need '+(x.cls||'')+'" role="button" tabindex="0" onclick="'+esc(x.fn)+'">'+(x.pid ? glyph(x.pid) : '<span class="glyph emo" style="--t:var(--c12)" aria-hidden="true">'+x.icon+'</span>')+'<div class="row-main"><span class="row-title">'+esc(x.title)+'</span>'+(x.sub ? '<span class="row-sub">'+esc(x.sub)+'</span>' : '')+'</div>'+
@@ -1303,13 +1303,13 @@ function updDash(){
   $('homeFoot').innerHTML = (cfg.fin ? '<button class="btn homebtn" onclick="openFin('+(cfg.fin==='drop')+')">'+(cfg.fin==='drop' ? ICON_BOX+'Ausgabe einwerfen' : ICON_SAFE+'Finanzen')+'</button>' : '')+'<button class="btn homebtn" onclick="openStats()">'+ICON_CHART+'Auswertung</button>';
 }
 const ICON_CHART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></svg>';
-/* Ein Einkauf ist beides: Geld raus, Vorrat rein. Der Bon wird im geschützten Teil gelesen, die Artikel kommen danach zum Abhaken zurück. */
+/* Ein Einkauf ist beides: Geld raus, Vorrat rein. Der Beleg wird im geschützten Teil gelesen, die Artikel kommen danach zum Abhaken zurück. */
 function goBuy(){
   if(!cfg.fin) return openScan('add');
   if(cfg.fin===true){ location.href = './mike/#einkauf'; return; }
   const b = (fn, icon, t, sub, cls) => '<button type="button" class="easybtn mid '+cls+'" onclick="'+fn+'">'+icon+'<span><b>'+t+'</b><small>'+sub+'</small></span></button>';
-  openSheet('Einkauf', '<div>'+b("location.href='./mike/#einwurf-bon'", ICON_CAM, 'Bon einwerfen', 'Ausgabe und Artikel kommen vom Bon', 'in')+
-    b("openScan('add')", EICON.in, 'Nur einräumen', 'Geschenkt, mitgebracht oder ohne Bon', 'plain')+'</div><p class="hint" style="text-align:center">Bon eingeworfen? Dann nicht zusätzlich einräumen, sonst zählt es doppelt.</p>');
+  openSheet('Einkauf', '<div>'+b("location.href='./mike/#einwurf-bon'", ICON_CAM, 'Beleg einwerfen', 'Ausgabe und Artikel kommen vom Beleg', 'in')+
+    b("openScan('add')", EICON.in, 'Nur einräumen', 'Geschenkt, mitgebracht oder ohne Beleg', 'plain')+'</div><p class="hint" style="text-align:center">Beleg eingeworfen? Dann nicht zusätzlich einräumen, sonst zählt es doppelt.</p>');
 }
 const ICON_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.4"/></svg>';
 /* Wie viele Einwürfe warten? Der Pi nennt nur die Anzahl, nie den Inhalt. */
@@ -1580,7 +1580,7 @@ function shopQty(i){
   return fmtDec(i.amount,1)+' '+packName(p, i.amount)+' à '+fmtBase(p.size, p.unit, p.unit==='Stk' ? stkLabel(p,p.size) : '');
 }
 function updShop(){
-  { const l = bonList(), b = $('bonBtn'), n = l.reduce((a,x)=>a+bonOpen(x).length, 0); b.hidden = !n; b.textContent = '🧾 Bon abhaken · '+n+' Artikel'; }
+  { const l = bonList(), b = $('bonBtn'), n = l.reduce((a,x)=>a+bonOpen(x).length, 0); b.hidden = !n; b.textContent = '🧾 Beleg abhaken · '+n+' Artikel'; }
   const open = D.shop.filter(i=>!i.done), done = D.shop.length - open.length;
   countUp($('shopBig'), open.length); $('shopBar').style.width = (D.shop.length ? done/D.shop.length*100 : 0)+'%';
   $('shopPct').textContent = done+' von '+D.shop.length+' erledigt';
@@ -2350,7 +2350,7 @@ function takeUnknown(code){
 function takeBook(pid, code){ const n = takeN; takeN = 0; dropUnknown(code); if(isNone(prod(pid))) return openProd(pid); bookSheet(pid, NOCODE.test(code) ? null : code, 'add'); if(pending){ pending.inPacks = true; pending.val = n || 1; drawBook(); } }
 
 /* =================================================================
-   Bon abhaken: Artikel vom Kassenbon in den Vorrat übernehmen
+   Beleg abhaken: Artikel vom Kassenzettel in den Vorrat übernehmen
    Der Finanzbereich legt nur Geschäft, Datum, Artikel und Preise hier ab, nie Konto oder Summe.
    ================================================================= */
 const bonList = () => LS.get('bons', []).filter(b => b && b.id && Array.isArray(b.items));
@@ -2388,7 +2388,7 @@ function bonMatch(item){
   D.products.forEach(p => { const pw = bonWords(p.name); if(!pw.length) return; const a = len(pw.filter(w => iw.some(x=>bonSame(x,w))))/len(pw), b = len(iw.filter(w => pw.some(x=>bonSame(x,w))))/len(iw), sc = a*0.6 + b*0.4; if(a >= 0.5 && b >= 0.5 && (!best || sc > best.sc)) best = {pid:p.id, sc}; });
   return best ? {pid:best.pid, sure:false} : null;
 }
-/* Stückzahl oder Gewicht vom Bon in die Einheit des Produkts bringen. Mehrfachpackungen zählen einzeln: „6×1,5 l“ sind 6 Flaschen. */
+/* Stückzahl oder Gewicht vom Beleg in die Einheit des Produkts bringen. Mehrfachpackungen zählen einzeln: „6×1,5 l“ sind 6 Flaschen. */
 function bonAmount(item, p){
   const known = LS.get('bonCount', {})[bonKey(item.raw||item.n)], q0 = +item.q || 1; if(known && known.pid===p.id) return known.per*Math.max(1, Math.round(q0));     // einmal selbst richtiggestellt, gilt beim nächsten Mal
   const n = ' '+String(item.n||'').toLowerCase().replace(/,(?=\d)/g,'.')+' ', same = (a, b) => Math.abs(a-b) <= b*0.05, base = (v, u) => u==='kg' || u==='l' ? v*1000 : u==='cl' ? v*10 : v;
@@ -2417,7 +2417,7 @@ const bonEachTxt = x => { const p = prod(x.pid); return fmtMoney2(bonEach(x))+' 
 function bonOdd(x){ const p = prod(x.pid), st = p && D.stock[p.id], u = p ? ((priceList(p.id)[0]||{}).u || (st && st.amount > 0 && st.value > 0 ? st.value/st.amount : 0))*p.size : 0, r = u ? bonEach(x)/u : 1; return r > 1.9 || r < 0.5 ? 'sonst etwa '+fmtMoney2(u) : ''; }
 const bonPacks = x => { const p = prod(x.pid); return p ? (packsText(x.pid, x.amt) || qty(x.pid, x.amt)) : ''; };
 function openBon(id){
-  const l = bonList(); if(!l.length){ toast('Kein Bon zum Abhaken'); return; }
+  const l = bonList(); if(!l.length){ toast('Kein Beleg zum Abhaken'); return; }
   const bid = id || l[0].id; { const b = bonGet(bid); if(b) bonSave(bonPrepare(b)); }
   const draw = () => {
     const b = bonGet(bid); if(!b) return closeSheet();
@@ -2426,17 +2426,17 @@ function openBon(id){
       return '<div class="row bonrow'+(x.ok ? ' ok' : '')+'"><button class="glyph emo'+(x.ok ? ' done' : '')+'" style="border:0;--t:'+(p ? tone(p) : 'var(--c12)')+'" aria-label="'+(x.ok ? 'Abwählen' : 'Übernehmen')+'" onclick="bonTick('+a+','+i+')">'+(x.ok ? ICON.check : esc(p ? icon(p) : hit(EMO, x.n.toLowerCase()) || '🛒'))+'</button>'+
         '<div class="row-main" onclick="bonItem('+a+','+i+')"><span class="row-title" style="white-space:normal">'+esc(x.n)+'</span><span class="row-sub" style="display:block;white-space:normal">'+(!p ? 'antippen und zuordnen' : (x.ok ? '→ ' : '')+'<b>'+esc(p.name)+'</b>'+(x.ok ? (none ? ' · wird nicht gezählt' : ' · '+esc(bonPacks(x))+' · '+esc(bonEachTxt(x))+(bonOdd(x) ? ' <span class="chip warn">Stückzahl? '+esc(bonOdd(x))+'</span>' : '')+(x.bbd ? ' · bis '+esc(fmtDate(x.bbd)) : '')) : '?'))+'</span></div><span class="row-amt">'+bonPrice(x)+'</span></div>'; };
     const sec = (t, arr) => arr.length ? '<div class="group-head">'+t+'</div><div class="list">'+arr.map(row).join('')+'</div>' : '';
-    $('sheetTitle').textContent = 'Bon'+(b.shop ? ' von '+b.shop : '');
-    $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+esc(fmtDate(b.date))+' · '+open.length+' Artikel offen'+(l.length > 1 ? ' · noch '+(l.length-1)+' weitere'+(l.length===2 ? 'r Bon' : ' Bons') : '')+'</p>'+
+    $('sheetTitle').textContent = 'Beleg'+(b.shop ? ' von '+b.shop : '');
+    $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+esc(fmtDate(b.date))+' · '+open.length+' Artikel offen'+(l.length > 1 ? ' · noch '+(l.length-1)+' weitere'+(l.length===2 ? 'r Beleg' : ' Belege') : '')+'</p>'+
       sec('Erkannt', ready)+sec('Meinst du das? Symbol antippen für Ja', open.filter(x=>x.pid && !x.ok))+sec('Noch zuordnen', open.filter(x=>!x.pid))+
       (ready.length ? '<button class="btn primary block" onclick="bonBook('+a+')">'+ready.length+' Artikel einbuchen</button>' : '')+
       '<button class="btn block" onclick="bonDrop('+a+')">Rest nicht in den Vorrat</button><p class="hint" style="text-align:center">Ablaufdatum: Artikel antippen oder später unter „Im Bestand“ eintragen.</p>';
   };
-  openSheet('Bon', '', {refresh:draw}); draw();
+  openSheet('Beleg', '', {refresh:draw}); draw();
 }
 function bonEdit(id, i, fn){ const b = bonGet(id), x = b && b.items[i]; if(!x) return null; fn(x, b); bonSave(b); return x; }
 function bonTick(id, i){ const x = bonGet(id)?.items[i]; if(!x) return; if(!x.pid) return bonItem(id, i); if(!x.ok) return bonAssign(id, i, x.pid); bonEdit(id, i, y => { y.ok = false; }); renderAll(); }
-/* Zuordnung merken: beim nächsten Bon geht es von selbst, auf allen Handys */
+/* Zuordnung merken: beim nächsten Beleg geht es von selbst, auf allen Handys */
 function bonAssign(id, i, pid){
   const p = prod(pid); if(!p) return;
   const x = bonEdit(id, i, y => { if(y.pid!==pid || !y.amt) { y.amt = bonAmount(y, p); y.hand = false; } y.pid = pid; y.ok = true; }); if(!x) return;
@@ -2447,12 +2447,12 @@ let bonQ = '';
 function bonItem(id, i){
   const x = bonGet(id)?.items[i]; if(!x) return openBon(id); const a = jsArg(id)+','+i; bonQ = '';
   const p = x.ok && prod(x.pid);
-  openSheet(x.n, '<p class="hint" style="margin:0">'+(x.raw && x.raw!==x.n ? 'Am Bon: '+esc(x.raw)+' · ' : '')+bonPrice(x)+'</p>'+
+  openSheet(x.n, '<p class="hint" style="margin:0">'+(x.raw && x.raw!==x.n ? 'Am Beleg: '+esc(x.raw)+' · ' : '')+bonPrice(x)+'</p>'+
     (p && !isNone(p) ? '<section class="panel stack" style="gap:10px"><b>'+esc(p.name)+'</b><div class="bigstep stepper"><button aria-label="Weniger" onclick="bonStep('+a+',-1)">'+ICON.minus+'</button><div class="val"><b id="bonAmt">'+esc(qty(p.id, x.amt))+'</b><span id="bonPk">'+esc(bonPk(x))+'</span></div><button aria-label="Mehr" onclick="bonStep('+a+',1)">'+ICON.plus+'</button></div>'+
       (p.never ? '' : '<label class="field"><span>Ablaufdatum (optional)</span><input class="input" type="date" id="bonBbd" value="'+esc(x.bbd||'')+'" onchange="bonDate('+a+',this.value)"></label>')+'<button class="btn primary block" onclick="openBon('+jsArg(id)+')">Fertig</button></section>' : '')+
     '<div class="field"><span>'+(p ? 'Doch etwas anderes?' : 'Welches Produkt ist das?')+'</span><input class="input" id="bonQ" type="search" placeholder="Name suchen …" autocomplete="off" oninput="bonQ=this.value;bonDraw('+a+')"></div><div id="bonPick"></div>'+
     '<div class="btngrid"><button class="btn" onclick="bonScan('+a+')">📷 Barcode scannen</button><button class="btn" onclick="bonNew('+a+')">Neu anlegen</button></div>'+
-    '<div class="btngrid"><button class="btn" onclick="bonSkip('+a+')">Nicht in den Vorrat</button><button class="btn" onclick="bonSkip('+a+',true)">Nie in den Vorrat</button></div><button class="btn block" onclick="openBon('+jsArg(id)+')">Zurück zum Bon</button>');
+    '<div class="btngrid"><button class="btn" onclick="bonSkip('+a+')">Nicht in den Vorrat</button><button class="btn" onclick="bonSkip('+a+',true)">Nie in den Vorrat</button></div><button class="btn block" onclick="openBon('+jsArg(id)+')">Zurück zum Beleg</button>');
   bonDraw(id, i);
 }
 function bonDraw(id, i){
@@ -5550,7 +5550,7 @@ function cookToShop(id){
 }
 
 /* ---------- Neues Produkt (mit Inhalt) ---------- */
-let newFor = null;                                                  // Bon-Artikel, für den gerade ein Produkt angelegt wird
+let newFor = null;                                                  // Beleg-Artikel, für den gerade ein Produkt angelegt wird
 function showNew(code, forBon){
   newCode = code; takeN = 0; newFor = forBon || null;
   const opts = (obj, none, filter) => (none ? '<option value="">'+none+'</option>' : '') + Object.entries(obj).filter(([id,v])=>!filter || filter(v)).map(([id,v])=>'<option value="'+id+'">'+esc(typeof v==='string'?v:v.name)+'</option>').join('');
@@ -5694,7 +5694,7 @@ function openSettings(){
             '<p class="hint">Damit Mengen stimmen: In Grocy als Lagereinheit <b>g</b>, <b>ml</b> oder <b>Stück</b> wählen und als Einkaufseinheit die Verpackung (z. B. Packung = 1000 g).</p>'+
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
-      '<div class="field"><span>Finanzen auf diesem Handy (Testversion)</span><div class="seg">'+[[false,'Aus'],['drop','Nur einwerfen'],[true,'Voll']].map(([k,l])=>'<button aria-pressed="'+((cfg.fin||false)===k)+'" onclick="setCfg(\'fin\','+(k==='drop' ? '\'drop\'' : k)+')">'+l+'</button>').join('')+'</div><p class="hint">'+(cfg.fin==='drop' ? 'Dieses Handy kann Ausgaben und Bons einwerfen, aber nichts lesen. Kein Face ID nötig.' : 'Voll: eigener Raum, verschlüsselt mit Face ID. Bitte noch keine echten Daten.')+'</p></div>'+
+      '<div class="field"><span>Finanzen auf diesem Handy (Testversion)</span><div class="seg">'+[[false,'Aus'],['drop','Nur einwerfen'],[true,'Voll']].map(([k,l])=>'<button aria-pressed="'+((cfg.fin||false)===k)+'" onclick="setCfg(\'fin\','+(k==='drop' ? '\'drop\'' : k)+')">'+l+'</button>').join('')+'</div><p class="hint">'+(cfg.fin==='drop' ? 'Dieses Handy kann Ausgaben und Belege einwerfen, aber nichts lesen. Kein Face ID nötig.' : 'Voll: eigener Raum, verschlüsselt mit Face ID. Bitte noch keine echten Daten.')+'</p></div>'+
       
       '<div class="field"><span>Farben</span><div class="seg"><button aria-pressed="'+(cfg.color!=='ruhig')+'" onclick="setCfg(\'color\',\'bunt\')">Bunt</button><button aria-pressed="'+(cfg.color==='ruhig')+'" onclick="setCfg(\'color\',\'ruhig\')">Schlicht</button></div></div>'+
       '<div class="field"><span>Darstellung</span><div class="seg">'+[['auto','Auto'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>'<button aria-pressed="'+(cfg.theme===k)+'" onclick="setCfg(\'theme\',\''+k+'\')">'+l+'</button>').join('')+'</div></div>'+

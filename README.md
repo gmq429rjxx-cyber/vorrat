@@ -15,7 +15,7 @@ Nach dem Beleg-Scan übergibt der Finanzbereich auf Wunsch Geschäft, Datum, Art
 - Buchungen in Grocy werden bei verlorener Antwort nicht doppelt ausgeführt.
 - Grenze: Wer den Server oder dieses Repo übernimmt, könnte veränderten Programmcode ausliefern. Deshalb beides mit Zwei-Faktor-Anmeldung schützen und Updates nur mit fester Versionsnummer (Commit) laden.
 
-## Finanzbereich (`mike/`, Testversion)
+## Finanzbereich (`mike/`)
 Eigener Raum mit dem Haushaltsbuch „Mike“. Alle Daten sind auf dem Gerät mit AES-256-GCM verschlüsselt. Der zufällige Hauptschlüssel ist doppelt verpackt: über einen Passkey (Face ID, WebAuthn PRF) und über einen Notfall-Code (100 Bit, PBKDF2). Im Repo liegt nur Code, keine Daten.
 
 

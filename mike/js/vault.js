@@ -498,12 +498,14 @@ const Vault = (() => {
     const out = [];
     for (const i of (e && e.type === 'expense' && e.items) || []) {
       if (i.k === 'discount') { const l = out[out.length - 1]; if (l && l.t + i.t >= 0) l.t += i.t; continue; }     // Rabattzeile gehört zum Artikel darüber
-      if (i.k === 'item' && i.t > 0 && i.n) out.push({n:String(i.n), raw:String(i.raw || ''), q:+i.q || 1, t:i.t});
+      if (i.k === 'item' && i.t > 0 && i.n && !/trage?tasche|tragsackerl|einkaufstasche/i.test(i.n)) out.push({n:String(i.n), raw:String(i.raw || ''), q:+i.q || 1, t:i.t});
     }
     return out;
   }
   const FOOD = /lebensmittel|haushalt|drogerie/i;
-  function pantryFit(e){ if (!pantryItems(e).length) return false; const ids = [e.catId].concat((e.splits || []).map(x => x.catId)); return ids.some(id => FOOD.test(id + ' ' + (catById(id) || {}).name)); }
+  /* Auch wenn die Ausgabe etwa unter „Kinder“ läuft: Es zählt, was gekauft wurde */
+  const STORE = /^(Obst|Brot|Milch|Fleisch|Vorrat|Süßes|Drogerie|Baby|Haushalt)/i, EATOUT = /restaurant|gastro|essen|ausgehen|kantine|caf[eé]|imbiss|lokal/i;      // Getränke allein zählen nicht, die gibt es auch im Lokal
+  function pantryFit(e){ if (!pantryItems(e).length) return false; if (!EATOUT.test(e.catId + ' ' + (catById(e.catId) || {}).name) && e.items.some(i => i.k === 'item' && STORE.test(i.g || ''))) return true; const ids = [e.catId].concat((e.splits || []).map(x => x.catId)); return ids.some(id => FOOD.test(id + ' ' + (catById(id) || {}).name)); }
   const pantrySent = id => ls('bons', []).some(b => b.id === id) || ls('bonsDone', []).includes(id);
   function toPantry(e){
     const es = [].concat(e), ids = es.map(x => x.id), l = es.map(x => ({id:x.id, shop:String(x.merchant || '').slice(0, 60), date:x.date, items:pantryItems(x)})).concat(ls('bons', []).filter(b => !ids.includes(b.id)));
@@ -534,9 +536,9 @@ const Vault = (() => {
     if (hookPantry.done) return; hookPantry.done = true; const sv = window.saveEntry, oe = window.openEntry;
     window.saveEntry = async e => {
       const old = S.entries.get(e.id), fresh = !(old && (old.items || []).length), box = !!inWork, shop = shopping && !old && e.type === 'expense'; await sv(e);
-      if (S.scanQ) { if (shop) { shopping = false; batchShop = true; } if (fresh && pantryFit(e) && !pantrySent(e.id)) batch.push(e); return; }
+      if (S.scanQ) { if (shop) { shopping = false; batchShop = true; } if (fresh && (batchShop ? pantryItems(e).length : pantryFit(e)) && !pantrySent(e.id)) batch.push(e); return; }
       if (shop) { shopping = false;
-        if (pantryFit(e) && !pantrySent(e.id)) { offering = true; toast('Gespeichert, jetzt einräumen …'); toPantry(e); return; }
+        if (pantryItems(e).length && !pantrySent(e.id)) { offering = true; toast('Gespeichert, jetzt einräumen …'); toPantry(e); return; }
         if (!pantryItems(e).length) { offering = true; setTimeout(() => { offering = false; const to = document.getElementById('toast'); if (to) to.hidden = true; openSheet('Auch einräumen?', '<p class="note">Die Ausgabe ist gebucht. Ohne Beleg scannst du die Artikel einzeln in den Vorrat.</p><button type="button" class="btn primary w100" id="vp-in">Artikel scannen</button><button type="button" class="btn w100" id="vp-fin">Fertig</button>', root => { root.querySelector('#vp-in').onclick = () => leave('../#rein'); root.querySelector('#vp-fin').onclick = () => leave('../'); }); }, 700); return; } }
       if (fresh && pantryFit(e) && !pantrySent(e.id)) { offering = true; setTimeout(async () => { offering = false; const sh = document.getElementById('sheet'); if (!sh || sh.hidden || box) offerPantry(e, (await boxCount()) ? () => openInbox(true) : null); }, 900); }
     };

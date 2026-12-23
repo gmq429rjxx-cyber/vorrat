@@ -497,7 +497,11 @@ const LS = {
   set(k, v){ try{ localStorage.setItem('vorrat_'+k, JSON.stringify(v)); return true; }catch(e){ return false; } },
   del(k){ try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }
 };
-let cfg = Object.assign({mode:'demo', base:'', key:'', days:5, cur:'EUR', theme:'auto'}, LS.get('cfg', {}));
+let cfg = Object.assign({mode:'grocy', base:'', key:'', days:5, cur:'EUR', theme:'auto'}, LS.get('cfg', {}));
+/* Offene Belege zeigen auf Produktnummern. In Demo und Grocy sind das verschiedene Produkte, darum beim Wechsel neu zuordnen. */
+const bonForget = () => LS.set('bons', LS.get('bons', []).map(b => Object.assign(b, {items:(b.items||[]).map(x => x.done || x.skip ? x : {n:x.n, raw:x.raw, q:x.q, t:x.t})})));
+/* Wer Grocy verbunden hat, braucht die Beispiele nicht mehr: nie versehentlich in die Demo buchen */
+if(cfg.mode==='demo' && cfg.key){ cfg.mode = 'grocy'; LS.set('cfg', cfg); bonForget(); }
 const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1, unknown:[], shops:{}, prices:{}});
 let D = EMPTY();
 let queue = LS.get('queue', []);
@@ -1234,7 +1238,7 @@ function renderHeader(){
   }
   drawStart();
   $('mikeBtn').innerHTML = mikeSVG(mikeTips()[0].mood, 'mini');
-  $('banner').innerHTML = isDemo() && tab==='dash' ? '<div class="banner">Demo-Modus: Alles ausprobieren, nichts geht an Grocy.<button class="linkbtn" onclick="openSettings()">Grocy verbinden</button></div>' : (saveFail && !isDemo() ? '<div class="banner" role="alert">Der Speicher am Handy ist voll. '+queue.length+' offene Buchung(en) sind noch nicht gesichert. Lass die App offen, bis Grocy verbunden ist.</div>' : '');
+  $('banner').innerHTML = isDemo() && tab==='dash' ? '<div class="banner">Demo-Modus: Alles ausprobieren, nichts geht an Grocy.<button class="linkbtn" onclick="setSource(\'grocy\');openSettings()">Grocy verbinden</button></div>' : (saveFail && !isDemo() ? '<div class="banner" role="alert">Der Speicher am Handy ist voll. '+queue.length+' offene Buchung(en) sind noch nicht gesichert. Lass die App offen, bis Grocy verbunden ist.</div>' : '');
 }
 /* ---------- Abgelehnte Buchungen und Protokoll ---------- */
 const failN = () => failed.length===1 ? 'Grocy hat 1 Buchung abgelehnt.' : 'Grocy hat '+failed.length+' Buchungen abgelehnt.';
@@ -1498,7 +1502,7 @@ function updStock(){
   if(ui.sort==='bbd') list.sort((a,b)=>bbdN(a)-bbdN(b));
   if(ui.sort==='val') list.sort((a,b)=>(D.stock[b.id]?.value||0)-(D.stock[a.id]?.value||0));
   const box = $('stockList');
-  if(!list.length){ box.innerHTML = '<div class="list"><div class="empty">'+mikeSVG('wave','empty-mk bob')+'<strong>'+(D.products.length ? 'Nichts gefunden' : 'Noch keine Produkte')+'</strong><span>'+(D.products.length ? 'Anderen Filter probieren.' : 'In den Einstellungen Grocy verbinden oder die Demo starten.')+'</span></div></div>'; return; }
+  if(!list.length){ box.innerHTML = '<div class="list"><div class="empty">'+mikeSVG('wave','empty-mk bob')+'<strong>'+(D.products.length ? 'Nichts gefunden' : 'Noch keine Produkte')+'</strong><span>'+(D.products.length ? 'Anderen Filter probieren.' : (cfg.key || isDemo() ? 'Mit „Einkauf“ oder dem Scan-Knopf geht es los.' : 'Zuerst in den Einstellungen Grocy verbinden.'))+'</span></div></div>'; return; }
   const wrap = l => shelf ? '<div class="shelf">'+l.map(shelfItem).join('')+'<span class="sitem"><span class="semo"></span></span>'.repeat((3-l.length%3)%3)+'</div>' : '<div class="tiles">'+l.map(stockTile).join('')+'</div>';
   if(ui.sort==='loc'){
     const g = {}; list.forEach(p => { const n = D.locations[p.location_id]||'Ohne Ort'; (g[n] = g[n] || []).push(p); });
@@ -5683,18 +5687,17 @@ function openMike(){
 function openSettings(){
   const draw = () => {
     $('sheetBody').innerHTML =
-      '<div class="field"><span>Datenquelle</span><div class="seg"><button aria-pressed="'+isDemo()+'" onclick="setSource(\'demo\')">Demo</button><button aria-pressed="'+!isDemo()+'" onclick="setSource(\'grocy\')">Grocy</button></div></div>'+
       (isDemo()
-        ? '<section class="panel stack"><p class="hint" style="color:var(--fg)">150 Beispielprodukte mit Inhalt und 30 Tagen Verlauf. Alles, was du hier buchst, bleibt nur auf diesem Gerät.</p><p class="hint">Barcodes zum Testen: '+demoCode(1)+' bis '+demoCode(150)+'.</p><button class="btn block" onclick="resetDemo()">Demo neu erzeugen</button></section>'
+        ? '<section class="panel stack"><p class="hint" style="color:var(--fg)">Du siehst Beispielprodukte. Was du hier buchst, bleibt nur auf diesem Handy.</p><button class="btn primary block" onclick="setSource(\'grocy\')">Beispiele beenden, Grocy verbinden</button><button class="btn block" onclick="resetDemo()">Beispiele neu erzeugen</button></section>'
         : '<section class="panel stack">'+
             '<label class="field"><span>API-Schlüssel</span><input class="input" id="cfgKey" type="password" autocomplete="off" value="'+esc(cfg.key)+'" placeholder="Grocy → Einstellungen → API-Schlüssel"></label>'+
-            '<button class="btn primary block" onclick="saveGrocy()">Speichern &amp; verbinden</button>'+
+            '<button class="btn primary block" onclick="saveGrocy()">Speichern &amp; verbinden</button>'+(cfg.key ? '' : '<button class="linkbtn" onclick="setSource(\'demo\')">Erst mit Beispielen ausprobieren</button>')+
             '<p class="hint">'+(queue.length ? queue.length+' Buchung(en) warten auf Grocy.' : 'Alles synchronisiert.')+'</p>'+
             '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button><button class="btn small" onclick="openSyncLog()">Sync-Protokoll</button>'+(failed.length ? '<button class="btn small danger" onclick="openFailed()">Abgelehnt: '+failed.length+'</button>' : '')+'</div>'+
             '<p class="hint">Damit Mengen stimmen: In Grocy als Lagereinheit <b>g</b>, <b>ml</b> oder <b>Stück</b> wählen und als Einkaufseinheit die Verpackung (z. B. Packung = 1000 g).</p>'+
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
-      '<div class="field"><span>Finanzen auf diesem Handy</span><div class="seg">'+[[false,'Aus'],['drop','Nur einwerfen'],[true,'Voll']].map(([k,l])=>'<button aria-pressed="'+((cfg.fin||false)===k)+'" onclick="setCfg(\'fin\','+(k==='drop' ? '\'drop\'' : k)+')">'+l+'</button>').join('')+'</div><p class="hint">'+(cfg.fin==='drop' ? 'Dieses Handy kann Ausgaben und Belege einwerfen, aber nichts lesen. Kein Face ID nötig.' : 'Voll: eigener Raum, verschlüsselt mit Face ID. Bitte noch keine echten Daten.')+'</p></div>'+
+      '<div class="field"><span>Finanzen auf diesem Handy</span><div class="seg">'+[[false,'Aus'],['drop','Nur einwerfen'],[true,'Voll']].map(([k,l])=>'<button aria-pressed="'+((cfg.fin||false)===k)+'" onclick="setCfg(\'fin\','+(k==='drop' ? '\'drop\'' : k)+')">'+l+'</button>').join('')+'</div><p class="hint">'+(cfg.fin==='drop' ? 'Dieses Handy kann Ausgaben und Belege einwerfen, aber nichts lesen. Kein Face ID nötig.' : 'Voll: eigener Raum, verschlüsselt mit Face ID. Geht nur mit deinem Gesicht oder dem Notfall-Code auf.')+'</p></div>'+
       
       '<div class="field"><span>Farben</span><div class="seg"><button aria-pressed="'+(cfg.color!=='ruhig')+'" onclick="setCfg(\'color\',\'bunt\')">Bunt</button><button aria-pressed="'+(cfg.color==='ruhig')+'" onclick="setCfg(\'color\',\'ruhig\')">Schlicht</button></div></div>'+
       '<div class="field"><span>Darstellung</span><div class="seg">'+[['auto','Auto'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>'<button aria-pressed="'+(cfg.theme===k)+'" onclick="setCfg(\'theme\',\''+k+'\')">'+l+'</button>').join('')+'</div></div>'+
@@ -5722,7 +5725,7 @@ async function testConn(){
   }finally{ btn.disabled = false; }
 }
 function setCfg(k, v){ cfg[k] = v; LS.set('cfg', cfg); applyTheme(); if(k==='days'){ if(isDemo()) D.vol = computeVol(D); else syncAll(); } renderAll(); }
-function setSource(m){ if(cfg.mode===m) return; cfg.mode = m; LS.set('cfg', cfg); loadData(); online = false; showTab(tab); if(!isDemo()) syncAll(); }
+function setSource(m){ if(cfg.mode===m) return; if(m==='demo' && cfg.key) return; cfg.mode = m; LS.set('cfg', cfg); bonForget(); loadData(); online = false; showTab(tab); if(!isDemo()) syncAll(); }
 function saveGrocy(){ cfg.key = $('cfgKey').value.trim(); LS.set('cfg', cfg); syncAll(true); }
 function resetDemo(){ D = buildDemo(); saveLocal(); renderAll(); toast('Demo neu erzeugt'); }
 function dropQueue(){ if(queue.length && confirm(queue.length+' offene Buchung(en) endgültig verwerfen?')){ dropOps(()=>true, 'von dir verworfen'); saveLocal(); syncAll(true); } }

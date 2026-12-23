@@ -5,7 +5,7 @@ Eigene Oberfläche für [Grocy](https://grocy.info): Lebensmittelbestand mit Men
 - `vorrat.html` – die komplette App (eine Datei)
 - `sw.js` – Offline-Speicher für die App
 
-Die App enthält keine Zugangsdaten. Grocy-Adresse und API-Schlüssel werden nur lokal im Browser des Geräts gespeichert. Ohne Verbindung läuft ein Demo-Modus mit Beispielprodukten.
+Die App enthält keine Zugangsdaten. Grocy-Adresse und API-Schlüssel werden nur lokal im Browser des Geräts gespeichert. Wer noch kein Grocy hat, kann die App in den Einstellungen mit Beispielprodukten ausprobieren.
 
 ## Beleg abhaken und Preise vergleichen
 Nach dem Beleg-Scan übergibt der Finanzbereich auf Wunsch Geschäft, Datum, Artikel und Einzelpreise an den Vorrat (nie Konto, Summe oder Foto). Dort werden die Artikel abgehakt und mit Preis und Geschäft in Grocy gebucht. Zuordnungen merkt sich Grocy in der Produktbeschreibung. Ab zwei Geschäften zeigt die Einkaufsliste das günstigste, gerechnet pro kg, Liter oder Stück.

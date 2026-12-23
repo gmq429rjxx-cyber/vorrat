@@ -93,7 +93,28 @@ const Vault = (() => {
   const wrapAad = type => te.encode('mike/1/schluessel/' + type);
   async function wrap(dek, kek, type){ const iv = rnd(12); return {iv, ct:await sub.encrypt({name:'AES-GCM', iv, additionalData:wrapAad(type)}, kek, dek)}; }
   const unwrap = async (w, kek, type) => new Uint8Array(await sub.decrypt({name:'AES-GCM', iv:w.iv, additionalData:wrapAad(type)}, kek, w.ct));
+  /* Kurzer Wechsel zum Vorrat ohne neues Face ID. Der Hauptschlüssel wird dafür mit einem Einmal-Schlüssel verschlossen:
+     das Paket liegt in der Sitzung (weg, sobald die App zu ist), der nicht auslesbare Einmal-Schlüssel in der Datenbank. Einzeln ist beides wertlos.
+     Die Ablaufzeit ist mit versiegelt, und beim nächsten Öffnen wird beides sofort gelöscht. */
+  const PAUSE = 'mt-pause', pauseAad = u => te.encode('mike/1/pause/' + u), oneKey = () => sub.generateKey({name:'AES-GCM', length:256}, false, ['encrypt', 'decrypt']);
+  let spare = null;
+  async function pause(){
+    const min = grace(); if (!key || !spare || !min) return;
+    try {
+      const dek = new Uint8Array(await sub.decrypt({name:'AES-GCM', iv:spare.iv}, spare.k, spare.ct)), k = await oneKey(), iv = rnd(12), u = Date.now() + min * 60000;
+      const ct = await sub.encrypt({name:'AES-GCM', iv, additionalData:pauseAad(u)}, k, dek); dek.fill(0);
+      await raw(['meta'], 'readwrite', s => { s('meta').put(k, 'pause'); }); sessionStorage.setItem(PAUSE, JSON.stringify({u, iv:b64(iv), ct:b64(ct)}));
+    } catch (_) { await dropPause(); }
+  }
+  async function dropPause(){ try { sessionStorage.removeItem(PAUSE); } catch (_) {} try { await raw(['meta'], 'readwrite', s => { s('meta').delete('pause'); }); } catch (_) {} }
+  async function resume(){
+    let t = null, k = null; try { t = JSON.parse(sessionStorage.getItem(PAUSE)); k = await raw(['meta'], 'readonly', s => s('meta').get('pause')); } catch (_) {}
+    if (t || k) await dropPause(); const left = t ? t.u - Date.now() : 0;
+    if (!t || !k || !(left > 0 && left <= grace() * 60000)) return null;
+    try { return new Uint8Array(await sub.decrypt({name:'AES-GCM', iv:un64(t.iv), additionalData:pauseAad(t.u)}, k, un64(t.ct))); } catch (_) { return null; }
+  }
   async function arm(dek){
+    { const k = await oneKey(), iv = rnd(12); spare = {k, iv, ct:await sub.encrypt({name:'AES-GCM', iv}, k, dek)}; }
     token = b64(await sub.deriveBits({name:'HKDF', hash:'SHA-256', salt:new Uint8Array(32), info:te.encode('mike/1/pi-zugang')}, await sub.importKey('raw', dek, 'HKDF', false, ['deriveBits']), 256));
     key = await sub.importKey('raw', dek, 'AES-GCM', false, ['encrypt', 'decrypt']); dek.fill(0); }
 
@@ -312,7 +333,7 @@ const Vault = (() => {
   const why = e => e && e.name === 'NoPrf' ? 'Face ID kann auf diesem Gerät nicht verschlüsseln (nötig: iOS 18.4 oder neuer).' : e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'Face ID wurde abgebrochen.' : 'Das hat nicht geklappt. Bitte nochmal versuchen.';
   const busy = (b, on) => { if (b) b.disabled = on; };
   const back = '<button type="button" class="v-link" id="v-back">Zurück zum Vorrat</button>';
-  const goBack = () => { location.href = '../'; };
+  const goBack = () => pause().then(() => { location.href = '../'; });
   /* Vom Knopf „Einkauf“ im Vorrat gekommen? Merken und gleich aus der Adresse nehmen, Mike deutet sie sonst als Bereich */
   let shopping = location.hash === '#einkauf', dropMode = location.hash === '#einwurf-bon' ? 'bon' : undefined;
   if (shopping) history.replaceState(null, '', location.pathname + location.search); else if (dropMode) history.replaceState(null, '', location.pathname + location.search + '#einwurf');
@@ -361,7 +382,7 @@ const Vault = (() => {
     if (remote) meta = remote;
     return new Promise(done => {
       let auto = document.visibilityState === 'visible'; try { if (sessionStorage.getItem('mt-noauto')) { auto = false; sessionStorage.removeItem('mt-noauto'); } } catch (_) {}
-      let open = false, newFaceWrap = null; const fin = async dek => { if (open) return; open = true; stopFace(); await arm(dek);
+      let open = false, newFaceWrap = null; const fin = async (dek, quick) => { if (open) return; open = true; stopFace(); await arm(dek);
         if (remote && !(await sealed(remote))) { screen(owl('worried') + '<h1>Stand beschädigt</h1><p>Der Schlüssel passt, aber der Stand auf dem Pi ist verändert oder beschädigt. Hier wird nichts übernommen.</p>' + back); $v('#v-back').onclick = goBack; return; }
         if (remote && newFaceWrap) remote = Object.assign({}, remote, {face:newFaceWrap});
         if (remote) {                                                     // neues Handy: alles vom Pi holen
@@ -369,7 +390,7 @@ const Vault = (() => {
           for (;;) { try { const h = await Sync.call('GET', 'hallo'); let i = await Sync.info(); if (!i || i.epoch !== h.epoch) i = {rev:0, epoch:h.epoch}; await Sync.pull(i, pr); break; } catch (e) { if (e.status === 403) { screen('<h1>Passt nicht</h1><p>Der Pi lehnt den Zugang ab.</p>' + back); $v('#v-back').onclick = goBack; return; }
             screen('<h1>Verbindung unterbrochen</h1><p>Schon Geholtes bleibt. Prüfe, ob Tailscale an ist.</p><button type="button" class="btn primary" id="v-go">Weiter holen</button>'); await new Promise(r => { $v('#v-go').onclick = r; }); screen(owl('thinking') + '<h1>Hole deine Daten</h1><p id="v-prog">Einen Moment …</p>'); } }
           await saveMeta(remote);                                         // erst jetzt gilt der Tresor hier als vollständig
-        } else await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]);   // kurz abgleichen, aber nie warten lassen
+        } else await Promise.race([Sync.run(), new Promise(r => setTimeout(r, quick ? 500 : 2500))]);   // kurz abgleichen, aber nie warten lassen
         await ensureBox(); clear(); done(); hookPantry(); Sync.kick(); setTimeout(shopping ? openShopping : greetInbox, 0); };
       const face = msg => {
         if (!meta.face) return byCode();
@@ -397,8 +418,8 @@ const Vault = (() => {
         $v('#v-f').onclick = () => face('');
         $v('#v-form').onsubmit = async ev => { ev.preventDefault(); if ($v('#v-inp').value.trim().toUpperCase() !== 'LEEREN') { say('Bitte LEEREN eintippen.'); return; } await raw(['meta', 'kv', 'entries', 'blobs', 'inbox', 'sync'], 'readwrite', s => { for (const n of ['meta', 'kv', 'entries', 'blobs', 'inbox', 'sync']) s(n).clear(); }); location.reload(); };
       };
-      if (location.hash === '#einwurf' && !remote) { history.replaceState(null, '', location.pathname); if (meta.box) { auto = false; dropForm(() => face(''), dropMode); return; } face('Öffne einmal mit Face ID, dann ist der Briefkasten bereit.'); return; }
-      face('');
+      if (location.hash === '#einwurf' && !remote) { dropPause(); history.replaceState(null, '', location.pathname); if (meta.box) { auto = false; dropForm(() => face(''), dropMode); return; } face('Öffne einmal mit Face ID, dann ist der Briefkasten bereit.'); return; }
+      if (remote) face(''); else resume().then(d => d ? fin(d, true).catch(() => face('')) : face(''));
     });
   }
 
@@ -513,7 +534,7 @@ const Vault = (() => {
     leave('../#bon');
   }
   /* Erst speichern, dann dem Pi kurz Zeit geben, dann hinüber in den Vorrat */
-  const leave = async to => { await chain; await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]); location.href = to; };
+  const leave = async to => { await chain; await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]); await pause(); location.href = to; };
   async function openShopping(){
     for (let i = 0; i < 100 && !S.ready; i++) await new Promise(r => setTimeout(r, 50)); if (!S.ready) return;
     openSheet('Einkauf', '<div id="v-shop" class="stack"><p class="note">Beleg fotografieren und prüfen. Nach dem Speichern hakst du die Artikel für den Vorrat ab.</p><button type="button" class="btn primary w100" data-act="scan">Beleg fotografieren</button><button type="button" class="btn w100" data-act="add">Betrag eintippen</button></div>');
@@ -591,8 +612,8 @@ const Vault = (() => {
   async function greetInbox(){ await fetchDrops(); if (!(await boxCount())) return; for (let i = 0; i < 100 && !S.ready; i++) await new Promise(r => setTimeout(r, 50)); if (S.ready) openInbox(true); }
 
   /* ---------- Sperren ---------- */
-  const GRACE = [[0, 'sofort'], [1, '1 Min'], [5, '5 Min'], [15, '15 Min']];
-  const grace = () => { let v = null; try { v = localStorage.getItem('mt-grace'); } catch (_) {} return v === null ? 5 : Number(v); };
+  const GRACE = [[0, 'sofort'], [1, '1 Min'], [3, '3 Min']];
+  const grace = () => { let v = null; try { v = localStorage.getItem('mt-grace'); } catch (_) {} return v === null ? 3 : Math.min(3, Math.max(0, Number(v) || 0)); };
   const lock = () => chain.then(() => location.reload());               // Neu laden wirft den Schlüssel sicher aus dem Speicher
   document.addEventListener('visibilitychange', () => {
     if (!key) return;
@@ -604,7 +625,7 @@ const Vault = (() => {
   function openPanel(){
     openSheet('Tresor',
       '<p class="note">Alles hier ist verschlüsselt. Nur Face ID oder dein Notfall-Code öffnen es.</p>' +
-      '<div class="field"><span>Sperren nach dem Verlassen</span><div class="seg" id="v-gr">' + GRACE.map(([m, t]) => '<button type="button" data-m="' + m + '" aria-pressed="' + (m === grace()) + '">' + t + '</button>').join('') + '</div></div>' +
+      '<div class="field"><span>Sperren nach dem Verlassen</span><div class="seg" id="v-gr">' + GRACE.map(([m, t]) => '<button type="button" data-m="' + m + '" aria-pressed="' + (m === grace()) + '">' + t + '</button>').join('') + '</div><p class="note">Gilt auch beim Wechsel zum Vorrat. Schließt du die App ganz, ist immer gesperrt.</p></div>' +
       '<div class="panel"><b>Speicher auf dem Pi</b><p class="note" id="vp-pi">Wird geprüft …</p></div><button type="button" class="btn" id="vp-box">Briefkasten leeren</button><button type="button" class="btn primary" id="vp-lock">Jetzt sperren</button><button type="button" class="btn" id="vp-code">Neuen Notfall-Code erstellen</button><button type="button" class="btn" id="vp-home">Zurück zum Vorrat</button>',
       root => {
         root.querySelectorAll('#v-gr button').forEach(b => { b.onclick = () => { try { localStorage.setItem('mt-grace', b.dataset.m); } catch (_) {} root.querySelectorAll('#v-gr button').forEach(x => x.setAttribute('aria-pressed', x === b)); }; });

@@ -499,6 +499,9 @@ const LS = {
 };
 let cfg = Object.assign({mode:'grocy', base:'', key:'', days:5, cur:'EUR', theme:'auto'}, LS.get('cfg', {}));
 /* Offene Belege zeigen auf Produktnummern. In Demo und Grocy sind das verschiedene Produkte, darum beim Wechsel neu zuordnen. */
+/* Nach einem Wechsel aus den Finanzen: die kurze Frist ohne Face ID auch hier beenden, nicht erst beim nächsten Öffnen */
+function dropPause(){ try{ const t = JSON.parse(sessionStorage.getItem('mt-pause')||'null'); if(!t) return; const left = t.u - Date.now(); if(!(left > 0 && left <= 180000)) sessionStorage.removeItem('mt-pause'); else setTimeout(dropPause, left + 50); }catch(e){ try{ sessionStorage.removeItem('mt-pause'); }catch(_){} } }
+dropPause(); document.addEventListener('visibilitychange', () => { if(document.visibilityState==='visible') dropPause(); });
 const bonForget = () => LS.set('bons', LS.get('bons', []).map(b => Object.assign(b, {items:(b.items||[]).map(x => x.done || x.skip ? x : {n:x.n, raw:x.raw, q:x.q, t:x.t})})));
 /* Wer Grocy verbunden hat, braucht die Beispiele nicht mehr: nie versehentlich in die Demo buchen */
 if(cfg.mode==='demo' && cfg.key){ cfg.mode = 'grocy'; LS.set('cfg', cfg); bonForget(); }

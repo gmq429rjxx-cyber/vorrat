@@ -74,6 +74,9 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .row:first-child{border-top:0}
 .row.tap:active{background:var(--surface-2)}
 .row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.swipe{position:relative;overflow:hidden;border-top:1px solid var(--line)}.swipe:first-child{border-top:0}.swipe>.row{position:relative;z-index:1;border-top:0;background:var(--surface);touch-action:pan-y;transition:transform .28s cubic-bezier(.2,.8,.2,1)}.swipe.drag>.row{transition:none}
+.swipe-act{position:absolute;inset:0 0 0 auto;display:flex}.swipe:not(.live)>.swipe-act{visibility:hidden}.swipe-act button{border:0;color:#fff;background:var(--bad);font-weight:600;font-size:var(--t-base);padding:0 18px;min-width:96px}
+@media (prefers-reduced-motion:reduce){.swipe>.row{transition:none}}
 .row-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-sub{font-size:var(--t-m);color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
 .row-amt{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
@@ -1240,10 +1243,12 @@ function showTab(t){
   if(t==='shop' && !isDemo() && cfg.key) syncAll();       // frische Liste, auch vom anderen Handy
 }
 function renderAll(){
+  if(swMove && swMove.on){ swMove.late = true; return; }      // nicht unter dem Finger neu zeichnen
   renderHeader();
   ({dash:updDash, stock:updStock, cook:updCook, shop:updShop, log:updLog})[tab]();
   $('productNames').innerHTML = D.products.map(p=>'<option value="'+esc(p.name)+'">').join('');
   if(sheetRefresh) sheetRefresh();
+  swKeep();
 }
 function renderHeader(){
   { const b = $('finBtn'), d = cfg.fin==='drop'; b.hidden = !cfg.fin || tab==='dash' && !isEasy(); b.innerHTML = d ? ICON_BOX : ICON_SAFE; b.setAttribute('aria-label', d ? 'Ausgabe einwerfen' : 'Finanzen, geschützt'); }
@@ -2001,10 +2006,42 @@ function logRows(list){
   return list.map(l=>{
     const [t,c] = l.spoiled ? ['weggeworfen','bad'] : (TYPE[l.type]||[l.type,'mute']);
     const amt = l.type==='product-opened' ? qty(l.pid, Math.abs(l.amount)) : (l.amount>0 ? '+' : '')+qty(l.pid, l.amount);
-    return '<div class="row">'+glyph(l.pid)+'<div class="row-main" onclick="openProd('+l.pid+')"><span class="row-title">'+esc(pname(l.pid))+'</span><span class="row-sub"><span class="chip '+c+'">'+t+'</span>'+esc(ago(l.ts))+'</span></div>'+
-      '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><span class="row-amt" style="color:'+(l.amount>0 && l.type!=='product-opened' ?'var(--ok)':'var(--fg)')+'">'+esc(amt)+'</span><button class="linkbtn" style="font-size:var(--t-s)" onclick="openBooking('+l.id+')">Ändern</button></div></div>';
+    return '<div class="swipe" data-bk="'+l.id+'"><div class="swipe-act"><button onclick="swDelete('+l.id+')">Löschen</button></div><div class="row">'+glyph(l.pid)+'<div class="row-main" onclick="openProd('+l.pid+')"><span class="row-title">'+esc(pname(l.pid))+'</span><span class="row-sub"><span class="chip '+c+'">'+t+'</span>'+esc(ago(l.ts))+'</span></div>'+
+      '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><span class="row-amt" style="color:'+(l.amount>0 && l.type!=='product-opened' ?'var(--ok)':'var(--fg)')+'">'+esc(amt)+'</span><button class="linkbtn" style="font-size:var(--t-s)" onclick="openBooking('+l.id+')">Ändern</button></div></div></div>';
   }).join('');
 }
+/* Nach links wischen wie im Finanzbereich: „Löschen“, ein zweiter Tipp bestätigt */
+let sw = {id:null, sure:false, busy:false}, swMove = null;      // offene Zeile, laufende Geste
+const swEls = id => id==null ? [] : [...document.querySelectorAll('.swipe[data-bk="'+id+'"]')].filter(e => e.offsetParent);
+const swSet = (w, x) => { if(x) w.classList.add('live'); w.lastElementChild.style.transform = x ? 'translateX('+x+'px)' : ''; };
+function swClose(){ const id = sw.id; if(sw.busy) return; sw = {id:null, sure:false, busy:false}; swEls(id).forEach(w => { swSet(w, 0); w.querySelector('.swipe-act button').textContent = 'Löschen'; setTimeout(() => { if(sw.id!==id && !w.classList.contains('drag')) w.classList.remove('live'); }, 300); }); }
+/* Nach jedem Neuzeichnen, etwa durch den Abgleich: offene Zeile bleibt offen */
+function swKeep(){
+  if(sw.id!=null){ const l = swEls(sw.id); if(!l.length && !sw.busy) sw = {id:null, sure:false, busy:false}; l.forEach(w => { const b = w.querySelector('.swipe-act button'); b.textContent = sw.busy ? 'Lösche …' : sw.sure ? 'Wirklich löschen?' : 'Löschen'; b.disabled = sw.busy; w.classList.add('drag'); swSet(w, -b.parentNode.offsetWidth); void w.offsetWidth; w.classList.remove('drag'); }); }
+}
+async function swDelete(id){
+  if(sw.busy) return; if(!sw.sure || sw.id!==id){ sw = {id, sure:true, busy:false}; return swKeep(); }
+  sw.busy = true; swKeep(); let done = false; try{ done = await undoBooking(id); }finally{ sw.busy = false; if(done) sw = {id:null, sure:false, busy:false}; else { swEls(id).forEach(w => { w.querySelector('.swipe-act button').disabled = false; }); swClose(); } }
+}
+document.addEventListener('touchstart', ev => {
+  const t = ev.touches[0], w = ev.target.closest('.swipe'); swMove = null;
+  if(sw.id!=null && !ev.target.closest('.swipe-act') && (!w || +w.dataset.bk!==sw.id)) swClose();
+  if(w && ev.touches.length===1 && !ev.target.closest('.swipe-act') && !sw.busy) swMove = {w, id:+w.dataset.bk, sx:t.clientX, sy:t.clientY, base:sw.id===+w.dataset.bk ? -w.firstElementChild.offsetWidth : 0, x:0, on:false, h:[]};
+}, {passive:true});
+document.addEventListener('touchmove', ev => {
+  const m = swMove; if(!m) return; const t = ev.touches[0], dx = t.clientX-m.sx, dy = t.clientY-m.sy;
+  if(!m.on){ if(Math.abs(dx) < 10 && Math.abs(dy) < 10) return; if(Math.abs(dx) <= Math.abs(dy)*1.2){ swMove = null; return; } m.on = true; m.sx = t.clientX; m.w.classList.add('live', 'drag'); }
+  const W = m.w.firstElementChild.offsetWidth, raw = m.base+t.clientX-m.sx; m.x = raw < -W ? -W-(-W-raw)*.3 : raw > 0 ? raw*.2 : raw; m.w.lastElementChild.style.transform = 'translateX('+m.x+'px)';
+  m.h.push([m.x, performance.now()]); while(m.h.length > 2 && performance.now()-m.h[0][1] > 90) m.h.shift();
+}, {passive:true});
+const swEnd = () => {
+  const m = swMove; swMove = null; if(!m || !m.on) return; m.w.classList.remove('drag'); if(m.late) setTimeout(renderAll, 320);
+  const a = m.h[0], b = m.h[m.h.length-1], v = b && b[1] > a[1] ? (b[0]-a[0])/(b[1]-a[1]) : 0, W = m.w.firstElementChild.offsetWidth;
+  if(m.x+v*150 < -W/2){ if(sw.id!==m.id) sw = {id:m.id, sure:false, busy:false}; swSet(m.w, -W); } else { sw.id = m.id; swClose(); }
+};
+document.addEventListener('touchend', swEnd, {passive:true}); document.addEventListener('touchcancel', swEnd, {passive:true});
+/* Tipp auf die offene Zeile schließt sie nur, statt das Produkt zu öffnen */
+document.addEventListener('click', ev => { if(sw.id!=null && ev.target.closest('.swipe > .row')){ ev.stopPropagation(); ev.preventDefault(); swClose(); } }, true);
 function setLogView(v){ ui.logView = v; showTab('log'); }
 function tplLog(){ const st = ui.logView==='stats'; return `<div class="seg" id="logView"><button aria-pressed="${!st}" onclick="setLogView('list')">Buchungen</button><button aria-pressed="${st}" onclick="setLogView('stats')">Auswertung</button></div>`+(st ? tplStats() : tplList()); }
 function tplList(){ return `<div class="seg seg-sm" id="logSeg"></div><div id="logList" class="stack"></div>`; }
@@ -2153,7 +2190,7 @@ async function undoBooking(id, silent, noSync){
     applyLocal({type:'undo', id}); saveLocal(); renderAll();
     if(!silent) toast('Buchung gelöscht');
     if(!noSync) syncAll(); return true;
-  }catch(e){ toast(e.config || e.status===undefined ? 'Löschen geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return false; }
+  }catch(e){ toast(e.config || e.status===undefined ? 'Löschen geht nur mit Verbindung zu Grocy' : /subsequent|dependent/i.test(e.message) ? 'Davon wurde schon etwas verbraucht. Lösch zuerst die spätere Buchung.' : 'Grocy: '+e.message); return false; }
 }
 /* „Rückgängig“ im Hinweis nach einer Schnellbuchung: echte Löschung statt Gegenbuchung */
 async function undoOp(op){

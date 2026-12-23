@@ -87,7 +87,9 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .loc-head small{font-family:var(--f-body);font-weight:600;font-size:var(--t-s);color:var(--muted);background:var(--surface-2);border-radius:var(--r-pill);padding:2px 9px}
 .fe{display:inline-block;width:1.25em;height:1.25em;vertical-align:-.28em;background:url(./symbole.webp) 0 0/1200% auto no-repeat;font-style:normal;flex:none}.semo .fe{transform:none!important;vertical-align:bottom}.ptile .fe,.tile-emo .fe,.emopick .fe{vertical-align:middle}
 .cat{display:flex;flex-direction:column;gap:10px}.cat-head{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:var(--r-md);padding:12px;min-height:64px;box-shadow:var(--shadow);transition:transform .14s}.cat-head:disabled{opacity:1}.cat-head:not(:disabled):active{transform:scale(.985)}
-.cat-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.cat-main b{font-size:var(--t-l);line-height:1.25}.cat-main small{color:var(--muted);font-size:var(--t-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.cat-main b{font-size:var(--t-l);line-height:1.25}.cat-main small{color:var(--muted);font-size:var(--t-s);line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.kindsum{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}.kindsum span{font-size:52px;line-height:1.15}.kindsum b{font-size:var(--t-xl,24px);font-variant-numeric:tabular-nums}.kindsum small{color:var(--muted)}
+.rowbtn{width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit}.rowbtn[disabled]{opacity:.5}.mrow{display:flex;justify-content:space-between;gap:12px;font-size:var(--t-m)}.mrow b{flex:none;font-variant-numeric:tabular-nums}.matchyes{border-color:var(--brand,var(--ok));gap:12px}
 .cat-num{flex:none;max-width:42%;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}.cat-num>b{font-size:var(--t-m);font-variant-numeric:tabular-nums}.cat-num .chip{font-size:var(--t-xs);white-space:nowrap}
 .cat-arr{width:18px;height:18px;flex:none;color:var(--muted);transition:transform .2s}.cat.on .cat-arr{transform:rotate(180deg)}.cat-all{align-self:flex-end;padding:2px 6px}.catbtn{padding:4px}
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -510,7 +512,7 @@ dropPause(); document.addEventListener('visibilitychange', () => { if(document.v
 const bonForget = () => LS.set('bons', LS.get('bons', []).map(b => Object.assign(b, {items:(b.items||[]).map(x => x.done || x.skip ? x : {n:x.n, raw:x.raw, q:x.q, t:x.t, g:x.g})})));
 /* Wer Grocy verbunden hat, braucht die Beispiele nicht mehr: nie versehentlich in die Demo buchen */
 if(cfg.mode==='demo' && cfg.key){ cfg.mode = 'grocy'; LS.set('cfg', cfg); bonForget(); }
-const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1, unknown:[], shops:{}, prices:{}});
+const EMPTY = () => ({products:[], barcodes:{}, locations:{}, groups:{}, units:{}, stock:{}, vol:{due:[],expired:[],missing:[]}, shop:[], log:[], nextLog:1, unknown:[], shops:{}, prices:{}, codeSize:{}, moved:{}});
 let D = EMPTY();
 let queue = LS.get('queue', []);
 let failed = LS.get('failed', []), synclog = LS.get('synclog', []), saveFail = false;   // abgelehnte Buchungen, Protokoll, Speicher voll
@@ -535,7 +537,7 @@ const SYNC_STATE = {pending:'wartet', sent:'gesendet', confirmed:'bestätigt', w
 function opText(op){
   const it = op.id!=null && D.shop.find(x => String(x.id)===String(op.id)), pid = op.pid || (it && it.product_id), p = pid && prod(pid);
   const what = p ? p.name : op.note ? (noteParts(op.note)||{}).label || op.note : it ? shopName(it) : op.name || op.code || '', a = op.pid && p && op.amount && op.type!=='shopAdd' ? qty(op.pid, op.amount)+' ' : '';
-  const verb = {add:'Rein', addBarcode:'Rein', consume:op.spoiled ? 'Entsorgt' : 'Raus', consumeBarcode:op.spoiled ? 'Entsorgt' : 'Raus', open:'Geöffnet', inventory:'Bestand gesetzt', shopAdd:'Auf die Liste', shopDone:op.done ? 'Abgehakt' : 'Haken entfernt', shopDelete:'Von der Liste', shopNote:'Liste geändert', shopAmount:'Liste geändert', unknown:'Unbekannter Barcode', unknownDone:'Barcode erledigt', bonAlias:'Beleg-Name gemerkt', addMissing:'Knappes auf die Liste'}[op.type] || op.type;
+  const verb = {add:'Rein', addBarcode:'Rein', consume:op.spoiled ? 'Entsorgt' : 'Raus', consumeBarcode:op.spoiled ? 'Entsorgt' : 'Raus', open:'Geöffnet', inventory:'Bestand gesetzt', shopAdd:'Auf die Liste', shopDone:op.done ? 'Abgehakt' : 'Haken entfernt', shopDelete:'Von der Liste', shopNote:'Liste geändert', shopAmount:'Liste geändert', unknown:'Unbekannter Barcode', unknownDone:'Barcode erledigt', bonAlias:'Beleg-Name gemerkt', mergeInfo:'Zusammengelegt', addMissing:'Knappes auf die Liste'}[op.type] || op.type;
   return verb+(a || what ? ': '+a+what : '');
 }
 function slog(op, st, msg){
@@ -876,7 +878,7 @@ async function alreadyBooked(op){
   const l = ((await api('/objects/'+t[0]+'?query%5B%5D=id%3E'+(+op.sent)))||[]).filter(x => +x.id > op.sent);      // alles seither, egal wie viel inzwischen gebucht wurde
   if(op.type==='unknown') return l.some(x => x.name===UNK+op.code && x.description===op.dir+'|'+op.name);
   if(op.type==='shopAdd') return l.some(x => op.pid ? +x.product_id===op.pid : !x.product_id && x.note===op.note);
-  let pid = op.pid, amount = op.amount; if(!pid){ pid = +(await api('/stock/products/by-barcode/'+encodeURIComponent(op.code))).product.id; amount = op.amount*((prod(pid)||{}).size||1); }
+  let pid = op.pid, amount = op.amount; if(!pid){ pid = +(await api('/stock/products/by-barcode/'+encodeURIComponent(op.code))).product.id; const q = prod(pid); amount = op.amount*(!q ? 1 : isPack(q) ? q.size : codeSize(op.code, q)); }
   const want = amount/((prod(pid)||{}).f||1), sum = {};
   l.filter(x => +x.product_id===pid && x.transaction_type===t[1] && +x.undone!==1).forEach(x => { const k = x.transaction_id || x.id; sum[k] = (sum[k]||0) + Math.abs(+x.amount); });
   return Object.values(sum).some(a => Math.abs(a - want) < 0.001);
@@ -911,6 +913,8 @@ async function loadAll(){
       stk: unit==='Stk' ? us.name : '', stkPl: unit==='Stk' ? us.plural : '', min:(+p.min_stock_amount||0)*f, qs, qp, price:0, shelf:Math.max(0, +p.default_best_before_days||0), never:+p.default_best_before_days===-1, desc:p.description||'', mode:modeFromDesc(p.description)};
   }).sort((a,b)=>a.name.localeCompare(b.name,'de'));
   const F = pid => (X.products.find(p=>p.id===pid) || {f:1}).f;
+  bcs.forEach(b => { const p = +b.amount > 0 && +b.qu_id && X.products.find(p=>p.id===+b.product_id), c = p && conv(p.id, +b.qu_id, p.qs); if(c) X.codeSize[b.barcode] = +b.amount*c*p.f; });      // andere Packungsgröße dieses Barcodes
+  X.products.forEach(p => movedIds(p.desc).forEach(i => { X.moved[i] = p.id; }));
   st.forEach(s => { const pid = +s.product_id, f = F(pid); X.stock[pid] = {amount:+(s.amount_aggregated ?? s.amount)*f, bbd:s.best_before_date, value:+s.value||0, opened:+(s.amount_opened_aggregated ?? s.amount_opened ?? 0)*f}; });
   /* Warenwert: Grocy zählt Packungen ohne Preis als 0 €. Hier bekommen sie den Preis der anderen, sonst den vom letzten Einkauf. */
   const paid = {}, last = {};
@@ -926,7 +930,7 @@ async function loadAll(){
   X.vol = {expired:uniq(all.filter(x => (daysUntil(x.bbd) ?? 0) < 0)), due:uniq(all.filter(x => (daysUntil(x.bbd) ?? 99) >= 0)), missing:m(vol.missing_products)};
   const noCount = new Set(X.products.filter(isNone).map(p=>p.id));
   ['due','expired','missing'].forEach(k => X.vol[k] = X.vol[k].filter(x=>!noCount.has(x.pid) && !(k!=='missing' && neverSet.has(x.pid))));
-  X.shop = sl.map(i=>{ const pid = i.product_id ? +i.product_id : null, p = pid && X.products.find(x=>x.id===pid); let a = +i.amount||1;
+  X.shop = sl.map(i=>{ const pid = i.product_id ? now(X, +i.product_id) : null, p = pid && X.products.find(x=>x.id===pid); let a = +i.amount||1;
     if(p && p.size) a = Math.max(1, Math.ceil(a*p.f/p.size - 0.001));   // Grocy speichert die Menge immer in der Lagereinheit (qu_id ist nur Anzeige) → ganze Packungen
     return {id:+i.id, product_id:pid, note:i.note||'', amount:a, done:+i.done===1}; });
   /* Eine Buchung kann in Grocy mehrere Zeilen erzeugen (gleiche Transaktion) – hier zu einer zusammenfassen */
@@ -986,6 +990,7 @@ function applyLocal(op){
     case 'unknown': (D.unknown = D.unknown||[]).push({id:op.tmp, code:op.code, dir:op.dir, name:op.name}); break;
     case 'unknownDone': D.unknown = (D.unknown||[]).filter(u=>String(u.id)!==String(op.id)); break;
     case 'bonAlias': if(p) p.desc = descWithAlias(p.desc, op.key); break;
+    case 'mergeInfo': if(p){ p.name = op.name; p.min = op.min; p.desc = mergeDesc(p.desc, op); D.moved = D.moved||{}; op.from.forEach(i => { D.moved[i] = pid; }); D.products.sort((a,b)=>a.name.localeCompare(b.name,'de')); } break;
     case 'shopNote': { const i = D.shop.find(x=>String(x.id)===String(op.id)); if(i) i.note = op.note; break; }
     case 'shopDelete': D.shop = D.shop.filter(x=>String(x.id)!==String(op.id)); break;
     case 'addMissing': D.vol.missing.filter(m=>!onList(m.pid)).forEach((m,i)=>{ const pp = prod(m.pid); D.shop.push({id:'tmp'+Date.now()+'_'+i, product_id:m.pid, note:'', amount:Math.max(1, Math.ceil(m.missing/(pp?.size||1))), done:false}); }); break;
@@ -1034,14 +1039,15 @@ async function runOp(op){
     case 'addBarcode': case 'consumeBarcode': {      // offline gescannt: Menge ist in Packungen, erst jetzt ist das Produkt bekannt
       const r = await api('/stock/products/by-barcode/'+encodeURIComponent(op.code)), id = +r.product.id;
       if(!prod(id)) await loadAll();
-      const q = prod(id), amount = op.amount*(q ? q.size : 1);
-      return runOp(op.type==='addBarcode' ? {type:'add', pid:id, amount, bbd:op.bbd, price:op.price} : {type:'consume', pid:id, amount, spoiled:op.spoiled});
+      const q = prod(id), each = q ? codeSize(op.code, q) : 1, amount = op.amount*(q && isPack(q) ? q.size : each);
+      return runOp(op.type==='addBarcode' ? {type:'add', pid:id, amount, bbd:op.bbd, price:op.price && q ? op.price*q.size/(isPack(q) ? q.size : each) : op.price} : {type:'consume', pid:id, amount, spoiled:op.spoiled});
     }
     case 'shopAdd': return api('/objects/shopping_list','POST', p ? {product_id:op.pid, amount:+(op.amount*p.size/(p.f||1)).toFixed(4), qu_id:p.qs} : {note:op.note, amount:op.amount});
     case 'shopDone': return api('/objects/shopping_list/'+op.id,'PUT',{done:op.done?1:0});
     case 'unknown': return api('/objects/tasks','POST',{name:UNK+op.code, description:op.dir+'|'+op.name});
     case 'unknownDone': return api('/objects/tasks/'+op.id,'DELETE');
     case 'bonAlias': { const cur = (await api('/objects/products/'+op.pid)).description || '', d = descWithAlias(cur, op.key); if(d!==cur) await api('/objects/products/'+op.pid, 'PUT', {description:d}); return; }
+    case 'mergeInfo': { const cur = (await api('/objects/products/'+op.pid)).description || ''; return api('/objects/products/'+op.pid, 'PUT', {name:op.name, min_stock_amount:g(op.min), description:mergeDesc(cur, op)}); }
     case 'shopNote': return api('/objects/shopping_list/'+op.id,'PUT',{note:op.note});
     case 'shopAmount': { const i = D.shop.find(x=>String(x.id)===String(op.id)), pp = i && i.product_id && prod(i.product_id); return api('/objects/shopping_list/'+op.id,'PUT', pp ? {amount:+(op.amount*pp.size/(pp.f||1)).toFixed(4), qu_id:pp.qs} : {amount:op.amount}); }
     case 'shopDelete': return api('/objects/shopping_list/'+op.id,'DELETE');
@@ -1050,6 +1056,7 @@ async function runOp(op){
 }
 
 let syncing = false;
+const movedTo = async pid => { const l = await api('/objects/products'); if(l.some(p => +p.id===pid)) return 0; const p = l.find(p => movedIds(p.description).includes(pid)); return p ? +p.id : 0; };
 async function syncAll(manual){
   if(isDemo()){ online = false; renderAll(); if(manual) toast('Demo-Modus – nichts zu synchronisieren'); return; }
   if(syncing) return; syncing = true;
@@ -1063,12 +1070,15 @@ async function syncAll(manual){
       }
       catch(e){
         /* Verwerfen nur, wenn Grocy selbst ablehnt. Eine Fehlerseite von unterwegs darf nie eine Buchung kosten. */
-        if(e.grocy && alreadyDone(op, e)){ slog(op, 'confirmed', 'war schon erledigt'); done(); }
+        const to = e.grocy && op.pid && !op.moved && /does not exist|not found/i.test(e.message) ? await movedTo(op.pid) : 0;
+        if(to){ op.pid = to; op.moved = 1; saveLocal(); if(!prod(to)) await loadAll(); }      // Produkt wurde inzwischen zusammengelegt: auf das neue buchen
+        else if(e.grocy && alreadyDone(op, e)){ slog(op, 'confirmed', 'war schon erledigt'); done(); }
         else if(e.grocy && e.status !== 401 && (e.status >= 400 && e.status < 500 || e.status >= 500 && (op.tries = (op.tries||0)+1) >= 5)){ reject(op, e); done(); toast('Grocy hat eine Buchung abgelehnt', 'Ansehen', openFailed); }
         else { slog(op, 'waiting', e.config ? 'kein API-Schlüssel' : e.status===401 ? 'API-Schlüssel ungültig' : e.status ? 'Fehler '+e.status : ''); saveLocal(); throw e; }
       }
     }
     if(isDemo()) return;
+    if(!merging) await mergeRepair();
     await loadAll(); if(isDemo()) return; online = true; lastSync = new Date().toISOString(); saveLocal();
     if(manual) toast('Synchronisiert');
   }catch(e){
@@ -1459,26 +1469,281 @@ const CAT_RE = [
   ['Frühstück & Aufstriche', /m[üu]sli(?!riegel)|cornflakes|haferflocken|granola|porridge|marmelade|konfit|honig(?!melon)|nutella|nougat.?creme|erdnussbutter|aufstrich|cereal|smacks|cini.?minis|kellog|nesquik.*(fr[üu]h|cereal)/],
   ['Süßes & Snacks', /schoko|gummib|haribo|keks|cookie|waffel|chips|salzstang|soletti|studentenfutter|riegel|bonbon|kaugummi|milka|kinder ?(bueno|pingui|[üu]berr|joy)|snickers|\bmars\b|twix|m&m|popcorn|pufuleti|flips|puffs|cracker|n[üu]sse|cashew|pistazi|nachos|kuchen|torte(?!ll)|muffin|manner\b|merci|ferrero|lindt|toffifee|lebkuchen|praline|knabber|pringles|mandeln?\b|krapfen|donut|marshm|lutscher|zuckerl|smoki|croki|salzgeb/],
   ['Alkohol', /\bbier\b|weizen(bier)?\b|m[äa]rzen|radler|\blager\b|\bpils|wein(?!traub|essig|beer)|\bros[ée]\b|\bsekt\b|prosecco|champagn|aperol|[vw]odka|\bgin\b|\brum\b|whisk|schnaps|lik[öo]r|spritzer|cider|\braki\b/],
-  ['Fleisch, Wurst & Fisch', /(?<!frucht)fleisch(?!tomat)|faschiert|hack\b|huhn|h[üu]hner|h[äa]hnchen|chicken|hendl|\bpute|truthahn|rind(?!e\b)|\bkalb|schwein|schnitzel|kotelett|steak|speck|schinken|salami|wurst|w[üu]rst|frankfurter|leberk|debreziner|krainer|cevap|cabanossi|sucuk|lachs|thunfisch|fisch|forelle|garnele|shrimp|sardin|hering|makrele|filet|aufschnitt|mortadella|prosciutto|chorizo|bacon|\blamm|\bente|kebab|d[öo]ner|burger(?!brot|bun|semmel)|pastete|leber\b/],
+  ['Fleisch, Wurst & Fisch', /(?<!frucht)fleisch(?!tomat)|faschiert|hack\b|huhn|h[üu]hner|h[äa]hnchen|chicken|hendl|\bpute|truthahn|rind(?!e\b)|\bkalb|schwein|schnitzel|kotelett|steak|speck(?!ig)|schinken|salami|wurst|w[üu]rst|frankfurter|leberk|debreziner|krainer|cevap|cabanossi|sucuk|lachs|thunfisch|fisch|forelle|garnele|shrimp|sardin|hering|makrele|filet|aufschnitt|mortadella|prosciutto|chorizo|bacon|\blamm|\bente|kebab|d[öo]ner|burger(?!brot|bun|semmel)|pastete|leber\b/],
   ['Milch, Käse & Eier', /(hafer|mandel|soja|almond|oat|reis)[ -]?(drink|milch|milk)|alpro|oatly|\balmond\b/],
   ['Getränke', /wasser(?!melone)|mineral|saft|cola\b|coca|fanta|sprite|almdudler|eistee|ice ?tea|sirup|limonade|\blimo\b|red ?bull|energy|pepsi|\bsoda\b|smoothie|nektar|spezi\b|tonic|schweppes|r[öo]merquelle|v[öo]slauer|powerade|gatorade|capri|getr[äa]nk|\bdrink\b/],
   ['Kaffee, Tee & Kakao', /kaffee|espresso|cappuccin|nespresso|tassimo|dolce gusto|\btee\b|[a-zäöü]tee\b|kakao(?!butter)|nesquik|ovomaltine|matcha/],
   ['Nudeln, Reis & Hülsenfrüchte', /spaghetti|penne|fusilli|nudel|pasta\b|lasagne(bl|pl)|tagliatelle|farfalle|makkaroni|tortellini|gnocchi|sp[äa]tzle|\breis|reis\b|couscous|bulgur|quinoa|linsen|kichererbs|polenta|hirse|kn[öo]del|p[üu]ree|fleckerl|rigatoni|risotto|barilla|ramen|yum ?yum/],
   ['Konserven, Suppen & Saucen', /passiert|passata|tomatenmark|gesch[äa]lt|\bdose\b|konserve|\bmais\b|kidney|bohnen|kokosmilch|sauerkraut|gurkerl|gew[üu]rzgurk|essiggurk|rote r[üu]ben|\boliven\b|kapern|pelati|polpa|sugo|tabasco|ajvar|sambal|currypaste|gulasch|ravioli|letscho|senf|hummus|relish/],
   ['Gewürze, Öl & Essig', /\bsalz\b|(meer|stein|speise|jod)salz|pfeffer(?!oni|minz)|oregano|curry|zimt|k[üu]mmel|thymian|rosmarin|majoran|lorbeer|[öo]l\b|essig|balsamico|chiliflocken|aromat|vegeta/],
-  ['Milch, Käse & Eier', /milch|joghurt|jogh?urt|yogh?urt|topfen|quark|k[äa]se|cheese|butter(?!keks|nuss)|margarine|\brama\b|k[æa]e?rg[åa]rden|lurpak|obers|sahne|rahm\b|cr[eè]me|mozzarella|gouda|emmentaler|\bfeta\b|parmesan|mascarpone|ricotta|gervais|philadelphia|skyr|kefir|ayran|pudding|\beier\b|\bei\b|[a-z]eier\b|(hafer|mandel|soja)drink|edamer|camembert|\bbrie\b|babybel|actimel|fruchtzwerge|cottage/],
+  ['Milch, Käse & Eier', /milch(?!br[öo]t|weckerl|semmel|striezel)|joghurt|jogh?urt|yogh?urt|topfen|quark|k[äa]se|cheese|butter(?!keks|nuss)|margarine|\brama\b|k[æa]e?rg[åa]rden|lurpak|obers|sahne|rahm\b|cr[eè]me|mozzarella|gouda|emmentaler|\bfeta\b|parmesan|mascarpone|ricotta|gervais|philadelphia|skyr|kefir|ayran|pudding|\beier\b|\bei\b|[a-z]eier\b|(hafer|mandel|soja)drink|edamer|camembert|\bbrie\b|babybel|actimel|fruchtzwerge|cottage/],
   ['Brot & Backwaren', /brot|br[öo]tchen|semmel|weckerl|toast|baguette|kornspitz|croissant|geb[äa]ck|breze|laugen|tortilla|wrap|fladen|\bpita|kn[äa]cke|zwieback|striezel|brioche|\bbuns?\b|ciabatta|kipferl|b[öo]rek|teig\b/],
   ['Obst & Gemüse', /apfel|[äa]pfel|birne|banane|orange|mandarine|clementin|zitrone|limette|traube|beere|kiwi|mango|ananas|melone|pfirsich|nektarine|marille|zwetsch|pflaume|kirsche|avocado|tomate|paradeiser|gurke|paprika|pfefferoni|salat|karotte|m[öo]hre|zwiebel|knoblauch|kartoffel|erd[äa]pfel|brokkoli|karfiol|kohl|kraut|zucchini|melanzani|aubergin|champignon|pilz|spinat|lauch|porree|sellerie|radies|ingwer|kr[äa]uter|petersil|schnittlauch|basilikum|minze|dille|rucola|fenchel|spargel|k[üu]rbis|r[üu]be|granatapfel|feige|dattel|erbse|fisolen|chili|obst|gem[üu]se|mais/]
 ];
 /* Wortgrenzen auch bei Umlauten: „Oliven“ soll nicht in „Olivenöl“ stecken */
-[CAT_RE, EMO.map((x,i) => [i, x[0]])].forEach((l, k) => l.forEach(x => { if(!x[1].source.includes('\\b')) return; const re = new RegExp(x[1].source.replace(/\\b/g, '(?:(?<![\\wäöüß])(?=[\\wäöüß])|(?<=[\\wäöüß])(?![\\wäöüß]))')); if(k) EMO[x[0]][0] = re; else x[1] = re; }));
-const catGuess = name => { const t = String(name||'').toLowerCase(), x = CAT_RE.find(([, re]) => re.test(t)); return x ? x[0] : ''; };
+function wordRe(re){ return re.source.includes('\\b') ? new RegExp(re.source.replace(/\\b/g, '(?:(?<![\\wäöüß])(?=[\\wäöüß])|(?<=[\\wäöüß])(?![\\wäöüß]))')) : re; }
+CAT_RE.forEach(x => { x[1] = wordRe(x[1]); }); EMO.forEach(x => { x[0] = wordRe(x[0]); });
+const catMemo = new Map(), catGuess = name => { const t = String(name||'').toLowerCase(); if(!catMemo.has(t)){ if(catMemo.size > 6000) catMemo.clear(); const x = CAT_RE.find(([, re]) => re.test(t)); catMemo.set(t, x ? x[0] : ''); } return catMemo.get(t); };
 /* Kategorienamen aus Grocy oder vom Beleg auf unsere abbilden. Eigene, unbekannte Namen bleiben, wie sie sind. */
 const CAT_NORM = [[/alkohol/,13],[/tabak|vape/,14],[/baby|kind/,15],[/drogerie|k[öo]rper|hygiene/,16],[/haushalt|reinig|putz/,17],[/apotheke|gesund/,18],[/\btier/,19],[/kaffee|\btee\b/,12],[/getr[äa]nk/,11],[/fleisch|wurst|fisch/,0],[/milch|k[äa]se|eier/,1],[/obst|gem[üu]se/,2],[/brot|geb[äa]ck|backware/,3],[/back|mehl/,4],[/fr[üu]hst|aufstrich/,8],[/nudel|reis|getreide|h[üu]lsen/,5],[/konserve|sauce|suppe/,6],[/gew[üu]rz|[öo]le?\b|essig/,7],[/s[üu][sß]|snack|knabber/,10],[/tiefk[üu]hl|fertig/,9]];
 function catNorm(g){ g = String(g||'').trim(); if(!g || g===CAT_OTHER || /vorrat/i.test(g)) return ''; if(catInfo(g)) return g; const x = CAT_NORM.find(([re]) => re.test(g.toLowerCase())); return x ? CATS[x[1]][0] : g; }
 const catOf = p => !p ? CAT_OTHER : catNorm(D.groups[p.group_id]) || catGuess(p.name) || CAT_OTHER;
 /* Kategorie vom Beleg: Bei Vorrat, Tiefkühl und Getränken ist der Name genauer */
 const catFrom = (name, g) => { const n = catNorm(g), q = catGuess(name); return !n || n===CATS[11][0] ? q || n || CAT_OTHER : catInfo(n) ? n : q || CAT_OTHER; };
+/* ---------- Sorten: Milch ist Milch, egal von welcher Marke ----------
+   Je Kategorie [Name, Erkennung, austauschbar (1 = nur die Marke unterscheidet), Suchwort für Rezepte]. Das Genauere zuerst. */
+const KINDS = {
+  'Milch, Käse & Eier':[['Pflanzendrinks',/(hafer|mandel|soja|almond|oat|reis|kokos|dinkel)[ -]?(drink|milch|milk)|alpro|oatly|\balmond\b/],['Milchgetränke',/kakao|schoko|vanille ?milch|eiskaffee|latte|shake|drink|actimel/],['Pudding & Desserts',/pudding|milchreis|grie[sß]|dessert|mousse|tiramisu|kinder|fruchtzwerge|schnitte/],
+    ['Kondensmilch',/kondens/,1],['Buttermilch & Sauermilch',/buttermilch|sauermilch|kefir|ayran|molke/],['Frischkäse',/frischk[äa]se|philadelphia|gervais|cottage|h[üu]ttenk|streichk[äa]se|aufstrich|mascarpone|ricotta/],['Joghurt',/jogh?urt|yogh?urt|skyr/],
+    ['Butter',/(?<!erdnuss)butter(?!k[äa]se|milch|keks|schmalz)|k[æa]e?rg[åa]rden|lurpak/,1,'butter'],['Butterschmalz',/butterschmalz|\bghee\b/,1],['Margarine',/margarine|\brama\b|lätta|becel/,1],['Käse',/k[äa]se|cheese|gouda|emmentaler|mozzarella|\bfeta\b|parmesan|grana|pecorino|cheddar|camembert|\bbrie\b|tilsiter|edamer|babybel|halloumi|raclette|bergbaron|gorgonzola|leerdammer/],
+    ['Topfen',/topfen(?!creme|knödel)|(?<!frucht)quark/,1,'topfen'],['Sauerrahm',/sauerrahm|saure sahne|schmand/,1,'sauerrahm'],['Crème fraîche',/cr[eè]me fra/,1],['Schlagobers',/obers|sahne|\brahm|cremefine|qimiq/,1,'obers'],['Eier',/\beier\b|\bei\b|[a-zäöü]eier\b/,1,'eier'],['Milch',/milch|\bmilk\b/,1,'milch']],
+  'Fleisch, Wurst & Fisch':[['Fisch & Meeresfrüchte',/lachs|thunfisch|fisch|forelle|garnele|shrimp|sardin|hering|makrele|scampi|calamari|muschel|kabeljau|dorsch|zander|sardelle/],['Faschiertes',/faschiert|hackfleisch|\bhack\b/,0,'faschiert'],['Leberkäse',/leberk[äa]/,1],['Wurst & Würstel',/wurst|w[üu]rst|frankfurter|debreziner|krainer|salami|cabanossi|sucuk|chorizo|mortadella|aufschnitt|pastete|cevap|kaminwurz|landj[äa]ger/],['Schinken & Speck',/schinken|speck|bacon|prosciutto/],
+    ['Huhn & Pute',/h[üu]hn|h[äa]hn|chicken|hendl|\bpute|truthahn|nugget/,0,'huhn'],['Rindfleisch',/rind|steak|\bbeef|tafelspitz|\bburger|kalb/,0,'rind'],['Schweinefleisch',/schwein|schopf|karree|kotelett|schnitzel|ripperl|lungenbraten/],['Lamm',/lamm/]],
+  'Obst & Gemüse':[['Süßkartoffeln',/s[üu][sß]kartoffel/,1],['Erdäpfel',/erd[äa]pfel|kartoffel/,1,'erdäpfel'],['Jungzwiebel',/jungzwiebel|fr[üu]hlingszwiebel|lauchzwiebel/,1],['Knoblauch',/knoblauch/,1],['Zwiebeln',/zwiebel|schalotte/,1],['Karotten',/karotte|m[öo]hre/,1,'karotte'],['Paradeiser',/tomate|paradeiser/,1,'paradeiser'],['Gurken',/gurke/,1],['Paprika',/paprika/,1],['Salat',/salat|rucola/],['Champignons & Pilze',/champignon|pilz|seitling/],
+    ['Äpfel',/apfel(?!mus)|[äa]pfel\b/,1,'äpfel'],['Bananen',/banane/,1],['Birnen',/birne/,1],['Zitronen',/zitrone/,1],['Limetten',/limette/,1],['Orangen & Mandarinen',/orange|mandarin|clementin/],['Trauben',/traube/,1],['Beeren',/beere/],['Zucchini',/zucchini/,1],['Avocado',/avocado/,1],['Brokkoli',/bro[kc]+oli/,1],['Spinat',/spinat/,1]],
+  'Brot & Backwaren':[['Knäckebrot & Zwieback',/kn[äa]cke|zwieback/],['Toastbrot',/toast/,1,'toast'],['Wraps & Fladen',/tortilla|wrap|fladen|\bpita/],['Teige',/teig/],['Croissants & Süßes',/croissant|kipferl|striezel|brioche|krapfen|golatsch/],['Semmeln & Gebäck',/semmel|weckerl|br[öo]tchen|kornspitz|geb[äa]ck|laugen|breze|baguette|\bbuns?\b|ciabatta/],['Brot',/brot/]],
+  'Mehl, Zucker & Backen':[['Staubzucker',/staubzucker|puderzucker/,1],['Vanillezucker',/vanillin|vanille ?zucker/,1],['Gelierzucker',/gelierzucker/,1],['Brauner Zucker',/rohr(ohr)?zucker|rohzucker|brauner zucker/,1],['Zucker',/zucker/,1,'zucker'],['Brösel',/br[öo]sel|paniermehl|semmelbr/,1,'brösel'],['Mehl',/mehl/,1,'mehl'],['Backpulver',/backpulver/,1],['Germ',/\bgerm\b|trockengerm|hefe/,1,'germ'],['Speisestärke',/st[äa]rke|maizena/,1],['Grieß',/grie[sß]/,1],['Natron',/natron/,1],['Gemahlene Nüsse',/(mandel|n[üu]ss|kokos|mohn)/]],
+  'Nudeln, Reis & Hülsenfrüchte':[['Instantnudeln',/ramen|yum ?yum|instant/],['Knödel, Gnocchi & Püree',/kn[öo]del|gnocchi|p[üu]ree|sp[äa]tzle/],['Lasagneblätter',/lasagne/,1],['Kichererbsen',/kichererbs/,1],['Linsen',/linsen/],['Bohnen',/bohnen/],['Couscous & Bulgur',/couscous|bulgur|quinoa|hirse/],['Polenta',/polenta/,1],['Reis',/reis|risotto/],['Nudeln',/nudel|pasta|spaghetti|penne|fusilli|tagliatelle|farfalle|makkaroni|tortellini|fleckerl|rigatoni|linguine|barilla/,0,'nudel']],
+  'Konserven, Suppen & Saucen':[['Suppen',/suppe|eintopf/],['Ketchup',/ketchup/,1],['Mayonnaise',/mayo/,1],['Tomatenmark',/tomatenmark|paradeismark/,1],['Passierte Paradeiser',/passiert|passata/,1,'passiert'],['Geschälte Paradeiser',/gesch[äa]lt|pelati|polpa|st[üu]ckig|gehackte? tomat/,1],['Senf',/senf/],['Pesto',/pesto/],['Saucen & Dips',/sauce|so[sß]e\b|\bdip\b|dressing|sugo|ajvar|sambal|tabasco|relish|hummus/],['Mais',/\bmais\b|kukuruz/,1],['Bohnen',/bohnen|kidney/],['Kichererbsen',/kichererbs/],['Kokosmilch',/kokosmilch/,1],['Sauerkraut',/sauerkraut/,1],['Essiggurkerl',/gurk/,1],['Oliven',/oliven/],['Apfelmus',/apfelmus/,1],['Fertiggerichte',/gulasch|ravioli|letscho/]],
+  'Gewürze, Öl & Essig':[['Brühe & Würfel',/br[üu]he|suppenw|bouillon/],['Olivenöl',/oliven[öo]l/,1],['Sonnenblumenöl',/sonnenblumen/,1],['Rapsöl',/raps/,1],['Kürbiskernöl',/k[üu]rbiskern/,1],['Öl',/[öo]l\b/],['Balsamico',/balsamico/,1],['Essig',/essig/],['Kräutersalz',/kr[äa]utersalz|gew[üu]rzsalz/,1],['Salz',/salz\b/,1,'salz'],['Pfeffer',/pfeffer/,1]],
+  'Frühstück & Aufstriche':[['Haferflocken',/haferflocken/,1],['Müsli & Cerealien',/m[üu]sli|cornflakes|cereal|granola|porridge|kellog|smacks|minis/],['Honig',/honig/,1],['Marmelade',/marmelade|konfit/],['Nuss- & Schokocremen',/nutella|nougat|creme|erdnussbutter|\bschoko/],['Aufstriche',/aufstrich/]],
+  'Tiefkühl & Fertiges':[['Pizza',/pizza/],['Pommes & Erdäpfel',/pommes|r[öo]sti|wedges|krokett/],['Eis',/\beis|eis\b|cornetto|magnum/],['Fisch',/fisch|lachs/],['Huhn',/nugget|h[üu]hn|h[äa]hn|chicken/],['Beeren & Früchte',/beere|frucht|mango/],['Gemüse',/spinat|erbse|gem[üu]se|brokkoli|bohne/],['Gebäck',/aufbacken|baguette|semmel|croissant/],['Fertiggerichte',/lasagne|gericht/]],
+  'Süßes & Snacks':[['Nüsse',/n[üu]sse|cashew|pistazi|studentenfutter|mandel|erdnuss/],['Kekse & Waffeln',/keks|cookie|waffel|manner|lebkuchen|biskotte|oreo/],['Chips & Knabbereien',/chips|salzstang|soletti|flips|puffs|pufuleti|cracker|popcorn|nachos|pringles|salzgeb|croki|smoki|knabber/],['Fruchtgummi & Bonbons',/gummib|haribo|bonbon|zuckerl|lutscher|kaugummi|marshm/],['Riegel',/riegel|snickers|\bmars\b|twix|bounty|kitkat/],['Schokolade',/schoko|milka|lindt|merci|ferrero|praline|toffifee|kinder|m&m/],['Kuchen & Gebäck',/kuchen|torte|muffin|krapfen|donut/]],
+  'Getränke':[['Energy Drinks',/energy|red ?bull|monster/],['Eistee',/eistee|ice ?tea/],['Sirup',/sirup/],['Cola & Limo',/cola|fanta|sprite|almdudler|limo|spezi|pepsi|tonic|schweppes/],['Säfte',/saft|nektar|smoothie|capri/],['Wasser',/wasser|mineral|\bsoda\b|r[öo]merquelle|v[öo]slauer/]],
+  'Kaffee, Tee & Kakao':[['Kakao',/kakao|nesquik|ovomaltine/],['Tee',/tee\b|matcha/],['Kaffee',/kaffee|espresso|cappuccin|nespresso|tassimo|gusto/]],
+  'Alkohol':[['Bier',/bier|m[äa]rzen|radler|\blager\b|\bpils|weizen/],['Sekt & Prosecco',/sekt|prosecco|champagn/],['Wein',/wein|ros[ée]\b|spritzer/],['Spirituosen',/./]],
+  'Baby & Kind':[['Windeln',/windel|pampers/],['Feuchttücher',/feuchtt/],['Milchnahrung',/anfangs|folge|\bpre\b|milchnahrung|kindermilch/],['Brei & Gläschen',/brei|gl[äa]s|quetsch|men[üu]|gem[üu]se|obst|frucht/]],
+  'Drogerie & Körperpflege':[['Zahnpflege',/zahn|mundsp/],['Haarpflege',/shampoo|sp[üu]lung|haar/],['Dusche & Seife',/dusch|seife/],['Deo',/\bdeo/]],
+  'Haushalt & Reinigung':[['Klopapier',/klopapier|toilettenpapier/,1],['Küchenrolle',/k[üu]chenrolle/,1],['Taschentücher',/taschent[üu]ch/,1],['Müllsäcke',/m[üu]ll/],['Waschmittel',/waschm|persil|ariel|weichsp|lenor/],['Geschirrspülen',/sp[üu]l|\btabs|somat|finish|geschirr/],['Batterien',/batterie/]]
+};
+/* Hier zählt die Marke: nie von selbst zusammenlegen oder als dasselbe vorschlagen */
+const OWN_CATS = new Set(['Baby & Kind','Getränke','Alkohol','Tabak & Vape','Drogerie & Körperpflege','Apotheke & Gesundheit','Tierbedarf','Süßes & Snacks','Sonstiges']);
+/* Eigenmarken und Hersteller von Grundnahrungsmitteln (AT und CH), die im Namen nichts zur Sache tun */
+const BRANDS = /(?<![\wäöüß])(s[- ]?budget|(?:inter|euro|de)?spar(?: (?:natur ?\*? ?pur|premium|vital|veggie|enjoy|feine k[üu]che))?|natur ?\* ?pur|clever|billa(?: bio)?|ja!? nat[üu]rlich|maximarkt|unimarkt|hofer|milfina|milsani|zur[üu]ck zum ursprung|natur aktiv|lidl|milbona|pilos|combino|penny|merkur|rewe|ja!|gut ?& ?g[üu]nstig|k-classic|m-?budget|migros|coop|naturaplan|prix garantie|alnatura|dm ?bio|n[öo]m|sch[äa]rdinger|berglandmilch|tirol milch|salzburgmilch|arla|meggle|landliebe|weihenstephan|danone|fini'?s feinstes|vonwiller|wiener zucker|bad ischler|aurora|barilla|recheis|de cecco|riso gallo|uncle ben'?s|ben'?s original|inzersdorfer|mutti|cirio|oro di parma|knorr|maggi|heinz|hellmann'?s|kotanyi|k[öo]lln|hochland|kerrygold|emmi|president|bio)(?![\wäöüß])/gi;
+/* Unterschiede, die auch bei gleicher Sorte zählen. Die ersten sind Unverträglichkeiten und Ernährung und dürfen nie verschwimmen. */
+const VARIETY = [['glutenfrei',/gluten ?frei|gluten ?free|ohne gluten/,1],['laktosefrei',/la[ck]tose ?(frei|free)|ohne la[ck]tose|minus ?l\b/,1],['vegan',/vegan|veggie|vegetar|pflanzlich|planted|tofu/,1],['alkoholfrei',/alkohol ?frei|0[,.]0 ?%/,1],['zuckerfrei',/zucker ?frei|ohne zucker|\bzero\b|\blight\b|s[üu][sß]stoff/,1],['nussfrei',/nuss ?frei/,1],['ungesüßt',/unges[üu][sß]/],['koffeinfrei',/(ko|ent)k?offein/,1],
+  ['fettarm',/fettarm|leicht|mager|halbfett|\b[01][,.]\d ?%/],['gesalzen',/(?<!un)gesalzen/],['Vollkorn',/vollkorn/],['Dinkel',/dinkel/],['Roggen',/roggen/],['griffig',/griffig/],['geräuchert',/ger[äa]uch|smoked/],['cherry',/cherry|cocktail|dattel/],['rot',/\brot(e|er|es)?\b/],['süß',/\bs[üu][sß](e|er)?\b/],['scharf',/scharf|\bhot\b/],['weiß',/\bwei[sß](e|er)?\b/],['körnig',/k[öo]rnig/],['gemahlen',/gemahlen/],['ganz',/\bganz(e|er)?\b/],['speckig',/speckig/],['mehlig',/mehlig/]].map(x => [x[0], wordRe(x[1]), x[2]]);
+Object.values(KINDS).forEach(l => l.forEach(k => k[1] = wordRe(k[1])));
+const memo = (fn, m = new Map()) => (a, b) => { const k = a+'\u0001'+b; if(!m.has(k)){ if(m.size > 6000) m.clear(); m.set(k, fn(a, b)); } return m.get(k); };      // dieselben Namen kommen beim Zeichnen tausendfach
+const kindGuess = memo((name, cat) => { const t = String(name||'').toLowerCase(), k = (KINDS[cat]||[]).find(x => x[1].test(t)); return k ? {name:k[0], same:!!k[2] && !OWN_CATS.has(cat), rec:k[3]||''} : null; });
+const varietyOf = memo((name, strict) => { const t = String(name||'').toLowerCase(); return VARIETY.filter(v => (!strict || v[2]) && v[1].test(t)).map(v => v[0]); });
+/* Name ohne Marke, Menge und Fettgehalt: „S-Budget Gouda Scheiben 400 g“ → „Gouda Scheiben“ */
+function plainName(name, keep){
+  const s = (keep ? String(name||'') : String(name||'').replace(/\([^)]*\)/g,' ').replace(BRANDS,' ')).replace(/(?<![\wäöüß])\d+([.,]\d+)? ?(x|×) ?(?=\d)/gi,' ').replace(/(?<![\wäöüß])(ca\.? ?)?\d+([.,]\d+)? ?(kg|dag|g|gr|ml|cl|l|liter|er|x|×|%|stk\.?|st[üu]ck|pkg\.?)(?![\wäöüß])( fett)?/gi,' ').replace(/[*|]+/g,' ').replace(/\s+/g,' ').replace(/^[\s\-–,.·]+|[\s\-–,.·]+$/g,'');
+  return s.length > 1 ? s[0].toUpperCase()+s.slice(1) : keep ? String(name||'').trim() : plainName(name, true);
+}
+const FORM = /^(scheiben|geschnitten|gschnitten|st[üu]ck|natur|frisch|frische|frischer|fein|feine|feiner|feinster?|extra|classic|klassisch|original|traditionell|packung|pkg|bund|netz|sackerl|beutel|dose|glas|flasche|becher|tasse|tetra|aus|vom|von|mit|und|der|die|das|den|in|im|f[üu]r|[öo]sterreich|[öo]sterreichische[rs]?|haltbar|gro[sß]e?|kleine?|mini|xxl|xl|aktion|premium|qualit[äa]t)$/;
+const coreWords = memo(name => [...new Set(plainName(name).toLowerCase().split(/[^a-zäöüßæåéè]+/).filter(w => w.length > 1 && !FORM.test(w)).map(singular))].sort());
+/* Gleicher Schlüssel = dasselbe Lebensmittel, nur andere Marke oder Packung. Leer = nichts Verlässliches. */
+function sameKey(name, cat){
+  if(!cat || OWN_CATS.has(cat)) return ''; const k = kindGuess(name, cat), v = varietyOf(name).join('+');
+  if(k && k.same) return cat+'|'+k.name+'|'+v; const w = coreWords(name); return w.length ? cat+'|'+w.join(' ')+'|'+v : '';
+}
+const kindOf = p => kindGuess(p.name, catOf(p));
+const prodKey = p => sameKey(p.name, catOf(p));
+/* „Käse“ oder „Nudeln“ als Produkt nimmt alles aus seiner Sorte auf */
+const isGeneric = (p, k) => { if(!k) return false; const w = coreWords(p.name), l = coreWords(k.name); return w.length > 0 && w.every(x => l.includes(x)) && !varietyOf(p.name).length; };
+/* Ist mit diesem Namen dasselbe Lebensmittel gemeint wie mit dem Produkt? */
+function sameFood(name, cat, p){
+  const c = catOf(p); if(c!==cat || OWN_CATS.has(cat) || varietyOf(name, true).join()!==varietyOf(p.name, true).join()) return false;
+  const key = sameKey(name, cat); if(key && key===prodKey(p)) return true; const k = kindGuess(name, cat), pk = kindOf(p); return !!k && !!pk && k.name===pk.name && isGeneric(p, pk);
+}
+const stockOf = p => D.stock[p.id]?.amount||0;
+const twin = (name, cat) => D.products.filter(p => sameFood(name, cat, p)).sort((a,b) => (stockOf(b) > 0)-(stockOf(a) > 0) || a.name.length-b.name.length)[0] || null;
+/* Was könnte gemeint sein? Gleiche Sorte zuerst, dann ähnlicher Name, dann dieselbe Kategorie */
+function similar(name, cat){
+  const k = kindGuess(name, cat), iw = bonWords(name), diet = varietyOf(name, true).join();
+  return D.products.map(p => {
+    const c = catOf(p), pk = c===cat ? kindGuess(p.name, c) : null; let s = 0;
+    if(sameFood(name, cat, p)) s = 100; else { if(k && pk && pk.name===k.name) s += 50; if(bonWords(p.name).some(w => iw.some(y => bonSame(y, w) || (w.length > 3 && y.includes(w)) || (y.length > 3 && w.includes(y))))) s += 30; if(!s && c===cat && cat!==CAT_OTHER) s = 10; }
+    if(s && varietyOf(p.name, true).join()!==diet) s -= 25; return {p, s:s > 0 ? s+(stockOf(p) > 0 ? 4 : 0) : 0};
+  }).filter(x => x.s > 0).sort((a,b) => b.s-a.s || a.p.name.localeCompare(b.p.name,'de')).map(x => x.p);
+}
+/* Name für ein neues Produkt: ohne Marke, wo sie egal ist */
+function niceName(name, cat){
+  cat = cat || catGuess(name) || CAT_OTHER; const n = String(name||'').trim(); if(!n || OWN_CATS.has(cat)) return n;
+  const k = kindGuess(n, cat); return k && k.same && !varietyOf(n).length ? k.name : plainName(n);
+}
+/* Doppelt angelegt: gleiches Lebensmittel und gleiche Einheit in Grocy */
+const apartKey = l => l.map(p => p.id).sort((a,b) => a-b).join('-');
+function dupes(){
+  const g = {}, no = LS.get('apart', []); D.products.forEach(p => { const k = prodKey(p); if(k) (g[k+'|'+p.qs+'|'+p.unit] = g[k+'|'+p.qs+'|'+p.unit] || []).push(p); });
+  return Object.values(g).filter(l => l.length > 1 && !no.includes(apartKey(l)));
+}
+const mergeName = l => { const c = catOf(l[0]), n = l.map(p => niceName(p.name, c)).sort((a,b) => a.length-b.length); return n[0]; };
+/* Rezepte kennen „Butter“, nicht „Kærgården“. Süßes, Getränke, Babynahrung und Haushalt sind nie eine Grundzutat. */
+const NOT_FOOD = new Set(['Baby & Kind','Tabak & Vape','Drogerie & Körperpflege','Haushalt & Reinigung','Apotheke & Gesundheit','Tierbedarf']);
+const STAPLES = ['milch','eier','butter','joghurt','obers','sauerrahm','mehl','zucker','salz','apfel','banane','orange','zitrone','beeren','paradeiser','karotte','ingwer'];
+function foodName(p){ const k = kindOf(p); return p.name+(k && k.rec ? ' '+k.rec : '')+(k && k.name==='Käse' && isGeneric(p, k) ? ' gouda emmentaler' : ''); }
+function ingFits(p, ing){ const c = catOf(p); if(NOT_FOOD.has(c) || ((c==='Süßes & Snacks' || c==='Getränke') && STAPLES.some(k => KW[k]===ing.kw))) return false; return kwMatch(foodName(p), ing.kw); }
+/* ---------- Bestand nach Sorten ---------- */
+/* Einträge einer Kategorie: je Sorte einer, Produkte ohne bekannte Sorte einzeln */
+function kindRows(l){
+  const m = new Map(); l.forEach(p => { const k = kindOf(p), key = k ? k.name : '#'+p.id; if(!m.has(key)) m.set(key, {name:k ? k.name : p.name, l:[]}); m.get(key).l.push(p); });
+  const order = l.length ? (KINDS[catOf(l[0])]||[]).map(k => k[0]) : [], r = n => { const i = order.indexOf(n); return i < 0 ? 99 : i; };
+  return [...m.values()].sort((a,b) => r(a.name)-r(b.name) || a.name.localeCompare(b.name,'de'));
+}
+const kindLine = l => kindRows(l).map(x => ({n:x.name, s:catSum(x.l)})).filter(x => x.s).map(x => x.n+' '+x.s).join(' · ');
+const worst = l => l.map(stockState).filter(x => x[0]).sort((a,b) => ['bad','warn','info','ok'].indexOf(a[0])-['bad','warn','info','ok'].indexOf(b[0]))[0] || ['', ''];
+function kindTile(x){
+  const i = ui.kindSets.push(x)-1, p = x.l.find(q => stockOf(q) > 0) || x.l[0], ic = sym(icon(p)), sum = catSum(x.l), [c, t] = worst(x.l), n = x.l.length+' Produkte', go = 'onclick="openKind('+i+')"';
+  if(stockView()!=='shelf') return '<button class="tile" style="--t:'+tone(p)+'" '+go+'><span class="tile-top"><span class="tile-emo" aria-hidden="true">'+ic+'</span><span class="chip '+(c||'mute')+'">'+esc(c && t ? t : n)+'</span></span><b>'+esc(x.name)+'</b><span class="tile-amt">'+esc(sum||'nichts da')+(c && t ? ' · '+n : '')+'</span></button>';
+  const packs = x.l.reduce((a, q) => a+(isNone(q) ? 0 : Math.ceil(stockOf(q)/q.size-0.001)), 0), show = Math.max(1, Math.min(packs > 4 ? 3 : 4, packs));
+  return '<button class="sitem" '+go+' aria-label="'+esc(x.name+', '+(sum||'nichts da')+', '+n)+'"><span class="semo" aria-hidden="true">'+('<i'+(packs ? '' : ' class="gone"')+'>'+ic+'</i>').repeat(show)+(packs > 4 ? '<em>×'+fmtDec(packs,0)+'</em>' : '')+'</span><span class="sname">'+esc(x.name)+'</span><span class="sstate '+(c||'')+'">'+esc(c && t ? t : sum || n)+'</span></button>';
+}
+function openKind(i){
+  const ids = ui.kindSets[i].l.map(p => p.id), name = ui.kindSets[i].name;
+  const draw = () => {
+    const l = ids.map(prod).filter(Boolean); if(!l.length) return closeSheet(); l.sort((a,b) => (stockOf(b) > 0)-(stockOf(a) > 0) || a.name.localeCompare(b.name,'de'));
+    $('sheetBody').innerHTML = '<div class="kindsum"><span aria-hidden="true">'+sym(icon(l[0]))+'</span><b>'+esc(catSum(l)||'nichts da')+'</b><small>'+l.length+(l.length===1 ? ' Produkt' : ' Produkte')+'</small></div>'+
+      '<div class="list">'+l.map(p => { const [c, t] = stockState(p); return '<button class="row rowbtn" onclick="openProd('+p.id+')">'+glyph(p.id)+'<span class="row-main"><span class="row-title" style="white-space:normal">'+esc(p.name)+'</span>'+(t ? '<span class="row-sub"><span class="chip '+(c||'mute')+'">'+esc(t)+'</span></span>' : '')+'</span><span class="row-amt">'+esc(isNone(p) ? '–' : amtText(p, stockOf(p)))+'</span></button>'; }).join('')+'</div>'+
+      (l.length > 1 ? '<button class="btn block" onclick="openMerge('+esc(JSON.stringify(l.map(p => p.id)))+')">Zu einem Produkt zusammenlegen</button><p class="hint">Nur sinnvoll, wenn dir der Unterschied egal ist.</p>' : '');
+  };
+  openSheet(name, '', {refresh:draw}); draw();
+}
+/* ---------- Doppelte zusammenlegen ---------- */
+function openDupes(){
+  const draw = () => { const g = dupes(); ui.dupes = g.map(l => l.map(p => p.id));
+    $('sheetBody').innerHTML = (g.length ? '<p class="hint" style="margin:0">Gleiches Lebensmittel, nur andere Marke oder Packung. Passt etwas nicht, zuerst dort „Getrennt lassen“ antippen, der Rest geht mit einem Tipp.</p>'+(g.length > 1 ? '<button class="btn primary block" id="mgAll" onclick="mergeAll()">Alle '+g.length+' zusammenlegen</button>' : '')+g.map((l,i) => '<section class="panel stack" style="gap:10px"><div class="mike-head">'+glyph(l[0].id)+'<div><b>'+esc(mergeName(l))+'</b><span>'+esc(catSum(l)||'nichts da')+'</span></div></div>'+l.map(p => '<div class="mrow"><span>'+esc(p.name)+'</span><b>'+esc(isNone(p) ? '–' : amtText(p, stockOf(p)))+'</b></div>').join('')+'<div class="btngrid"><button class="btn small primary" onclick="openMerge(ui.dupes['+i+'],true)">Zusammenlegen</button><button class="btn small" onclick="keepApart('+i+')">Getrennt lassen</button></div></section>').join('') : '<div class="empty"><strong>Nichts mehr doppelt</strong>Neues hängt sich ab jetzt an das, was schon da ist.</div>')+'<button class="btn block" onclick="closeSheet()">Fertig</button>'; };
+  openSheet('Doppelt angelegt', '', {refresh:draw}); draw();
+}
+/* Alles, was gerade in der Liste steht, in einem Durchgang */
+async function mergeAll(){
+  const sets = ui.dupes.map(ids => ids.map(prod).filter(Boolean)).filter(l => l.length > 1); if(merging || !sets.length) return;
+  if(!confirm(sets.length+' Lebensmittel zusammenlegen? Bestand und Verlauf bleiben, trennen lässt es sich danach nicht mehr.')) return; let n = 0;
+  document.querySelectorAll('#sheetBody button').forEach(b => { b.disabled = true; });
+  for(const l of sets){ if($('mgAll')) $('mgAll').textContent = 'Lege zusammen … '+(n+1)+' von '+sets.length; const keep = mergeKeep(l); if(!(await doMerge(keep.id, l.filter(p => p!==keep).map(p => p.id), mergeName(l)))) break; n++; }
+  if($('sheetTitle').textContent==='Doppelt angelegt') openDupes(); renderAll(); if(n===sets.length) toast(n+' Lebensmittel zusammengelegt');
+}
+function keepApart(i){ LS.set('apart', [ui.dupes[i].slice().sort((a,b) => a-b).join('-')].concat(LS.get('apart', [])).slice(0,200)); openDupes(); renderAll(); }
+/* Bleiben soll das mit dem meisten Verlauf, damit am wenigsten wandert */
+function mergeKeep(l){ const cnt = p => D.log.filter(x => x.pid===p.id).length; return l.slice().sort((a,b) => cnt(b)-cnt(a) || stockOf(b)-stockOf(a) || a.id-b.id)[0]; }
+let mg = null;
+function openMerge(ids, back){
+  const l = ids.map(prod).filter(Boolean); if(l.length < 2) return back ? openDupes() : closeSheet();
+  const first = mergeKeep(l);
+  mg = {l:l.map(p => p.id), on:l.filter(p => p.unit===first.unit && p.qs===first.qs).map(p => p.id), keep:first.id, name:mergeName(l), back:!!back};
+  openSheet('Zusammenlegen', '<label class="field"><span>Gemeinsamer Name</span><input class="input" id="mgName" autocomplete="off" oninput="mg.name=this.value"></label><div class="list" id="mgList"></div><p class="hint" id="mgHint"></p><p class="hint">Bestand, Ablaufdaten, Preise, Verlauf und alle Barcodes wandern mit. Das lässt sich nicht mehr trennen.</p><button class="btn primary block" id="mgBtn" onclick="mergeGo()"></button><button class="btn block" onclick="'+(back ? 'openDupes()' : 'closeSheet()')+'">Abbrechen</button>');
+  $('mgName').value = mg.name; drawMerge();
+}
+function drawMerge(){
+  const base = prod(mg.keep), l = mg.l.map(prod).filter(Boolean), fits = p => p.unit===base.unit && p.qs===base.qs, on = l.filter(p => mg.on.includes(p.id));
+  $('mgList').innerHTML = l.map(p => { const f = fits(p), o = mg.on.includes(p.id); return '<button class="row rowbtn" aria-pressed="'+o+'"'+(f ? '' : ' disabled')+' onclick="mergeTick('+p.id+')"><span class="glyph emo'+(o ? ' done' : '')+'" style="--t:'+tone(p)+'" aria-hidden="true">'+(o ? ICON.check : sym(icon(p)))+'</span><span class="row-main"><span class="row-title" style="white-space:normal">'+esc(p.name)+'</span>'+(f ? '' : '<span class="row-sub" style="white-space:normal">wird in einer anderen Einheit gezählt, geht nicht</span>')+'</span><span class="row-amt">'+esc(isNone(p) ? '–' : amtText(p, stockOf(p)))+'</span></button>'; }).join('');
+  const diet = new Set(on.map(p => varietyOf(p.name, true).join(', '))); $('mgHint').innerHTML = diet.size > 1 ? '<span class="chip bad">Achtung</span> Nicht alle sind '+esc([...diet].filter(Boolean).join(', '))+'. Nach dem Zusammenlegen ist das nicht mehr zu unterscheiden.' : ''; $('mgHint').hidden = diet.size < 2;
+  $('mgBtn').textContent = on.length > 1 ? on.length+' Produkte zusammenlegen'+(catSum(on) ? ' · '+catSum(on) : '') : 'Mindestens zwei auswählen'; $('mgBtn').disabled = on.length < 2;
+}
+function mergeTick(id){ mg.on = mg.on.includes(id) ? mg.on.filter(x => x!==id) : mg.on.concat(id); if(!mg.on.includes(mg.keep) && mg.on.length) mg.keep = mg.on[0]; drawMerge(); }
+async function mergeGo(){
+  const m = mg, name = String(m.name||'').trim(); if(!name){ toast('Bitte einen Namen eingeben'); return; }
+  const b = $('mgBtn'), txt = b.textContent; b.disabled = true; b.textContent = 'Lege zusammen …';
+  const done = await doMerge(m.keep, m.on.filter(x => x!==m.keep), name);
+  if(!done){ if($('mgBtn')){ $('mgBtn').disabled = false; $('mgBtn').textContent = txt; } return; }
+  m.back && dupes().length ? openDupes() : openProd(m.keep); toast('Zusammengelegt: '+name);
+}
+/* Grocy schiebt Bestand, Verlauf und Barcodes um und löscht das andere Produkt. Die Packungsgröße des anderen muss vorher weg, sonst lehnt Grocy ab;
+   sie bleibt am Barcode erhalten. Bricht es dazwischen ab, wird sie beim nächsten Abgleich wiederhergestellt (mergeFix). */
+let merging = false;
+const MOVED_RE = /\s*\[Ersetzt: ([\d, ]*)\]/, movedIds = d => { const m = MOVED_RE.exec(String(d||'')); return m ? m[1].split(',').map(Number).filter(Boolean) : []; };
+const now = (o, id) => (o.moved||{})[id] || id;
+function mergeDesc(d, op){ (op.keys||[]).forEach(k => { d = descWithAlias(d, k); }); const ids = [...new Set(movedIds(d).concat(op.from||[]))]; return (String(d||'').replace(MOVED_RE, '')+(ids.length ? ' [Ersetzt: '+ids.join(', ')+']' : '')).trim(); }
+async function mergeRepair(){
+  const m = LS.get('mergeFix', null); if(!m) return;
+  let there = true; try{ await api('/objects/products/'+m.pid); }catch(e){ if(e.grocy || e.status===404) there = false; else throw e; }
+  if(there) await setPackSize(m.pid, m.qp, m.qs, m.factor, true); LS.del('mergeFix');
+}
+async function doMerge(keep, ids, name){
+  const k = prod(keep), rest = ids.map(prod).filter(Boolean); if(merging || !k || !rest.length) return false;
+  const info = {type:'mergeInfo', pid:keep, name, min:Math.max(k.min||0, ...rest.map(p => p.min||0)), keys:[bonKey(k.name)], from:[]}, note = p => { info.keys.push(...aliasesOf(p.desc), bonKey(p.name)); info.from.push(p.id, ...movedIds(p.desc)); };
+  if(isDemo()){
+    rest.forEach(p => { const a = D.stock[keep] = D.stock[keep] || {amount:0, bbd:null, value:0, opened:0}, b = D.stock[p.id]; if(b){ a.amount += b.amount; a.value += b.value; a.opened = (a.opened||0)+(b.opened||0); if(b.bbd && (!a.bbd || b.bbd < a.bbd)) a.bbd = b.bbd; }
+      Object.keys(D.barcodes).forEach(c => { if(D.barcodes[c]===p.id){ D.barcodes[c] = keep; if(p.size!==k.size && !D.codeSize[c]) D.codeSize[c] = p.size; } }); D.log.forEach(x => { if(x.pid===p.id) x.pid = keep; }); D.shop.forEach(x => { if(x.product_id===p.id) x.product_id = keep; }); note(p); D.products = D.products.filter(x => x.id!==p.id); delete D.stock[p.id]; });
+    enqueue(info); return true;
+  }
+  merging = true; let err = null;
+  try{
+    for(let i=0; i<60 && syncing; i++) await new Promise(r => setTimeout(r, 250));
+    await syncAll(); if(!online || queue.length || syncing){ const e = new Error('Zusammenlegen geht erst, wenn alle Buchungen in Grocy sind'); e.own = true; throw e; }
+    for(const p of rest){
+      const [convs, bcs] = await Promise.all([api('/objects/quantity_unit_conversions'), api('/objects/product_barcodes')]), size = +(p.size/(p.f||1)).toFixed(4);
+      if(Math.abs(p.size-k.size) > 0.001) for(const b of bcs.filter(b => +b.product_id===p.id && !(+b.amount > 0))) await api('/objects/product_barcodes/'+b.id, 'PUT', {amount:size, qu_id:p.qs});
+      if(p.qp!==p.qs) LS.set('mergeFix', {pid:p.id, qp:p.qp, qs:p.qs, factor:size});
+      try{
+        for(const c of convs.filter(c => +c.product_id===p.id)) try{ await api('/objects/quantity_unit_conversions/'+c.id, 'DELETE'); }catch(e){ if(!e.grocy) throw e; }      // die Gegenrichtung löscht Grocy selbst mit
+        await api('/stock/products/'+keep+'/merge/'+p.id, 'POST', {});
+      }catch(e){
+        let gone = false; try{ await api('/objects/products/'+p.id); }catch(x){ if(x.grocy || x.status===404) gone = true; else throw e; }      // nur die Antwort ging verloren
+        if(!gone){ await mergeRepair(); throw e; }
+      }
+      LS.del('mergeFix'); note(p);
+    }
+  }catch(e){ err = e; }
+  if(info.from.length){
+    enqueue(info, true);
+    try{ const l = (await api('/objects/shopping_list')).filter(i => +i.product_id===keep && +i.done!==1); if(l.length > 1){ await api('/objects/shopping_list/'+l[0].id, 'PUT', {amount:l.reduce((a, i) => a+(+i.amount||0), 0)}); for(const i of l.slice(1)) await api('/objects/shopping_list/'+i.id, 'DELETE'); } }catch(e){}
+  }
+  merging = false; for(let i=0; i<60 && syncing; i++) await new Promise(r => setTimeout(r, 250)); await syncAll();
+  if(err) toast(err.own ? err.message : err.config || err.status===undefined ? 'Zusammenlegen geht nur mit Verbindung zu Grocy' : 'Grocy: '+err.message); return !err;
+}
+/* ---------- Unbekannter Barcode: gehört er zu etwas, das es schon gibt? ---------- */
+const codeSize = (code, p) => (code && (D.codeSize||{})[code]) || p.size;
+const sizeFits = (p, u) => u===p.unit || (u!=='Stk' && p.unit!=='Stk');
+async function linkCode(code, pid, size){
+  const p = prod(pid); if(!p) return false; if(NOCODE.test(code)) return true; const own = size > 0 && Math.abs(size-p.size) > 0.001 ? size : 0;
+  if(!isDemo()) try{ await api('/objects/product_barcodes', 'POST', Object.assign({product_id:pid, barcode:code}, own ? {amount:+(own/(p.f||1)).toFixed(4), qu_id:p.qs} : {})); }
+    catch(e){ if(/unique/i.test(e.message||'')){ toast('Den Barcode gibt es schon'); syncAll(); } else toast(e.config || e.status===undefined ? 'Zuordnen geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return false; }
+  D.barcodes[code] = pid; if(own) (D.codeSize = D.codeSize||{})[code] = own; saveLocal(); return true;
+}
+async function unlinkCode(pid, code){
+  if(!confirm('Barcode '+code+' von „'+pname(pid)+'“ lösen? Beim nächsten Scan frage ich neu.')) return;
+  if(!isDemo()) try{ const b = (await api('/objects/product_barcodes')).find(b => +b.product_id===pid && String(b.barcode)===code); if(b) await api('/objects/product_barcodes/'+b.id, 'DELETE'); }
+    catch(e){ toast(e.config || e.status===undefined ? 'Ändern geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return; }
+  delete D.barcodes[code]; if(D.codeSize) delete D.codeSize[code]; saveLocal(); renderAll(); toast('Barcode gelöst');
+}
+/* Was weiß das Internet über den Barcode? */
+async function codeInfo(code){
+  let p = null; try{ p = await offFetch(code); }catch(e){}
+  if(p) return {name:(p.product_name_de || p.product_name || p.generic_name_de || '').trim(), brand:String(p.brands||'').split(',')[0].trim(), qty:String(p.quantity||'').trim(), q:parseOffQty(p), img:p.image_front_small_url || p.image_front_thumb_url || ''};
+  if(!isDemo()) try{ const r = await api('/stock/barcodes/external-lookup/'+encodeURIComponent(code)); if(r && r.name) return {name:r.name, brand:'', qty:'', q:null, img:''}; }catch(e){}
+  return null;
+}
+let mt = null, mtBusy = false;
+function openMatch(code, ctx){
+  ctx = ctx || {}; if(!D.products.length && scanMode!=='consume') return matchNew(code, ctx);
+  const plain = NOCODE.test(code); mt = {code, ctx, name:ctx.name||'', raw:'', typed:!!ctx.name, size:'', all:false};
+  openSheet('Was ist das?', (plain ? '' : '<div id="mtInfo" class="panel" style="display:flex;gap:12px;align-items:center;padding:12px"><span class="hint" style="margin:0">Neuer Barcode '+esc(code)+'. Ich schaue nach …</span></div>')+
+    '<label class="field"><span>Name</span><input class="input" id="mtName" placeholder="z. B. Milch" autocomplete="off" oninput="mt.name=this.value;mt.typed=true;drawMatch()"></label><div id="mtBox" class="stack"></div>'+
+    (plain ? '' : '<label class="field"><span>Inhalt dieser Packung</span><input class="input" id="mtSize" autocomplete="off" placeholder="wie gewohnt, sonst z. B. 500 g" oninput="mt.size=this.value"></label>')+
+    (scanMode==='consume' && !ctx.bon && !ctx.take ? '<button class="btn block" onclick="openScan()">Nächstes scannen</button>' : '<button class="btn block" onclick="matchNew(mt.code,mt.ctx)">Nein, neues Produkt anlegen</button>'));
+  $('mtName').value = mt.name; drawMatch(); if(plain) return;
+  const me = mt, say = h => { if(mt===me && $('mtInfo')) $('mtInfo').innerHTML = h; };
+  if(cfg.off===false){ say('<span class="hint" style="margin:0">Barcode '+esc(code)+' ist neu. Tipp den Namen ein, dann suche ich das Passende.</span>'); return; }
+  codeInfo(code).then(i => {
+    if(mt!==me || !$('mtName')) return; if(!i || !i.name){ say('<span class="hint" style="margin:0">Barcode '+esc(code)+' steht in keiner Datenbank. Tipp den Namen ein, dann suche ich das Passende.</span>'); return; }
+    me.raw = i.name; if(!me.typed){ me.name = i.name; $('mtName').value = i.name; } if(i.q && !me.size){ me.size = fmtBase(i.q.size, i.q.unit, i.q.unit==='Stk' ? 'Stück' : ''); $('mtSize').value = me.size; }
+    say((/^https:\/\//.test(i.img) ? '<img src="'+esc(i.img)+'" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:#fff;flex:none">' : '')+'<div style="min-width:0"><b style="display:block">'+esc(i.name)+'</b><span class="hint" style="margin:0">'+esc([i.brand, i.qty].filter(Boolean).join(' · ')||'–')+'</span></div>'); drawMatch();
+  });
+}
+function drawMatch(){
+  const box = $('mtBox'); if(!box) return; const n = mt.name.trim(), cat = n ? catFrom(n, mt.ctx.g) : CAT_OTHER, q = n.toLowerCase();
+  const best = n ? D.products.find(p => p.name.toLowerCase()===q) || twin(n, cat) || (m => m && prod(m.pid))(bonMatch({n, g:mt.ctx.g})) : null;
+  const l = (n ? similar(n, cat) : []).filter(p => p!==best), rest = D.products.filter(p => p!==best && !l.includes(p) && q.length > 1 && p.name.toLowerCase().includes(q)), show = l.concat(rest).slice(0, mt.all ? 60 : 6);
+  box.innerHTML = (best ? '<section class="panel stack matchyes"><div class="mike-head">'+glyph(best.id)+'<div><b>Gehört das zu „'+esc(best.name)+'“?</b><span>Daheim: '+esc(isNone(best) ? 'wird nicht gezählt' : qty(best.id, stockOf(best)))+'</span></div></div><button class="btn primary block" onclick="matchTake('+best.id+')">Ja, ist '+esc(best.name)+'</button></section>' : '')+
+    (show.length ? '<div class="group-head" style="margin:0 4px">'+(best ? 'Oder eines davon' : 'Gehört es zu einem davon?')+'</div><div class="pgrid">'+show.map(p => '<button class="ptile" style="--t:'+tone(p)+'" onclick="matchTake('+p.id+')"><span aria-hidden="true">'+sym(icon(p))+'</span><b>'+esc(p.name)+'</b></button>').join('')+'</div>'+(l.length+rest.length > show.length ? '<button class="linkbtn" onclick="mt.all=true;drawMatch()">Mehr anzeigen</button>' : '') : n && !best ? '<p class="hint" style="margin:0">Nichts Ähnliches im Vorrat.</p>' : '');
+}
+async function matchTake(pid){
+  if(mtBusy) return; const m = mt, p = prod(pid); if(!p) return; const q = m.size.trim() ? parseOffQty({quantity:m.size}) : null, size = q && sizeFits(p, q.unit) ? q.size : 0;
+  if(m.size.trim() && !q){ toast('Inhalt nicht verstanden, z. B. 500 g oder 1,5 l'); return; }
+  mtBusy = true; const done = await linkCode(m.code, pid, size); mtBusy = false; if(!done) return;
+  if(m.ctx.bon) return bonAssign(m.ctx.bon, m.ctx.i, pid); if(m.ctx.take || (D.unknown||[]).some(u => u.code===m.code)){ takeN = m.ctx.take||1; return takeBook(pid, m.code); }
+  bookSheet(pid, NOCODE.test(m.code) ? null : m.code, scanMode);
+}
+/* Neu anlegen: der Name kommt ohne Marke, wo sie egal ist */
+function matchNew(code, ctx){
+  const m = mt && mt.code===code ? mt : null, name = m ? m.name.trim() : ctx.name||'', size = m ? m.size.trim() : ''; if(ctx.bon) bonNew(ctx.bon, ctx.i, code); else showNew(code); if(ctx.take) takeN = ctx.take;
+  if(name){ $('newName').value = m && m.typed && !ctx.bon && name!==ctx.name ? name : niceName(name, catFrom(name, ctx.g)); }
+  const q = size ? parseOffQty({quantity:size}) : null; if(q){ const big = q.unit!=='Stk' && q.size >= 1000; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; }
+  drawNewMode();
+}
 const catRank = n => { const i = CATS.findIndex(c => c[0]===n); return i < 0 ? CATS.length-1.5 : i; };
 const catEmo = n => (catInfo(n) || [0, hit(EMO_GRP, String(n).toLowerCase()) || '🏷️'])[1];
 const catNames = () => [...new Set(CATS.map(c => c[0]).concat(Object.values(D.groups).map(catNorm).filter(Boolean)))].sort((a,b) => catRank(a)-catRank(b));
@@ -1582,21 +1847,25 @@ function updStock(){
   const shelf = stockView()==='shelf';
   $('viewSeg').innerHTML = [['grid','Kacheln','<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'],['shelf','Regal','<path d="M4 3v18M20 3v18M4 10h16M4 18h16M8 10V6h3v4M14 18v-4h3v4"/>']].map(([k,l,d])=>'<button aria-label="'+l+'" aria-pressed="'+((k==='shelf')===shelf)+'" onclick="setView(\''+k+'\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg></button>').join('');
   const q = ui.q.trim().toLowerCase();
-  let list = D.products.filter(p => q ? p.name.toLowerCase().includes(q) : (test[ui.filter]||test.all)(p) || (shelf && ui.filter==='all' && !isNone(p) && p.min > 0 && !has(p)));   // im Regal bleiben leere Plätze sichtbar
+  ui.kindSets = []; let list = D.products.filter(p => q ? p.name.toLowerCase().includes(q) || (k => !!k && k.name.toLowerCase().includes(q))(kindOf(p)) : (test[ui.filter]||test.all)(p) || (shelf && ui.filter==='all' && !isNone(p) && p.min > 0 && !has(p)));   // im Regal bleiben leere Plätze sichtbar
   const bbdN = p => daysUntil(D.stock[p.id]?.bbd) ?? 9999;
   if(ui.sort==='bbd') list.sort((a,b)=>bbdN(a)-bbdN(b));
   const box = $('stockList');
   if(!list.length){ box.innerHTML = '<div class="list"><div class="empty">'+mikeSVG('wave','empty-mk bob')+'<strong>'+(D.products.length ? 'Nichts gefunden' : 'Noch keine Produkte')+'</strong><span>'+(D.products.length ? 'Anderen Filter probieren.' : (cfg.key || isDemo() ? 'Mit „Einkauf“ oder dem Scan-Knopf geht es los.' : 'Zuerst in den Einstellungen Grocy verbinden.'))+'</span></div></div>'; return; }
   const wrap = l => shelf ? '<div class="shelf">'+l.map(shelfItem).join('')+'<span class="sitem"><span class="semo"></span></span>'.repeat((3-l.length%3)%3)+'</div>' : '<div class="tiles">'+l.map(stockTile).join('')+'</div>';
+  const wrapK = l => shelf ? '<div class="shelf">'+l.map(x => x.l.length > 1 ? kindTile(x) : shelfItem(x.l[0])).join('')+'<span class="sitem"><span class="semo"></span></span>'.repeat((3-l.length%3)%3)+'</div>' : '<div class="tiles">'+l.map(x => x.l.length > 1 ? kindTile(x) : stockTile(x.l[0])).join('')+'</div>';
+  const dup = ui.filter==='all' && !q ? dupes() : [];
+  const dupBox = dup.length ? '<div class="mike-card">'+mikeSVG('thinking','mini')+'<div class="mike-body"><p class="mike-text">'+(dup.length===1 ? '„'+esc(mergeName(dup[0]))+'“ gibt' : dup.length+' Lebensmittel gibt')+' es doppelt, nur von anderer Marke.</p><div class="mike-acts"><button class="btn small primary" onclick="openDupes()">Ansehen</button></div></div></div>' : '';
   if(ui.sort==='cat'){
     const g = {}; list.forEach(p => { const n = catOf(p); (g[n] = g[n] || []).push(p); });
     const names = Object.keys(g).sort((a,b)=>catRank(a)-catRank(b) || a.localeCompare(b,'de')), force = !!q || ui.filter!=='all' || names.length < 2, opened = LS.get('catOpen', []), isOpen = n => force || opened.includes(n), allOpen = names.every(isOpen);
     ui.catKeys = names;
-    box.innerHTML = (force ? '' : '<button class="linkbtn cat-all" onclick="toggleCats('+!allOpen+')">'+(allOpen ? 'Alle zuklappen' : 'Alle aufklappen')+'</button>')+names.map((n,i) => {
+    const byKind = !q && (ui.filter==='all' || /^cat/.test(ui.filter));
+    box.innerHTML = dupBox+(force ? '' : '<button class="linkbtn cat-all" onclick="toggleCats('+!allOpen+')">'+(allOpen ? 'Alle zuklappen' : 'Alle aufklappen')+'</button>')+names.map((n,i) => {
       const l = g[n], on = isOpen(n), late = l.filter(p => expS.has(p.id)).length, soon = l.filter(p => dueS.has(p.id)).length, sum = catSum(l), had = l.filter(has);
       return '<section class="cat'+(on ? ' on' : '')+'" style="--t:'+toneOf(n)+'"><button class="cat-head" aria-expanded="'+on+'"'+(force ? ' disabled' : ' onclick="toggleCat('+i+')"')+'><span class="glyph emo" aria-hidden="true">'+sym(catEmo(n))+'</span><span class="cat-main"><b>'+esc(n)+'</b>'+
-        '<small>'+(on ? l.length+(l.length===1 ? ' Produkt' : ' Produkte') : esc(had.slice(0,4).map(p => p.name).join(', ')+(had.length > 4 ? ' …' : '')) || 'nichts da')+'</small></span><span class="cat-num"><b>'+esc(sum || '–')+'</b>'+(late ? '<span class="chip bad">'+late+' abgelaufen</span>' : soon ? '<span class="chip warn">'+soon+' bald fällig</span>' : '')+'</span>'+(force ? '' : '<svg class="cat-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>')+'</button>'+
-        (on ? (n===CAT_OTHER ? '<p class="hint" style="margin:0 4px">Nicht erkannt. Antippen und oben die Kategorie wählen.</p>' : '')+wrap(l) : '')+'</section>'; }).join('');
+        '<small>'+(on ? l.length+(l.length===1 ? ' Produkt' : ' Produkte') : esc(kindLine(had)) || 'nichts da')+'</small></span><span class="cat-num"><b>'+esc(sum || '–')+'</b>'+(late ? '<span class="chip bad">'+late+' abgelaufen</span>' : soon ? '<span class="chip warn">'+soon+' bald fällig</span>' : '')+'</span>'+(force ? '' : '<svg class="cat-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>')+'</button>'+
+        (on ? (n===CAT_OTHER ? '<p class="hint" style="margin:0 4px">Nicht erkannt. Antippen und oben die Kategorie wählen.</p>' : '')+(byKind ? wrapK(kindRows(l)) : wrap(l)) : '')+'</section>'; }).join('');
   } else if(ui.sort==='loc'){
     const g = {}; list.forEach(p => { const n = D.locations[p.location_id]||'Ohne Ort'; (g[n] = g[n] || []).push(p); });
     box.innerHTML = Object.keys(g).sort((a,b)=>locRank(a)-locRank(b) || a.localeCompare(b,'de')).map(n=>'<div class="loc-head" style="--t:'+locTone(n)+'"><span aria-hidden="true">'+sym(locIcon(n))+'</span>'+esc(n)+'<small>'+g[n].length+'</small></div>'+wrap(g[n])).join('');
@@ -1951,7 +2220,7 @@ function closeSheet(instant){
 function openProd(pid){
   const draw = () => {
     const p = prod(pid); if(!p) return closeSheet();
-    const s = D.stock[pid] || {amount:0}, n = daysUntil(s.bbd), code = Object.keys(D.barcodes).find(k=>D.barcodes[k]===pid);
+    const s = D.stock[pid] || {amount:0}, n = daysUntil(s.bbd), codes = Object.keys(D.barcodes).filter(k=>D.barcodes[k]===pid);
     const used30 = usage(pid, 30), perWeek = used30/30*7, reach = used30 ? Math.round(s.amount/(used30/30)) : null;
     const log = D.log.filter(l=>l.pid===pid && !l.undone);
     const mode = p.mode||'exact';
@@ -1984,7 +2253,6 @@ function openProd(pid){
         '<dt>Preis</dt><dd>'+esc(priceRef(pid))+'</dd>'+
         '<dt>Warenwert</dt><dd>'+(s.guess ? 'ca. ' : '')+fmtMoney2(s.value)+(s.guess ? '<small style="display:block;color:var(--muted);font-weight:400">'+esc(packsText(pid, s.guess) || qty(pid, s.guess))+' ohne eigenen Preis, mit '+esc(fmtMoney2(unitPrice(pid)*p.size))+' gerechnet</small>' : '')+'</dd>'+
         priceList(pid).map((x,k) => '<dt>'+esc(x.shop)+(k===0 && priceList(pid).length > 1 ? ' <span class="chip ok">am günstigsten</span>' : '')+'</dt><dd>'+esc(perUnit(p, x.u))+' <small style="color:var(--muted)">'+esc(fmtDate(x.t))+'</small></dd>').join('')+
-        (code ? '<dt>Barcode</dt><dd style="font-weight:400">'+esc(code)+'</dd>' : '')+
       '</dl></section>'+
       '<div class="btngrid">'+
         (mode==='pack' ? '' : '<button class="btn" onclick="prodOpen('+pid+')">Angebrochen</button>')+
@@ -1993,10 +2261,17 @@ function openProd(pid){
         '<button class="btn" onclick="prodInventory('+pid+')">Bestand korrigieren</button>'+
       '</div>'+
       '<div class="btngrid"><button class="btn" onclick="editProd('+pid+')">Bearbeiten</button><button class="btn danger" onclick="askDeleteProd('+pid+')">Produkt löschen</button></div>'+
+      '<button class="btn block" onclick="pickTwin('+pid+')">Mit anderem Produkt zusammenlegen</button>'+
+      (codes.length ? '<section class="panel stack" style="gap:8px"><div class="sect" style="margin:0">'+(codes.length===1 ? 'Barcode' : codes.length+' Barcodes')+'</div>'+codes.map(c => '<div class="mrow" style="align-items:center"><span>'+esc(c)+((D.codeSize||{})[c] ? ' · '+esc(qty(pid, D.codeSize[c])) : '')+'</span><button class="linkbtn" onclick="unlinkCode('+pid+','+jsArg(c)+')">Lösen</button></div>').join('')+'</section>' : '')+
       batchBox(pid)+
       '<div class="group-head" style="margin:4px 4px -6px">Buchungen</div><div class="list">'+(logRows(log.slice(0,6)) || '<div class="empty">Keine Buchungen.</div>')+'</div>';
   };
   openSheet(pname(pid), '', {refresh:draw}); draw();
+}
+function pickTwin(pid){
+  const p = prod(pid), all = similar(p.name, catOf(p)).concat(D.products.filter(x => x.unit===p.unit)), l = [...new Set(all)].filter(x => x.id!==pid && x.unit===p.unit && x.qs===p.qs);
+  const draw = q => { const s = l.filter(x => !q || x.name.toLowerCase().includes(q)).slice(0, q ? 30 : 12); $('twBox').innerHTML = s.length ? '<div class="pgrid">'+s.map(x => '<button class="ptile" style="--t:'+tone(x)+'" onclick="openMerge(['+pid+','+x.id+'])"><span aria-hidden="true">'+sym(icon(x))+'</span><b>'+esc(x.name)+'</b></button>').join('')+'</div>' : '<p class="hint" style="margin:0">Nichts gefunden, das in derselben Einheit gezählt wird.</p>'; };
+  openSheet('Womit zusammenlegen?', '<p class="hint" style="margin:0">„'+esc(p.name)+'“ und …</p><input class="input" id="twQ" type="search" placeholder="Name suchen …" autocomplete="off"><div id="twBox"></div><button class="btn block" onclick="openProd('+pid+')">Zurück</button>'); $('twQ').oninput = e => draw(e.target.value.trim().toLowerCase()); draw('');
 }
 function prodOpen(pid){
   const p = prod(pid), s = D.stock[pid]; if(!s || s.amount - (s.opened||0) <= 0){ toast('Nichts Ungeöffnetes da'); return; }
@@ -2021,17 +2296,18 @@ function bookSheet(pid, code, mode, opts){
     openSheet(p.name, '<p style="margin:0">'+esc(p.name)+' wird nicht gezählt, darum gibt es hier nichts zu buchen.</p><button class="btn primary block" onclick="toShop('+pid+');closeSheet()"'+(onList(pid)?' disabled':'')+'>'+(onList(pid)?'Steht auf der Einkaufsliste':'Auf die Einkaufsliste')+'</button><button class="btn block" onclick="openScan()">Nächstes scannen</button><button class="btn block" onclick="openProd('+pid+')">Zählweise ändern</button>');
     return;
   }
-  pending = {pid, code, bbd:'', price:'', spoiled:!!opts.spoiled, replace:opts.replace || null,
+  const each = p ? (isPack(p) ? p.size : codeSize(code, p)) : 1;
+  pending = {pid, code, each, bbd:'', price:'', spoiled:!!opts.spoiled, replace:opts.replace || null,
     inPacks: !canBase || !consume || isPack(p),
-    val: !canBase || !consume || isPack(p) ? 1 : (p.unit==='Stk' ? 1 : Math.min(p.size, have || p.size))};
+    val: !canBase || !consume || isPack(p) ? 1 : (p.unit==='Stk' ? 1 : Math.min(each, have || each))};
   if(opts.amount && p){ const packs = opts.amount/p.size, whole = Math.abs(packs - Math.round(packs)) < 1e-6; pending.inPacks = !canBase || whole; pending.val = pending.inPacks ? +packs.toFixed(3) : opts.amount; }
   openSheet(consume ? 'Ausbuchen' : 'Einbuchen', ''); drawBook();
 }
 function drawBook(){
   const P = pending, p = P.pid ? prod(P.pid) : null, consume = scanMode==='consume', have = P.pid ? (D.stock[P.pid]?.amount||0) : 0, canBase = p && !simplePack(p);
-  const base = p ? (P.inPacks ? P.val*p.size : P.val) : P.val;
+  const other = p && Math.abs(P.each-p.size) > 0.001, base = p ? (P.inPacks ? P.val*P.each : P.val) : P.val;
   const valTxt = !p ? fmtDec(P.val,1)+' ×' : P.inPacks ? fmtDec(P.val,1) : qty(P.pid, P.val);
-  const valSub = !p ? 'Packungen' : P.inPacks ? packName(p, P.val)+(canBase ? ' = '+qty(P.pid, base) : '') : (packsText(P.pid, P.val) || '');
+  const valSub = !p ? 'Packungen' : P.inPacks ? packName(p, P.val)+(canBase || other ? ' = '+qty(P.pid, base) : '') : (packsText(P.pid, P.val) || '');
   let chips = '';
   if(canBase && !P.inPacks){
     const opts = p.unit==='Stk' ? [1,2,3,6,10] : p.unit==='g' ? [50,100,250,500,1000] : [100,250,500,1000,1500];
@@ -2042,7 +2318,7 @@ function drawBook(){
   $('sheetBody').innerHTML =
     (P.replace ? '<p class="hint" style="margin:0">Neue Menge eintragen. Die alte Buchung wird dabei gelöscht und durch die neue ersetzt.</p>' : '')+
     '<div class="seg"'+(P.replace ? ' hidden' : '')+'><button aria-pressed="'+!consume+'" onclick="scanMode=\'add\';bookSheet('+(P.pid||'null')+','+(P.code ? jsArg(P.code) : 'null')+',\'add\')">＋ Einbuchen</button><button aria-pressed="'+consume+'" onclick="scanMode=\'consume\';bookSheet('+(P.pid||'null')+','+(P.code ? jsArg(P.code) : 'null')+',\'consume\')">− Ausbuchen</button></div>'+
-    '<div class="mike-head">'+(p ? glyph(P.pid) : '')+'<div><b>'+esc(p ? p.name : 'Barcode '+P.code)+'</b><span>'+(p ? 'Daheim: '+esc(qty(P.pid, have))+(packDef(p) ? ' · '+esc(packDef(p)) : '') : 'Offline – wird bei Verbindung gebucht')+'</span></div></div>'+
+    '<div class="mike-head">'+(p ? glyph(P.pid) : '')+'<div><b>'+esc(p ? p.name : 'Barcode '+P.code)+'</b><span>'+(p ? 'Daheim: '+esc(qty(P.pid, have))+(other ? ' · diese Packung '+esc(qty(P.pid, P.each)) : packDef(p) ? ' · '+esc(packDef(p)) : '') : 'Offline – wird bei Verbindung gebucht')+'</span></div></div>'+
     (canBase ? '<div class="seg seg-sm"><button aria-pressed="'+P.inPacks+'" onclick="setPU(true)">in '+esc(p.packPl)+'</button><button aria-pressed="'+!P.inPacks+'" onclick="setPU(false)">in '+(p.unit==='g' ? 'Gramm' : p.unit==='ml' ? 'Milliliter' : 'Stück')+'</button></div>' : '')+
     '<div class="bigstep stepper"><button aria-label="Weniger" onclick="stepAmount(-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(valTxt)+'</b><span>'+esc(valSub)+'</span></div><button aria-label="Mehr" onclick="stepAmount(1)">'+ICON.plus+'</button></div>'+
     (chips ? '<div class="qrow">'+chips+'</div>' : '')+
@@ -2054,8 +2330,8 @@ function drawBook(){
 }
 function setPU(inPacks){
   const P = pending, p = prod(P.pid); if(P.inPacks===inPacks) return;
-  const base = P.inPacks ? P.val*p.size : P.val;
-  P.inPacks = inPacks; P.val = inPacks ? Math.max(1, Math.round(base/p.size)) : base; drawBook();
+  const base = P.inPacks ? P.val*P.each : P.val;
+  P.inPacks = inPacks; P.val = inPacks ? Math.max(1, Math.round(base/P.each)) : base; drawBook();
 }
 function stepAmount(d){
   const P = pending, p = P.pid ? prod(P.pid) : null;
@@ -2069,7 +2345,7 @@ async function confirmBooking(next){
   const P = pending, p = P.pid ? prod(P.pid) : null, consume = scanMode==='consume';
   const price = parseFloat(String(P.price).replace(',','.')) || null, bbd = P.bbd || null;
   if(p){
-    const amount = P.inPacks ? P.val*p.size : P.val;
+    const amount = P.inPacks ? P.val*P.each : P.val;
     if(P.replace){
       const old = D.log.find(l=>l.id===P.replace), have0 = D.stock[P.pid]?.amount||0;
       const haveAfter = have0 - (old ? old.amount : 0);   // Bestand, wenn die alte Buchung weg ist
@@ -2080,7 +2356,7 @@ async function confirmBooking(next){
     }
     const have = D.stock[P.pid]?.amount||0;
     if(consume && amount > have + 0.001){ toast('Nur '+qty(P.pid, have)+' daheim'); return; }
-    const op = consume ? {type:'consume', pid:P.pid, amount:Math.min(amount, have), spoiled:P.spoiled} : {type:'add', pid:P.pid, amount, bbd, price};
+    const op = consume ? {type:'consume', pid:P.pid, amount:Math.min(amount, have), spoiled:P.spoiled} : {type:'add', pid:P.pid, amount, bbd, price:price && +(price*p.size/P.each).toFixed(4)};
     enqueue(op, true);
     const listed = consume && !P.spoiled && autoList(P.pid);
     if(P.replace) toast('Buchung geändert: '+qty(P.pid, amount).replace('−','')+' '+p.name);
@@ -2266,11 +2542,11 @@ async function handleCode(code){
   if(!pid && !isDemo()){
     try{ const r = await api('/stock/products/by-barcode/'+encodeURIComponent(code)); pid = +r.product.id; D.barcodes[code] = pid; saveLocal(); }
     catch(e){
-      if(e.status===400 || e.status===404){ if(scanMode==='consume'){ toast('Barcode unbekannt'); return openScan(); } return showNew(code); }
+      if(e.status===400 || e.status===404){ return openMatch(code); }
       return bookSheet(null, code, scanMode);
     }
   }
-  if(!pid){ if(scanMode==='consume'){ toast('Barcode unbekannt'); return openScan(); } return showNew(code); }
+  if(!pid) return openMatch(code);
   bookSheet(pid, code, scanMode);
 }
 
@@ -2370,17 +2646,17 @@ async function easyCode(code){
     try{ const r = await api('/stock/products/by-barcode/'+encodeURIComponent(code)); pid = +r.product.id; if(!prod(pid)) await syncAll(); if(prod(pid)) D.barcodes[code] = pid; }catch(e){}
     easyHold = false;
   }
-  if(pid && prod(pid)) easyBook(pid); else easyUnknown(code);
+  if(pid && prod(pid)) easyBook(pid, isPack(prod(pid)) ? 0 : codeSize(code, prod(pid))); else easyUnknown(code);
 }
-function easyBook(pid){
-  const p = prod(pid), have = D.stock[pid]?.amount||0;
+function easyBook(pid, size){
+  const p = prod(pid), each = size || p.size, have = D.stock[pid]?.amount||0;
   if(isNone(p)){ beep(false); return easyShow('warn', p.name, 'wird nicht gezählt', '<button class="btn" onclick="toShop('+pid+')">Auf die Einkaufsliste</button>'); }
   if(easyMode==='consume' && have <= 0){ beep(false); return easyShow('warn', p.name, 'laut App ist nichts mehr da', '<button class="btn" onclick="toShop('+pid+')">Auf die Einkaufsliste</button>'); }
-  const op = easyMode==='add' ? {type:'add', pid, amount:p.size} : {type:'consume', pid, amount:Math.min(p.size, have)};
+  const op = easyMode==='add' ? {type:'add', pid, amount:each} : {type:'consume', pid, amount:Math.min(each, have)};
   enqueue(op, true); const listed = easyMode==='consume' && autoList(pid); easyOp = {op, listed}; beep(true);
   const left = D.stock[pid]?.amount||0;
   easyShow('ok', p.name, (easyMode==='add' ? 'eingebucht' : 'ausgebucht')+' · jetzt '+(packsText(pid, left) || qty(pid, left))+(listed ? ' · steht auf der Einkaufsliste' : ''),
-    '<button class="btn" onclick="easyBook('+pid+');drawPick()">Noch eine</button><button class="btn" onclick="easyUndo()">Rückgängig</button>');
+    '<button class="btn" onclick="easyBook('+pid+','+each+');drawPick()">Noch eine</button><button class="btn" onclick="easyUndo()">Rückgängig</button>');
 }
 async function easyUndo(){ if(!easyOp) return; const {op, listed} = easyOp; easyOp = null; if($('easyRes')) $('easyRes').innerHTML = '<p class="easyhint">Moment …</p>'; await undoOpen(op, listed); if($('easyRes')) $('easyRes').innerHTML = $('pickGrid') ? '' : easyIdle(); drawPick(); }
 /* Unbekannt: merken, angelegt wird es später. Steht als Aufgabe in Grocy, damit es alle Geräte sehen. */
@@ -2428,7 +2704,7 @@ function pickNew(){
   pickQ = ''; $('pickQ').value = ''; drawPick(); easyShow('ok', name, 'gemerkt, wird später angelegt');
 }
 /* Neues Produkt ohne Barcode aus dem Scan-Fenster */
-function newNoCode(){ const n = $('manualName').value.trim(), p = D.products.find(x=>x.name.toLowerCase()===n.toLowerCase()); stopScanner(); if(p) return bookSheet(p.id, null, scanMode); showNew(noCodeKey(n || 'neu')); $('newName').value = n; drawNewMode(); }
+function newNoCode(){ const n = $('manualName').value.trim(), p = D.products.find(x=>x.name.toLowerCase()===n.toLowerCase()); stopScanner(); if(p) return bookSheet(p.id, null, scanMode); if(n && twin(n, catGuess(n) || CAT_OTHER)){ scanMode = 'add'; return openMatch(noCodeKey(n), {name:n}); } showNew(noCodeKey(n || 'neu')); $('newName').value = n; drawNewMode(); }
 /* ---------- Gemerkte Barcodes abarbeiten ---------- */
 const UNK = 'Vorrat-Barcode ';
 function unknownGroups(){
@@ -2445,7 +2721,7 @@ let takeN = 0;
 function takeUnknown(code){
   const x = unknownGroups().find(g=>g.code===code); if(!x) return; takeN = Math.max(1, x.n);
   if(D.barcodes[code]) return takeBook(D.barcodes[code], code);
-  const n = takeN; showNew(code); takeN = n; if(x.name){ $('newName').value = x.name; drawNewMode(); }
+  scanMode = 'add'; openMatch(code, {take:takeN, name:x.name}); takeN = 0;
 }
 function takeBook(pid, code){ const n = takeN; takeN = 0; dropUnknown(code); if(isNone(prod(pid))) return openProd(pid); bookSheet(pid, NOCODE.test(code) ? null : code, 'add'); if(pending){ pending.inPacks = true; pending.val = n || 1; drawBook(); } }
 
@@ -2460,7 +2736,7 @@ const bonGet = id => bonList().find(b=>b.id===id);
 const ALIAS_RE = /\s*\[Bon: ([^\]]*)\]/;
 const aliasesOf = d => { const m = ALIAS_RE.exec(String(d||'')); return m ? m[1].split(';').map(x=>x.trim()).filter(Boolean) : []; };
 const bonKey = n => String(n||'').toLowerCase().replace(/[^a-z0-9äöüß,.%]+/g,' ').trim().slice(0,50);
-function descWithAlias(d, key){ const l = aliasesOf(d); if(!key || l.includes(key)) return String(d||''); return (String(d||'').replace(ALIAS_RE,'')+' [Bon: '+l.concat(key).slice(-12).join('; ')+']').trim(); }
+function descWithAlias(d, key){ const l = aliasesOf(d); if(!key || l.includes(key)) return String(d||''); return (String(d||'').replace(ALIAS_RE,'')+' [Bon: '+l.concat(key).slice(-60).join('; ')+']').trim(); }
 /* Geschäfte: „Lidl“, „LIDL “ und „lidl“ sind dasselbe */
 const shopKey = n => String(n||'').toLowerCase().replace(/[^a-z0-9äöüß]/g,'');
 const shopFind = n => Object.values(D.shops||{}).find(x => shopKey(x)===shopKey(n));
@@ -2478,19 +2754,20 @@ function cheapLine(pid){
   return '<span class="row-sub" style="white-space:normal;color:var(--ok)">💶 '+esc(l[0].shop)+' '+esc(perUnit(p, l[0].u))+' · '+Math.round((1-l[0].u/l[1].u)*100)+' % unter '+esc(l[1].shop)+(old ? ' (Preis vom '+esc(fmtDate(l[0].t))+')' : '')+'</span>';
 }
 /* Welches Produkt ist gemeint? Gemerktes gilt sicher, Ähnliches ist nur ein Vorschlag. */
-const BON_NOISE = /^(bio|spar|sbudget|budget|clever|billa|hofer|lidl|penny|dm|natur|pur|natürlich|free|from|original|frisch|frische|xxl|pkg|packung|stk|stück|kg|er|ca|die|der|das|mit|und|in|statt|abverkauf|aktion|österreich|aus)$/;
+const BON_NOISE = /^(bio|spar|sbudget|budget|clever|billa|hofer|lidl|penny|dm|natur|pur|natürlich|free|from|original|frisch|frische|xxl|pkg|packung|stk|stück|kg|er|ca|die|der|das|mit|und|in|statt|abverkauf|aktion|österreich|aus|scheiben|geschnitten|gschnitten|haltbar|haltbare|haltbares|premium|classic|klassisch|feine|feiner|feines|stück|becher|dose|glas|flasche)$/;
 const bonWords = n => String(n||'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/s-budget/g,' ').replace(/\d+([.,]\d+)? ?(kg|g|ml|cl|l|er|x|%|stk|stück)?\b/g,' ').split(/[^a-zäöüß]+/).filter(w => w.length > 2 && !BON_NOISE.test(w));
 const bonSame = (a, b) => a===b || singular(a)===singular(b) || !/^erd(ä|a)pf/.test(a+' '+b) && !/ erd(ä|a)pf/.test(a+' '+b) && (l => Math.abs(a.length-b.length) <= 3 && l >= 5 && (a.startsWith(b) || b.startsWith(a)) || l >= 4 && (a.endsWith(b) || b.endsWith(a)))(Math.min(a.length,b.length));   // im Deutschen zählt das Wortende: Weizenmehl ist Mehl, Butterkeks ist nicht Butter
 function bonMatch(item){
   const keys = [bonKey(item.raw), bonKey(item.n)].filter(Boolean);
   const sure = D.products.find(p => aliasesOf(p.desc).some(a => keys.includes(a))) || D.products.find(p => bonKey(p.name)===keys[keys.length-1]); if(sure) return {pid:sure.id, sure:true};
+  const cat = catFrom(item.n, item.g), tw = twin(item.n, cat), diet = varietyOf(item.n, true).join(); if(tw) return {pid:tw.id, sure:false};
   const iw = bonWords(item.n), len = a => a.reduce((t,w)=>t+w.length,0); if(!iw.length) return null; let best = null;
-  D.products.forEach(p => { const pw = bonWords(p.name); if(!pw.length) return; const a = len(pw.filter(w => iw.some(x=>bonSame(x,w))))/len(pw), b = len(iw.filter(w => pw.some(x=>bonSame(x,w))))/len(iw), sc = a*0.6 + b*0.4; if(a >= 0.5 && b >= 0.5 && (!best || sc > best.sc)) best = {pid:p.id, sc}; });
+  D.products.forEach(p => { const pw = bonWords(p.name); if(!pw.length || varietyOf(p.name, true).join()!==diet) return; const a = len(pw.filter(w => iw.some(x=>bonSame(x,w))))/len(pw), b = len(iw.filter(w => pw.some(x=>bonSame(x,w))))/len(iw), sc = a*0.6 + b*0.4; if(a >= 0.5 && b >= 0.5 && (!best || sc > best.sc)) best = {pid:p.id, sc}; });
   return best ? {pid:best.pid, sure:false} : null;
 }
 /* Stückzahl oder Gewicht vom Beleg in die Einheit des Produkts bringen. Mehrfachpackungen zählen einzeln: „6×1,5 l“ sind 6 Flaschen. */
 function bonAmount(item, p){
-  const known = LS.get('bonCount', {})[bonKey(item.raw||item.n)], q0 = +item.q || 1; if(known && known.pid===p.id) return known.per*Math.max(1, Math.round(q0));     // einmal selbst richtiggestellt, gilt beim nächsten Mal
+  const known = LS.get('bonCount', {})[bonKey(item.raw||item.n)], q0 = +item.q || 1; if(known && now(D, known.pid)===p.id) return known.per*Math.max(1, Math.round(q0));     // einmal selbst richtiggestellt, gilt beim nächsten Mal
   const n = ' '+String(item.n||'').toLowerCase().replace(/,(?=\d)/g,'.')+' ', same = (a, b) => Math.abs(a-b) <= b*0.05, base = (v, u) => u==='kg' || u==='l' ? v*1000 : u==='cl' ? v*10 : v;
   if(p.unit==='g' && !isPack(p)){ const w = /[ (](\d{1,2}\.\d{3}) ?kg/.exec(n); if(w && +w[1] > 0) return Math.round(+w[1]*1000); }
   if(Math.abs(q0 - Math.round(q0)) > 0.001) return p.unit==='g' || p.unit==='ml' ? Math.round(q0*1000) : p.size;                                    // 0,532 kg an der Kassa gewogen
@@ -2507,7 +2784,7 @@ function bonAmount(item, p){
   return isPack(p) || same(each, p.size) ? units*p.size : units*each;
 }
 function bonPrepare(b){
-  b.items.forEach(x => { if(x.done || x.skip) return; if(x.pid && prod(x.pid)) return; x.pid = null; x.ok = false; if((LS.get('bonSkip', [])).includes(bonKey(x.n))){ x.skip = true; return; } const m = bonMatch(x); if(m){ x.pid = m.pid; x.ok = m.sure; x.amt = bonAmount(x, prod(m.pid)); } });
+  b.items.forEach(x => { if(x.done || x.skip) return; if(x.pid) x.pid = now(D, x.pid); if(x.pid && prod(x.pid)) return; x.pid = null; x.ok = false; if((LS.get('bonSkip', [])).includes(bonKey(x.n))){ x.skip = true; return; } const m = bonMatch(x); if(m){ x.pid = m.pid; x.ok = m.sure; x.amt = bonAmount(x, prod(m.pid)); } });
   return b;
 }
 const bonPrice = x => fmtMoney2(x.t/100);
@@ -2528,7 +2805,7 @@ function openBon(id){
     const sec = (t, arr) => arr.length ? '<div class="group-head">'+t+'</div><div class="list">'+arr.map(row).join('')+'</div>' : '';
     $('sheetTitle').textContent = 'Beleg'+(b.shop ? ' von '+b.shop : '');
     $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+esc(fmtDate(b.date))+' · '+open.length+' Artikel offen'+(l.length > 1 ? ' · noch '+(l.length-1)+' weitere'+(l.length===2 ? 'r Beleg' : ' Belege') : '')+'</p>'+
-      sec('Erkannt', ready)+sec('Meinst du das? Symbol antippen für Ja', open.filter(x=>x.pid && !x.ok))+sec('Noch zuordnen', open.filter(x=>!x.pid))+
+      sec('Erkannt', ready)+sec('Meinst du das? Symbol antippen für Ja', open.filter(x=>x.pid && !x.ok))+(open.filter(x=>x.pid && !x.ok).length > 2 ? '<button class="btn small block" onclick="bonYesAll('+a+')">Alle '+open.filter(x=>x.pid && !x.ok).length+' stimmen</button>' : '')+sec('Noch zuordnen', open.filter(x=>!x.pid))+
       (ready.length ? '<button class="btn primary block" onclick="bonBook('+a+')">'+ready.length+' Artikel einbuchen</button>' : '')+
       '<button class="btn block" onclick="bonDrop('+a+')">Rest nicht in den Vorrat</button><p class="hint" style="text-align:center">Ablaufdatum: Artikel antippen oder später unter „Im Bestand“ eintragen.</p>';
   };
@@ -2543,6 +2820,7 @@ function bonAssign(id, i, pid){
   const key = bonKey(x.raw || x.n); if(key && !aliasesOf(p.desc).includes(key) && bonKey(p.name)!==key) enqueue({type:'bonAlias', pid, key}, true);
   openBon(id); renderAll();
 }
+function bonYesAll(id){ const b = bonGet(id); if(!b) return; bonOpen(b).filter(x => x.pid && !x.ok && prod(x.pid)).forEach(x => { const p = prod(x.pid), key = bonKey(x.raw || x.n); x.ok = true; if(!x.amt) x.amt = bonAmount(x, p); if(key && !aliasesOf(p.desc).includes(key) && bonKey(p.name)!==key) enqueue({type:'bonAlias', pid:p.id, key}, true); }); bonSave(b); openBon(id); renderAll(); }
 let bonQ = '';
 function bonItem(id, i){
   const x = bonGet(id)?.items[i]; if(!x) return openBon(id); const a = jsArg(id)+','+i; bonQ = '';
@@ -2556,8 +2834,8 @@ function bonItem(id, i){
   bonDraw(id, i);
 }
 function bonDraw(id, i){
-  const box = $('bonPick'), x = bonGet(id)?.items[i]; if(!box || !x) return; const q = bonQ.trim().toLowerCase(), iw = bonWords(x.n);
-  const l = (q ? D.products.filter(p => p.name.toLowerCase().includes(q)) : D.products.filter(p => p.id===x.pid || bonWords(p.name).some(w => iw.some(y => bonSame(y, w) || (w.length > 3 && y.includes(w)) || (y.length > 3 && w.includes(y)))))).filter(p => !(x.ok && p.id===x.pid)).slice(0, 9);
+  const box = $('bonPick'), x = bonGet(id)?.items[i]; if(!box || !x) return; const q = bonQ.trim().toLowerCase();
+  const l = (q ? D.products.filter(p => p.name.toLowerCase().includes(q)) : [prod(x.pid)].filter(Boolean).concat(similar(x.n, catFrom(x.n, x.g)).filter(p => p.id!==x.pid))).filter(p => !(x.ok && p.id===x.pid)).slice(0, 9);
   box.innerHTML = l.length ? '<div class="pgrid">'+l.map(p => '<button class="ptile" style="--t:'+tone(p)+'" onclick="bonAssign('+jsArg(id)+','+i+','+p.id+')"><span aria-hidden="true">'+sym(icon(p))+'</span><b>'+esc(p.name)+'</b></button>').join('')+'</div>' : '<p class="hint" style="margin:0">'+(q ? 'Nichts gefunden.' : 'Nichts Ähnliches im Vorrat. Such nach dem Namen, scann den Barcode oder leg es neu an.')+'</p>';
 }
 const bonPk = x => [packsText(x.pid, x.amt), bonEachTxt(x)].filter(Boolean).join(' · ');
@@ -2570,7 +2848,7 @@ function bonDrop(id){
 }
 function bonNew(id, i, code){
   const x = bonGet(id)?.items[i]; if(!x) return; showNew(code || noCodeKey(x.n), {bon:id, i}); { const c = catFrom(x.n, x.g); if(c!==CAT_OTHER && c!==catGuess(x.n)) $('newGroup').value = c; }
-  $('newName').value = x.n.replace(/\s*\(\d+ ?x\)/i,'').trim(); const q = parseOffQty({quantity:x.n}); if(q){ const big = q.size >= 1000 && q.unit!=='Stk'; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; } drawNewMode();
+  $('newName').value = niceName(x.n.replace(/\s*\(\d+ ?x\)/i,''), catFrom(x.n, x.g)); const q = parseOffQty({quantity:x.n}); if(q){ const big = q.size >= 1000 && q.unit!=='Stk'; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; } drawNewMode();
 }
 async function bonScan(id, i){
   openSheet('Barcode scannen', '<div class="scanwrap" id="scanwrap"><div id="reader"></div><div class="scanframe"></div></div><p class="hint" id="scanHint"></p><div class="field"><span>Oder Nummer eintippen</span><div style="display:flex;gap:8px"><input class="input" id="manualCode" inputmode="numeric" placeholder="EAN-Nummer"><button class="btn" onclick="bonCode('+jsArg(id)+','+i+',$(\'manualCode\').value.trim())">OK</button></div></div><button class="btn block" onclick="bonItem('+jsArg(id)+','+i+')">Zurück</button>', {onClose:stopScanner});
@@ -2579,7 +2857,7 @@ async function bonScan(id, i){
 async function bonCode(id, i, code){
   if(!code) return; await stopScanner(); let pid = D.barcodes[code];
   if(!pid && !isDemo()){ try{ pid = +(await api('/stock/products/by-barcode/'+encodeURIComponent(code))).product.id; }catch(e){ if(!e.grocy){ toast('Neue Barcodes gehen nur mit Verbindung zu Grocy'); return bonItem(id, i); } } }
-  if(pid && prod(pid)) bonAssign(id, i, pid); else bonNew(id, i, code);
+  if(pid && prod(pid)) return bonAssign(id, i, pid); const x = bonGet(id)?.items[i]; if(x) openMatch(code, {bon:id, i, name:x.n, g:x.g});
 }
 /* Einbuchen: Menge, Preis, Geschäft und Kaufdatum. Was auf der Einkaufsliste stand, ist damit erledigt. */
 function bonBook(id){
@@ -2587,7 +2865,7 @@ function bonBook(id){
   take.forEach(x => {
     const p = prod(x.pid);
     if(!isNone(p)){ const op = {type:'add', pid:p.id, amount:x.amt, price:x.t > 0 ? +(x.t/100/(x.amt/p.size)).toFixed(4) : null, bbd:p.never ? null : x.bbd || null, shop:b.shop || null, date:b.date || null}; enqueue(op, true); ops.push(op); }
-    D.shop.filter(s => !s.done && (s.product_id===p.id || (!s.product_id && (sameItem(shopName(s), p.name) || sameItem(shopName(s), x.n))))).forEach(s => { enqueue({type:'shopDelete', id:s.id}, true); off++; });
+    D.shop.filter(s => !s.done && (s.product_id===p.id || (!s.product_id && (sameItem(shopName(s), p.name) || sameItem(shopName(s), x.n) || sameFood(shopName(s), catGuess(shopName(s)), p))))).forEach(s => { enqueue({type:'shopDelete', id:s.id}, true); off++; });
     if(x.hand){ const c = LS.get('bonCount', {}); c[bonKey(x.raw||x.n)] = {pid:p.id, per:x.amt/Math.max(1, Math.round(+x.q||1))}; LS.set('bonCount', c); }
     x.done = true;
   });
@@ -5437,18 +5715,18 @@ function needIn(p, ing, amt){
 function cookFactor(){ return (cfg.portions||4)/4; }
 let cookMemo = null;
 function cookPlans(){
-  const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit+(p.mode||'')).join(',')+'|'+JSON.stringify(LS.get('cooked', {}));
+  const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit+(p.mode||'')+(p.group_id||'')).join(',')+'|'+JSON.stringify(LS.get('cooked', {}));
   if(cookMemo && cookMemo.key===key) return cookMemo.plans;
   const fac = cookFactor(), avail = D.products.filter(p => !isNone(p) && !isPack(p) && (D.stock[p.id]?.amount||0) > 0.0001), loose = D.products.filter(p => isNone(p) || isPack(p));
-  const cooked = LS.get('cooked', {});
+  const cooked = LS.get('cooked', {}), fit = new Map(), fits = (p, ing) => { let s = fit.get(ing.kw); if(!s) fit.set(ing.kw, s = new Set(D.products.filter(x => ingFits(x, ing)))); return s.has(p); };      // jede Zutat nur einmal suchen, nicht in jedem Rezept neu
   const plans = RECIPES.map(r => {
     let need = 0, have = 0, rescue = [];
     const rows = r.ing.map(ing => {
       const amt = ing.amt*fac;
-      const cands = avail.filter(p => kwMatch(p.name, ing.kw)).sort((x,y) => (daysUntil(D.stock[x.id].bbd) ?? 999) - (daysUntil(D.stock[y.id].bbd) ?? 999));
-      const known = cands.length ? null : D.products.find(p => kwMatch(p.name, ing.kw));
+      const cands = avail.filter(p => fits(p, ing)).sort((x,y) => (daysUntil(D.stock[x.id].bbd) ?? 999) - (daysUntil(D.stock[y.id].bbd) ?? 999));
+      const known = cands.length ? null : D.products.find(p => fits(p, ing));
       const row = {ing, amt, cands, take:[], status:'miss', known};
-      const free = cands.length ? null : loose.find(p => kwMatch(p.name, ing.kw));
+      const free = cands.length ? null : loose.find(p => fits(p, ing));
       if(free && !ing.basic){ row.status = 'free'; row.free = free; return row; }
       if(ing.basic){ row.status = cands.length ? 'basic' : 'basicmiss'; return row; }
       if(cands.length){
@@ -5725,7 +6003,7 @@ async function lookupName(manual){
   const name = (p.product_name_de || p.product_name || p.generic_name_de || '').trim();
   const brand = String(p.brands||'').split(',')[0].trim();
   const q = parseOffQty(p);
-  if(name && (manual || !$('newName').value.trim())) $('newName').value = name;
+  if(name && (manual || !$('newName').value.trim())) $('newName').value = niceName(name);
   if(q){
     let sel = q.unit, v = q.size;
     if(q.unit==='g' && v >= 1000){ sel = 'kg'; v = v/1000; }
@@ -5845,7 +6123,7 @@ async function wipeEntries(){
   const del = async (table, l) => { for(const x of l){ try{ await api('/objects/'+table+'/'+x.id, 'DELETE'); }catch(e){ if(!e.grocy || e.status===401) throw e; stuck++; } } };
   try{
     say('Hole die Liste …'); const [ps, sl, shops, tasks] = await Promise.all([api('/objects/products'), api('/objects/shopping_list'), api('/objects/shopping_locations'), api('/objects/tasks')]);
-    queue = []; failed = []; synclog = []; ['bons','bonsDone','bonSkip','bonCount','cooked','recipeShop','failed','synclog'].forEach(k => { try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }); lastDate = {}; saveLocal();   // erst wenn Grocy sicher erreichbar ist
+    queue = []; failed = []; synclog = []; ['bons','bonsDone','bonSkip','bonCount','apart','mergeFix','cooked','recipeShop','failed','synclog'].forEach(k => { try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }); lastDate = {}; saveLocal();   // erst wenn Grocy sicher erreichbar ist
     for(let i=0; i<ps.length; i++){ say((i+1)+' von '+ps.length+' Produkten'); await del('products', [ps[i]]); }
     say('Noch die Listen …'); const left = new Set(((await api('/objects/shopping_list'))||[]).map(x=>+x.id)); await del('shopping_list', sl.filter(x=>left.has(+x.id))); await del('shopping_locations', shops); await del('tasks', tasks.filter(t => String(t.name||'').startsWith(UNK)));
     await loadAll(); online = true; lastSync = new Date().toISOString(); saveLocal(); closeSheet(); showTab('dash');

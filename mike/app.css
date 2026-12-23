@@ -613,7 +613,7 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 [data-design="cockpit"] .sumcard{border:1px solid var(--line);box-shadow:none}
 /* Startseite mit Mike */
 #intro{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom));
-  background:radial-gradient(120% 60% at 50% 30%,color-mix(in srgb,#C9773F 13%,transparent),transparent 65%),var(--bg);overflow:auto;overscroll-behavior:contain}
+  background:radial-gradient(120% 60% at 50% 30%,color-mix(in srgb,#8E6BB8 16%,transparent),transparent 65%),var(--bg);overflow:auto;overscroll-behavior:contain}
 @media (prefers-reduced-motion: no-preference){#intro{animation:intro-in .28s ease-out}.intro-mid>*{animation:intro-up .45s cubic-bezier(.2,.8,.2,1) both}.intro-mid>:nth-child(2){animation-delay:.04s}.intro-mid>:nth-child(3){animation-delay:.08s}.intro-mid>:nth-child(4),.intro-mid>:nth-child(5){animation-delay:.12s}}
 @keyframes intro-in{from{opacity:0}}
 @keyframes intro-up{from{opacity:0;transform:translateY(10px)}}

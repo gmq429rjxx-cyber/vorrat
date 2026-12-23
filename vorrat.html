@@ -426,21 +426,21 @@ let mikeSeq = 0;
 const mikeGearSafe = () => '';
 const GEAR_SVG = {};
 const markGoalSeen = id => { try { const l = JSON.parse(localStorage.getItem('kb-goal-seen') || '[]'); if (!l.includes(id)) { l.push(id); localStorage.setItem('kb-goal-seen', JSON.stringify(l.slice(-50))); } } catch (_) {} };
-const MK_C = {body:'#C9773F', dark:'#A95A2A', light:'#F4CDA5', mask:'#EDB384', eye:'#FFF8EF', ink:'#2A1C14', beak:'#E8A23A', lid:'#BC6A35', lidline:'#6E3818'};
+const MK_C = {body:'#8E6BB8', dark:'#6B4E94', light:'#EBE0F5', mask:'#CBB6E5', eye:'#FFF8EF', ink:'#2A1C14', beak:'#E8A23A', lid:'#7A5BA3', lidline:'#3D2A57'};
 const MK_EL = [37, 46], MK_ER = [63, 46];
 function mikeSVG(mood, cls){
   const id = 'mk' + (++mikeSeq), m = MIKE_FACE[mood] ? mood : 'neutral', f = MIKE_FACE[m], C = MK_C;
   const wingL = '<path d="M17 50 Q12 74 30 88 Q22 70 25 48 Z" fill="' + C.dark + '"/>';
   const wingR = f.wave ? '<path class="mk-wing" d="M74 62 Q90 54 95 32 L89 36 L90 27 L84 33 L83 25 Q80 42 71 50 Z" fill="' + C.dark + '"/>' : '<path d="M83 50 Q88 74 70 88 Q78 70 75 48 Z" fill="' + C.dark + '"/>';
   return '<svg class="mike ' + (cls || '') + ' mk-' + m + '" viewBox="0 0 100 100" aria-hidden="true">' +
-    '<defs><radialGradient id="' + id + 'g" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#EBA673"/><stop offset=".55" stop-color="' + C.body + '"/><stop offset="1" stop-color="#A55526"/></radialGradient>' +
+    '<defs><radialGradient id="' + id + 'g" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#B69BDA"/><stop offset=".55" stop-color="' + C.body + '"/><stop offset="1" stop-color="#523877"/></radialGradient>' +
     '<clipPath id="' + id + 'c"><circle cx="' + MK_EL[0] + '" cy="' + MK_EL[1] + '" r="12"/><circle cx="' + MK_ER[0] + '" cy="' + MK_ER[1] + '" r="12"/></clipPath></defs>' +
     '<ellipse class="mk-shadow" cx="50" cy="95" rx="22" ry="3.2"/>' +
     '<g class="mk-body">' +
     '<path d="M26 31 L20 9 L31 19 L41 23 Z" fill="' + C.dark + '"/><path d="M74 31 L80 9 L69 19 L59 23 Z" fill="' + C.dark + '"/>' +
     '<ellipse cx="50" cy="57" rx="34" ry="36" fill="url(#' + id + 'g)"/>' + wingL + wingR +
     '<ellipse cx="50" cy="73" rx="19" ry="17" fill="' + C.light + '"/>' +
-    '<path d="M41 69 l3 3 3 -3 M53 69 l3 3 3 -3 M47 77 l3 3 3 -3" fill="none" stroke="#D99B6A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M41 69 l3 3 3 -3 M53 69 l3 3 3 -3 M47 77 l3 3 3 -3" fill="none" stroke="#A78BC9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
     '<ellipse cx="42" cy="25.5" rx="8" ry="3" fill="#FFFFFF" fill-opacity=".3" transform="rotate(-12 42 25.5)"/>' +
     '<circle cx="' + MK_EL[0] + '" cy="' + MK_EL[1] + '" r="15.5" fill="' + C.mask + '"/><circle cx="' + MK_ER[0] + '" cy="' + MK_ER[1] + '" r="15.5" fill="' + C.mask + '"/>' +
     '<g class="mk-eyes">' + f.eyes(id) + '</g>' + (f.beak || MK_BEAK) +

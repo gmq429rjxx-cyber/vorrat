@@ -1,7 +1,7 @@
 // Offline-Speicher für die Vorrats-App: liefert die Seite auch ohne Netz aus.
 // Grocy-Anfragen (/api) und der Tresor-Speicher (/tresor) werden nie zwischengespeichert. Der Finanzbereich (/mike) hat seinen eigenen Speicher.
-const CACHE = 'vorrat-v47';
-const FILES = ['./', './vorrat.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png'];
+const CACHE = 'vorrat-v48';
+const FILES = ['./', './vorrat.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './symbole.webp'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -18,6 +18,8 @@ self.addEventListener('fetch', e => {
   // Erst Netz (für Updates). Antwortet der Pi nach 4 Sekunden nicht oder nur mit einem Fehler, kommt die gespeicherte App.
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
+    /* Bilder ändern sich nur mit einer neuen Version: gleich aus dem Speicher, damit ein hängender Pi den Start nicht bremst */
+    if (/\.(webp|png)$/.test(url.pathname)) { const hit = await c.match(e.request, {ignoreSearch:true}); if (hit) return hit; }
     try {
       const r = await Promise.race([fetch(e.request), new Promise((_, no) => setTimeout(() => no(new Error('zu langsam')), 4000))]);
       if (!r.ok) throw new Error('Fehler ' + r.status);

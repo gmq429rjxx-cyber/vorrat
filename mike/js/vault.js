@@ -519,7 +519,7 @@ const Vault = (() => {
     const out = [];
     for (const i of (e && e.type === 'expense' && e.items) || []) {
       if (i.k === 'discount') { const l = out[out.length - 1]; if (l && l.t + i.t >= 0) l.t += i.t; continue; }     // Rabattzeile gehört zum Artikel darüber
-      if (i.k === 'item' && i.t > 0 && i.n && !/trage?tasche|tragsackerl|einkaufstasche/i.test(i.n)) out.push({n:String(i.n), raw:String(i.raw || ''), q:+i.q || 1, t:i.t});
+      if (i.k === 'item' && i.t > 0 && i.n && !/trage?tasche|tragsackerl|einkaufstasche/i.test(i.n)) out.push({n:String(i.n), raw:String(i.raw || ''), q:+i.q || 1, t:i.t, g:String(i.g || '')});
     }
     return out;
   }
@@ -541,7 +541,7 @@ const Vault = (() => {
   }
   function offerPantry(e, later){
     const es = [].concat(e), n = es.reduce((a, x) => a + pantryItems(x).length, 0), from = es.length > 1 ? ' von ' + es.length + ' Belegen' : es[0].merchant ? ' von ' + esc(es[0].merchant) : '';
-    openSheet('In den Vorrat?', '<p>' + n + ' Artikel' + from + ' in der Vorrats-App abhaken?</p><p class="note">Übergeben werden nur Geschäft, Datum, Artikel und Preise. Konto, Summe und Foto bleiben hier.</p><button type="button" class="btn primary" id="vp-yes">Ja, abhaken</button><button type="button" class="btn" id="vp-no">Nicht jetzt</button>', root => {
+    openSheet('In den Vorrat?', '<p>' + n + ' Artikel' + from + ' in der Vorrats-App abhaken?</p><p class="note">Übergeben werden nur Geschäft, Datum, Artikel, Warengruppe und Preise. Konto, Summe und Foto bleiben hier.</p><button type="button" class="btn primary" id="vp-yes">Ja, abhaken</button><button type="button" class="btn" id="vp-no">Nicht jetzt</button>', root => {
       root.querySelector('#vp-yes').onclick = () => toPantry(e); root.querySelector('#vp-no').onclick = () => { closeSheet(); if (later) setTimeout(later, 400); };
     });
   }

@@ -35,3 +35,5 @@ sudo docker exec tailscale_web_1 tailscale serve --bg --https=8443 --set-path /a
 ```
 
 Ganz neu anfangen: App in Umbrel löschen und neu installieren.
+
+Symbole: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) von Microsoft, MIT-Lizenz (siehe `symbole.LICENSE.txt`).

@@ -313,6 +313,9 @@ const Vault = (() => {
   const busy = (b, on) => { if (b) b.disabled = on; };
   const back = '<button type="button" class="v-link" id="v-back">Zurück zum Vorrat</button>';
   const goBack = () => { location.href = '../'; };
+  /* Vom Knopf „Einkauf“ im Vorrat gekommen? Merken und gleich aus der Adresse nehmen, Mike deutet sie sonst als Bereich */
+  let shopping = location.hash === '#einkauf', dropMode = location.hash === '#einwurf-bon' ? 'bon' : undefined;
+  if (shopping) history.replaceState(null, '', location.pathname + location.search); else if (dropMode) history.replaceState(null, '', location.pathname + location.search + '#einwurf');
 
   /* Code zeigen und einmal eintippen lassen. Geprüft wird durch echtes Öffnen, nicht durch Textvergleich. */
   function codeSteps(dek, title){
@@ -367,7 +370,7 @@ const Vault = (() => {
             screen('<h1>Verbindung unterbrochen</h1><p>Schon Geholtes bleibt. Prüfe, ob Tailscale an ist.</p><button type="button" class="btn primary" id="v-go">Weiter holen</button>'); await new Promise(r => { $v('#v-go').onclick = r; }); screen(owl('thinking') + '<h1>Hole deine Daten</h1><p id="v-prog">Einen Moment …</p>'); } }
           await saveMeta(remote);                                         // erst jetzt gilt der Tresor hier als vollständig
         } else await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]);   // kurz abgleichen, aber nie warten lassen
-        await ensureBox(); clear(); done(); hookPantry(); Sync.kick(); setTimeout(greetInbox, 0); };
+        await ensureBox(); clear(); done(); hookPantry(); Sync.kick(); setTimeout(shopping ? openShopping : greetInbox, 0); };
       const face = msg => {
         if (!meta.face) return byCode();
         screen(owl('sleep') + '<h1>' + (remote ? 'Tresor vom Pi' : 'Gesperrt') + '</h1>' + (remote ? '<p>Öffnen kann ihn nur, wem er gehört. Danach liegen alle Daten auch auf diesem Handy.</p>' : '') + '<button type="button" class="btn primary" id="v-open">Mit Face ID öffnen</button>' + (meta.box && !remote ? '<button type="button" class="btn" id="v-drop">Etwas einwerfen</button><p class="v-hint" id="v-cnt"></p>' : '') + '<button type="button" class="v-link" id="v-code-go">Notfall-Code verwenden</button>' + back);
@@ -394,7 +397,7 @@ const Vault = (() => {
         $v('#v-f').onclick = () => face('');
         $v('#v-form').onsubmit = async ev => { ev.preventDefault(); if ($v('#v-inp').value.trim().toUpperCase() !== 'LEEREN') { say('Bitte LEEREN eintippen.'); return; } await raw(['meta', 'kv', 'entries', 'blobs', 'inbox', 'sync'], 'readwrite', s => { for (const n of ['meta', 'kv', 'entries', 'blobs', 'inbox', 'sync']) s(n).clear(); }); location.reload(); };
       };
-      if (location.hash === '#einwurf' && !remote) { history.replaceState(null, '', location.pathname); if (meta.box) { auto = false; dropForm(() => face('')); return; } face('Öffne einmal mit Face ID, dann ist der Briefkasten bereit.'); return; }
+      if (location.hash === '#einwurf' && !remote) { history.replaceState(null, '', location.pathname); if (meta.box) { auto = false; dropForm(() => face(''), dropMode); return; } face('Öffne einmal mit Face ID, dann ist der Briefkasten bereit.'); return; }
       face('');
     });
   }
@@ -402,7 +405,7 @@ const Vault = (() => {
   /* ---------- Fremdes Handy: hier liegt kein Tresor, aber auf dem Pi einer. Nur einwerfen, keine Einrichtung, kein Face ID ---------- */
   function guest(){
     return new Promise(done => {
-      const main = note => dropForm(null, null, note), own = async ev => {
+      const main = note => dropForm(null, dropMode || (shopping ? 'bon' : null), note), own = async ev => {
         const b = ev && ev.currentTarget; busy(b, true); let m; try { m = dec64((await Sync.call('GET', 'meta', null, 8000)).meta); } catch (_) { say('Der Pi ist gerade nicht erreichbar.'); busy(b, false); return; }
         guestPub = null; unlock(m).then(done);
       };
@@ -505,7 +508,13 @@ const Vault = (() => {
   function toPantry(e){
     const l = ls('bons', []).filter(b => b.id !== e.id); l.unshift({id:e.id, shop:String(e.merchant || '').slice(0, 60), date:e.date, items:pantryItems(e)});
     try { localStorage.setItem('vorrat_bons', JSON.stringify(l.slice(0, 20))); localStorage.setItem('vorrat_bonsDone', JSON.stringify(ls('bonsDone', []).filter(x => x !== e.id))); } catch (_) { toast('Das hat nicht geklappt. Ist der Speicher voll?'); return; }
-    chain.then(() => { location.href = '../#bon'; });
+    leave('../#bon');
+  }
+  /* Erst speichern, dann dem Pi kurz Zeit geben, dann hinüber in den Vorrat */
+  const leave = async to => { await chain; await Promise.race([Sync.run(), new Promise(r => setTimeout(r, 2500))]); location.href = to; };
+  async function openShopping(){
+    for (let i = 0; i < 100 && !S.ready; i++) await new Promise(r => setTimeout(r, 50)); if (!S.ready) return;
+    openSheet('Einkauf', '<div id="v-shop" class="stack"><p class="note">Bon fotografieren und prüfen. Nach dem Speichern hakst du die Artikel für den Vorrat ab.</p><button type="button" class="btn primary w100" data-act="scan">Bon fotografieren</button><button type="button" class="btn w100" data-act="add">Betrag eintippen</button></div>');
   }
   function offerPantry(e, later){
     const l = pantryItems(e), n = l.length;
@@ -517,12 +526,16 @@ const Vault = (() => {
   function hookPantry(){
     if (hookPantry.done) return; hookPantry.done = true; const sv = window.saveEntry, oe = window.openEntry;
     window.saveEntry = async e => {
-      const old = S.entries.get(e.id), fresh = !(old && (old.items || []).length), box = !!inWork; await sv(e);
+      const old = S.entries.get(e.id), fresh = !(old && (old.items || []).length), box = !!inWork, shop = shopping && !old && e.type === 'expense'; await sv(e);
+      if (shop) { shopping = false;
+        if (pantryFit(e) && !pantrySent(e.id)) { offering = true; toast('Gespeichert, jetzt einräumen …'); toPantry(e); return; }
+        if (!pantryItems(e).length) { offering = true; setTimeout(() => { offering = false; const to = document.getElementById('toast'); if (to) to.hidden = true; openSheet('Auch einräumen?', '<p class="note">Die Ausgabe ist gebucht. Ohne Bon scannst du die Artikel einzeln in den Vorrat.</p><button type="button" class="btn primary w100" id="vp-in">Artikel scannen</button><button type="button" class="btn w100" id="vp-fin">Fertig</button>', root => { root.querySelector('#vp-in').onclick = () => leave('../#rein'); root.querySelector('#vp-fin').onclick = () => leave('../'); }); }, 700); return; } }
       if (fresh && pantryFit(e) && !pantrySent(e.id)) { offering = true; setTimeout(async () => { offering = false; const sh = document.getElementById('sheet'); if (!sh || sh.hidden || box) offerPantry(e, (await boxCount()) ? () => openInbox(true) : null); }, 900); }
     };
     /* Zurück zum Vorrat: ein Tipp, von der Übersicht und vom Startbild aus. Vorher wird alles fertig gespeichert. */
+    if (shopping) { const cs = window.closeSheet; window.closeSheet = (...a) => { shopping = false; cs(...a); }; }      // abgebrochen heißt kein Einkauf mehr
     const hb = document.getElementById('homeBtn'); if (hb) hb.onclick = () => chain.then(goBack);
-    const si = window.showIntro; if (typeof si === 'function') window.showIntro = (...a) => { const r = si(...a), i = document.getElementById('intro'); if (i && !i.querySelector('.v-home')) { const x = document.createElement('button'); x.type = 'button'; x.className = 'v-home'; x.textContent = '‹ Vorrat'; x.onclick = ev => { ev.stopPropagation(); chain.then(goBack); }; i.append(x); } return r; };
+    const si = window.showIntro; if (typeof si === 'function') window.showIntro = (...a) => { if (shopping) return; const r = si(...a), i = document.getElementById('intro'); if (i && !i.querySelector('.v-home')) { const x = document.createElement('button'); x.type = 'button'; x.className = 'v-home'; x.textContent = '‹ Vorrat'; x.onclick = ev => { ev.stopPropagation(); chain.then(goBack); }; i.append(x); } return r; };
     window.openEntry = (id, preset) => { oe(id, preset); const e = id && S.entries.get(id), b = document.getElementById('sheetBody'); if (!e || !b || !pantryItems(e).length) return;
       const x = document.createElement('button'); x.type = 'button'; x.className = 'btn w100'; x.id = 'v-pantry'; x.textContent = pantrySent(id) ? 'Artikel nochmal in den Vorrat' : 'Artikel in den Vorrat'; x.onclick = () => offerPantry(e); b.append(x); };
   }

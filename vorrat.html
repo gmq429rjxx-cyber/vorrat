@@ -318,6 +318,11 @@ body.start-open{overflow:hidden}
 .easybtn svg{width:44px;height:44px;flex:none}
 .easybtn b{display:block;font-family:var(--f-display);font-size:var(--t-d1);line-height:1.1}
 .easybtn small{font-size:var(--t-l);color:var(--fg);opacity:.8}
+.home-hi{display:flex;align-items:center;gap:14px;padding:4px 4px 2px}.home-hi .mike{width:72px;height:72px;flex:none}.home-hi h1{font-family:var(--f-display);font-size:var(--t-h2);line-height:1.15;margin:0}.home-hi p{margin:3px 0 0;color:var(--muted)}
+.home-acts{display:grid;gap:10px}.home-acts .easybtn{max-width:none;margin:0;min-height:92px}.home-acts .easybtn svg{width:36px;height:36px}
+.easybtn.mid{max-width:none;min-height:84px}.easybtn.mid svg{width:32px;height:32px}.easybtn.mid b{font-size:var(--t-l)}.easybtn.plain{background:var(--surface-2);color:var(--fg)}
+.need{cursor:pointer}.need .row-sub{white-space:normal}#plainIn{justify-self:center;padding:6px 12px}.need.bad .row-sub{color:var(--bad)}.need.warn .row-sub{color:var(--warn)}.need .btn{flex:none}.need-go{color:var(--muted);font-size:22px;line-height:1}
+.homebtn{display:flex;align-items:center;justify-content:center;gap:8px}.homebtn svg{width:20px;height:20px;color:var(--muted)}#homeFoot>:only-child{grid-column:1/-1}
 .easyfoot{display:flex;align-items:center;gap:16px;font-size:var(--t-m);color:var(--muted);max-width:400px;width:100%;margin:0 auto}.easyfoot span{flex:1}
 .easyhead{display:flex;align-items:center;justify-content:space-between}
 .easyhead b{font-family:var(--f-display);font-size:var(--t-d1)}
@@ -398,7 +403,7 @@ body.easy .tabbar{display:none}body.easy .easyback{display:block}
     <button class="tab" data-tab="stock" onclick="showTab('stock')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 12h16M9 7.5h6M9 16.5h6"/></svg><span>Vorrat</span></button>
     <button class="tab" data-tab="cook" onclick="showTab('cook')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M2 10h2M20 10h2"/><path d="M9 6.5c0-1 1-1.2 1-2.2M13 6.5c0-1 1-1.2 1-2.2"/></svg><span>Kochen</span></button>
     <button class="tab" data-tab="shop" onclick="showTab('shop')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg><span>Einkauf</span></button>
-    <button class="tab" data-tab="log" onclick="showTab('log')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Verlauf</span></button>
+    <button class="tab" data-tab="log" onclick="ui.logView='list';showTab('log')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Verlauf</span></button>
   </div>
   <button class="tab-add" onclick="openScan('add')" aria-label="Scannen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg></button>
 </nav></div>
@@ -498,7 +503,7 @@ let D = EMPTY();
 let queue = LS.get('queue', []);
 let failed = LS.get('failed', []), synclog = LS.get('synclog', []), saveFail = false;   // abgelehnte Buchungen, Protokoll, Speicher voll
 let lastSync = LS.get('lastSync', null);
-let online = false, tab = 'dash', tipIdx = 0;
+let online = false, tab = 'dash';
 let ui = {filter:'all', sort:'loc', q:'', logFilter:'all', period:30, metric:'g', cook:'all'};
 const isDemo = () => cfg.mode === 'demo';
 const DKEY = () => isDemo() ? 'demo3' : 'data2';
@@ -1219,7 +1224,7 @@ function renderAll(){
   if(sheetRefresh) sheetRefresh();
 }
 function renderHeader(){
-  { const b = $('finBtn'), d = cfg.fin==='drop'; b.hidden = !cfg.fin; b.innerHTML = d ? ICON_BOX : ICON_SAFE; b.setAttribute('aria-label', d ? 'Ausgabe einwerfen' : 'Finanzen, geschützt'); }
+  { const b = $('finBtn'), d = cfg.fin==='drop'; b.hidden = !cfg.fin || tab==='dash' && !isEasy(); b.innerHTML = d ? ICON_BOX : ICON_SAFE; b.setAttribute('aria-label', d ? 'Ausgabe einwerfen' : 'Finanzen, geschützt'); }
   const dot = $('dot');
   if(isDemo()){ dot.className='dot demo'; $('modeLine').textContent = 'Demo · '+D.products.length+' Beispielprodukte'; }
   else {
@@ -1229,8 +1234,7 @@ function renderHeader(){
   }
   drawStart();
   $('mikeBtn').innerHTML = mikeSVG(mikeTips()[0].mood, 'mini');
-  $('banner').innerHTML = isDemo() && tab==='dash' ? '<div class="banner">Demo-Modus: Alles ausprobieren, nichts geht an Grocy.<button class="linkbtn" onclick="openSettings()">Grocy verbinden</button></div>' : (saveFail && !isDemo() ? '<div class="banner" role="alert">Der Speicher am Handy ist voll. '+queue.length+' offene Buchung(en) sind noch nicht gesichert. Lass die App offen, bis Grocy verbunden ist.</div>' : '')+
-    (failed.length && !isDemo() && tab==='dash' ? '<div class="banner">'+failN()+'<button class="linkbtn" onclick="openFailed()">Ansehen</button></div>' : '');
+  $('banner').innerHTML = isDemo() && tab==='dash' ? '<div class="banner">Demo-Modus: Alles ausprobieren, nichts geht an Grocy.<button class="linkbtn" onclick="openSettings()">Grocy verbinden</button></div>' : (saveFail && !isDemo() ? '<div class="banner" role="alert">Der Speicher am Handy ist voll. '+queue.length+' offene Buchung(en) sind noch nicht gesichert. Lass die App offen, bis Grocy verbunden ist.</div>' : '');
 }
 /* ---------- Abgelehnte Buchungen und Protokoll ---------- */
 const failN = () => failed.length===1 ? 'Grocy hat 1 Buchung abgelehnt.' : 'Grocy hat '+failed.length+' Buchungen abgelehnt.';
@@ -1256,21 +1260,70 @@ function openSyncLog(){
 async function copySyncLog(){ try{ await navigator.clipboard.writeText(logGroups().map(x => x.txt+'\n'+x.steps.map(y => '  '+stepText(y)).join('\n')).join('\n')); toast('Protokoll kopiert'); }catch(e){ toast('Kopieren hat nicht geklappt'); } }
 
 /* ---------- Übersicht ---------- */
+/* ---------- Start: nur was heute zählt. Zahlen und Verlauf stehen unter „Verlauf › Auswertung“ ---------- */
 function tplDash(){ return `
-  <div id="mikeCard"></div>
+  <section class="home-hi"><div id="homeOwl"></div><div><h1 id="homeHi"></h1><p id="homeSub"></p></div></section>
+  <div class="home-acts">
+    <button type="button" class="easybtn in" onclick="goBuy()">${EICON.cart}<span><b>Einkauf</b><small id="buySub"></small></span></button>
+    <button type="button" class="easybtn out" onclick="openScan('consume')">${EICON.out}<span><b>Raus</b><small>Etwas ist aufgebraucht</small></span></button>
+    <button type="button" class="linkbtn" id="plainIn" onclick="openScan('add')" hidden>Ohne Kauf einräumen</button>
+  </div>
+  <section class="stack" id="needBox" hidden><div class="group-head">Braucht dich</div><div class="list" id="needList"></div></section>
+  <div class="btngrid" id="homeFoot"></div>`; }
+/* Eine Liste statt vieler Kacheln. Höchstens 3 je Art, der Rest ist ein Tipp entfernt. */
+let inboxN = 0;
+function needs(){
+  const out = [], add = (icon, title, sub, fn, act, cls) => out.push({icon, title, sub, fn, act, cls}), amt = pid => qty(pid, D.stock[pid]?.amount||0);
+  if(!isDemo() && !cfg.key) return [{icon:'🔌', title:'Grocy verbinden', sub:'Danach siehst du hier deinen Vorrat', fn:'openSettings()'}];
+  if(failed.length && !isDemo()) add('⚠️', failN(), 'Sie stehen noch nicht in Grocy', 'openFailed()', null, 'bad');
+  if(cfg.fin===true && inboxN) add('📮', inboxN===1 ? '1 Einwurf im Briefkasten' : inboxN+' Einwürfe im Briefkasten', 'In den Finanzen ansehen und buchen', 'openFin()');
+  bonList().slice(0,1).forEach(b => { const n = bonOpen(b).length; add('🧾', 'Bon'+(b.shop ? ' von '+b.shop : ''), n===1 ? '1 Artikel wartet aufs Abhaken' : n+' Artikel warten aufs Abhaken', 'openBon()'); });
+  const unk = unknownGroups(); if(unk.length) add('✨', unk.length===1 ? '„'+(unk[0].name || unk[0].code)+'“ ist neu' : unk.length+' neue Sachen', 'Noch nicht angelegt', 'openUnknown()');
+  const odd = isDemo() ? [] : D.products.filter(p => p.unit!=='Stk' && p.size===1 && p.qs!==p.qp);
+  if(odd.length) add('📏', odd[0].name+(odd.length>1 ? ' und '+(odd.length-1)+' weitere' : ''), 'Packungsgröße stimmt nicht', 'editProd('+odd[0].id+')');
+  const sorted = l => l.slice().sort((a,b)=>(daysUntil(a.bbd)??99)-(daysUntil(b.bbd)??99)), few = (l, f, more, filter) => { sorted(l).slice(0, l.length>4 ? 3 : 4).forEach(f); if(l.length>4) add('…', (l.length-3)+' weitere '+more, '', "goStock('"+filter+"')"); };
+  few(D.vol.expired, x => add(null, pname(x.pid), amt(x.pid)+' · '+dueText(daysUntil(x.bbd)), 'openProd('+x.pid+')', ['Weg damit','spoilAll('+x.pid+')'], 'bad'), 'abgelaufen', 'expired');
+  few(D.vol.due, x => { const n = daysUntil(x.bbd); add(null, pname(x.pid), amt(x.pid)+' · läuft '+(n===0 || n===1 ? dueText(n) : n < 7 ? 'am '+new Date(String(x.bbd).slice(0,10)+'T00:00:00').toLocaleDateString('de-AT',{weekday:'long'}) : dueText(n))+' ab', 'openProd('+x.pid+')', null, 'warn'); }, 'laufen bald ab', 'due');
+  const miss = D.vol.missing.filter(m => !onList(m.pid));
+  if(miss.length===1) add(null, pname(miss[0].pid), 'Wird knapp, noch '+amt(miss[0].pid), 'openProd('+miss[0].pid+')', ['Auf die Liste','toShop('+miss[0].pid+')']);
+  else if(miss.length) add('🛒', miss.length+' Sachen werden knapp', miss.slice(0,3).map(m => pname(m.pid)).join(', ')+(miss.length>3 ? ' …' : ''), "goStock('missing')", ['Auf die Liste','addMissing()']);
+  out.forEach((x, i) => { if(x.icon===null){ const m = /openProd\((\d+)\)/.exec(x.fn); x.pid = +m[1]; } });
+  return out;
+}
+function updDash(){
+  const l = needs(), empty = !inStock().length && !(cfg.key ? 0 : !isDemo()), h = new Date().getHours();
+  $('homeOwl').innerHTML = mikeSVG(l.some(x=>x.cls==='bad') ? 'worried' : l.length ? 'neutral' : h >= 23 || h < 5 ? 'sleepy' : empty ? 'wave' : 'happy', 'bob');
+  $('homeHi').textContent = greeting();
+  $('homeSub').textContent = l.length ? (l.length===1 ? 'Eine Sache braucht dich.' : 'Ein paar Sachen brauchen dich.') : empty ? 'Noch nichts eingeräumt. Fang mit dem nächsten Einkauf an.' : 'Alles gut im Vorrat.';
+  $('buySub').textContent = cfg.fin===true ? 'Bon buchen und einräumen' : cfg.fin==='drop' ? 'Bon einwerfen oder einräumen' : 'Ich räume etwas ein';
+  $('plainIn').hidden = cfg.fin!==true;
+  $('needBox').hidden = !l.length;
+  $('needList').innerHTML = l.map(x => '<div class="row tap need '+(x.cls||'')+'" role="button" tabindex="0" onclick="'+esc(x.fn)+'">'+(x.pid ? glyph(x.pid) : '<span class="glyph emo" style="--t:var(--c12)" aria-hidden="true">'+x.icon+'</span>')+'<div class="row-main"><span class="row-title">'+esc(x.title)+'</span>'+(x.sub ? '<span class="row-sub">'+esc(x.sub)+'</span>' : '')+'</div>'+
+    (x.act ? '<button class="btn small" onclick="event.stopPropagation();'+esc(x.act[1])+'">'+x.act[0]+'</button>' : '<span class="need-go" aria-hidden="true">›</span>')+'</div>').join('');
+  $('homeFoot').innerHTML = (cfg.fin ? '<button class="btn homebtn" onclick="openFin('+(cfg.fin==='drop')+')">'+(cfg.fin==='drop' ? ICON_BOX+'Ausgabe einwerfen' : ICON_SAFE+'Finanzen')+'</button>' : '')+'<button class="btn homebtn" onclick="openStats()">'+ICON_CHART+'Auswertung</button>';
+}
+const ICON_CHART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M21 20H3"/></svg>';
+/* Ein Einkauf ist beides: Geld raus, Vorrat rein. Der Bon wird im geschützten Teil gelesen, die Artikel kommen danach zum Abhaken zurück. */
+function goBuy(){
+  if(!cfg.fin) return openScan('add');
+  if(cfg.fin===true){ location.href = './mike/#einkauf'; return; }
+  const b = (fn, icon, t, sub, cls) => '<button type="button" class="easybtn mid '+cls+'" onclick="'+fn+'">'+icon+'<span><b>'+t+'</b><small>'+sub+'</small></span></button>';
+  openSheet('Einkauf', '<div>'+b("location.href='./mike/#einwurf-bon'", ICON_CAM, 'Bon einwerfen', 'Ausgabe und Artikel kommen vom Bon', 'in')+
+    b("openScan('add')", EICON.in, 'Nur einräumen', 'Geschenkt, mitgebracht oder ohne Bon', 'plain')+'</div><p class="hint" style="text-align:center">Bon eingeworfen? Dann nicht zusätzlich einräumen, sonst zählt es doppelt.</p>');
+}
+const ICON_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.4"/></svg>';
+/* Wie viele Einwürfe warten? Der Pi nennt nur die Anzahl, nie den Inhalt. */
+async function checkInbox(){ if(cfg.fin!==true) return; try{ const r = await fetch('./tresor/hallo', {cache:'no-store'}), j = r.ok ? await r.json() : null, n = j && j.ok ? Math.max(0, +j.inbox||0) : inboxN; if(n!==inboxN){ inboxN = n; if(tab==='dash') updDash(); } }catch(e){} }
+
+/* ---------- Auswertung ---------- */
+function openStats(){ ui.logView = 'stats'; showTab('log'); }
+function tplStats(){ return `
   <section class="hero">
     <div class="eyebrow">Im Vorrat</div>
     <div class="big" id="hCount">0</div>
     <div class="hero-qty" id="hQty"></div>
     <div class="hero-bar"><div class="bar segbar" id="hBar"></div><b id="hFresh"></b></div>
   </section>
-  <section class="panel" id="packPanel" hidden><div class="block-head"><h3>Neue Packung geöffnet</h3></div><div class="packgrid" id="packGrid"></div></section>
-  <div class="stats">
-    <button class="stat warn" onclick="goStock('due')"><span>Läuft bald ab</span><strong id="sDue">0</strong><em>nächste ${cfg.days} Tage</em></button>
-    <button class="stat bad" onclick="goStock('expired')"><span>Abgelaufen</span><strong id="sExp">0</strong><em>prüfen oder entsorgen</em></button>
-    <button class="stat info" onclick="goStock('missing')"><span>Wird knapp</span><strong id="sMiss">0</strong><em>unter Mindestbestand</em></button>
-    <button class="stat" onclick="showTab('shop')"><span>Einkaufsliste</span><strong id="sShop">0</strong><em>offen</em></button>
-  </div>
   <section class="panel">
     <div class="block-head"><h3>Rein &amp; Raus</h3><div class="seg seg-sm" id="periodSeg"></div></div>
     <div class="flow" id="flow"></div>
@@ -1284,26 +1337,16 @@ function tplDash(){ return `
   </section>
   <section class="panel"><div class="block-head"><h3>Am meisten verbraucht</h3><span class="hint" id="topHint"></span></div><div id="topCons"></div></section>
   <section class="panel"><div class="block-head"><h3>Verbrauch nach Kategorie</h3><span class="hint" id="catHint"></span></div><div id="byCat"></div></section>
-  <section class="panel"><div class="block-head"><h3>Nach Lagerort</h3></div><div id="byLoc"></div></section>
-  <section><div class="block-head" style="padding:0 4px"><h3>Zuletzt</h3><button class="linkbtn" onclick="showTab('log')">Alle ›</button></div><div class="list" id="recent"></div></section>`; }
-
-function updDash(){
-  const s = stats(), tips = mikeTips(), t = tips[tipIdx % tips.length], T = stockTotals();
-  $('mikeCard').innerHTML = '<div class="mike-card">'+mikeSVG(t.mood,'bob')+'<div class="mike-body"><div class="mike-name">Mike'+(tips.length>1 ? '<button class="linkbtn" onclick="tipIdx++;updDash()">Tipp '+((tipIdx%tips.length)+1)+'/'+tips.length+' ›</button>' : '')+'</div><p>'+t.text+'</p>'+
-    (t.acts.length ? '<div class="mike-acts">'+t.acts.map(a=>'<button class="btn small'+(a[2]==='primary'?' primary':'')+'" onclick="'+a[1]+'">'+a[0]+'</button>').join('')+'</div>' : '')+'</div></div>';
+  <section class="panel"><div class="block-head"><h3>Nach Lagerort</h3></div><div id="byLoc"></div></section>`; }
+function updStats(){
+  const s = stats(), T = stockTotals();
   countUp($('hCount'), s.count, n => Math.round(n)+(Math.round(n)===1 ? ' Produkt' : ' Produkte'));
   $('hQty').innerHTML = '<div><b>'+fmtBase(T.g,'g')+'</b><span>Lebensmittel fest</span></div><div><b>'+fmtBase(T.ml,'ml')+'</b><span>Getränke &amp; Flüssiges</span></div><div><b>'+fmtMoney(T.val)+'</b><span>Warenwert</span></div>';
   const pf = s.count ? s.fresh/s.count : 1, pd = s.count ? (s.count-s.fresh-s.expired)/s.count : 0, pe = s.count ? s.expired/s.count : 0;
   $('hBar').innerHTML = '<i class="ok" style="width:'+(pf*100)+'%"></i><i class="warn" style="width:'+(pd*100)+'%"></i><i class="bad" style="width:'+(pe*100)+'%"></i>';
   $('hFresh').textContent = Math.round(pf*100)+' % frisch';
-  countUp($('sDue'), s.due); countUp($('sExp'), s.expired); countUp($('sMiss'), s.missing); countUp($('sShop'), s.shopOpen);
-  // Schnellknöpfe: am öftesten geöffnete Packungen
-  const cnt = {}; logSince(60).forEach(l => { if(l.type==='consume' && !l.spoiled) cnt[l.pid] = (cnt[l.pid]||0)+1; });
-  const quickP = inStock().filter(isPack).sort((a,b)=>(cnt[b.id]||0)-(cnt[a.id]||0) || a.name.localeCompare(b.name,'de')).slice(0,8);
-  $('packPanel').hidden = !quickP.length;
-  $('packGrid').innerHTML = quickP.map(p => '<button class="packbtn" onclick="openPack('+p.id+')">'+glyph(p.id)+'<span><b>'+esc(p.name)+'</b><small>'+esc(packCount(p))+'</small></span></button>').join('');
   // Rein & Raus
-  $('periodSeg').innerHTML = [[7,'7 T'],[30,'30 T']].map(([k,l])=>'<button aria-pressed="'+(ui.period===k)+'" onclick="ui.period='+k+';updDash()">'+l+'</button>').join('');
+  $('periodSeg').innerHTML = [[7,'7 T'],[30,'30 T']].map(([k,l])=>'<button aria-pressed="'+(ui.period===k)+'" onclick="ui.period='+k+';updStats()">'+l+'</button>').join('');
   const F = flows(ui.period);
   const cell = (v, k, sign, cls) => { if(!v) return '<span class="z">–</span>'; const txt = k==='val' ? fmtMoney(v) : k==='Stk' ? fmtDec(v,0) : fmtDec(v/1000, 1); return '<span class="'+cls+'">'+sign+txt+'</span>'; };
   $('flow').innerHTML = '<span class="h l"></span><span class="h">Vorrat</span><span class="h">Rein</span><span class="h">Raus</span><span class="h">Weg</span>'+
@@ -1329,7 +1372,6 @@ function updDash(){
   const locs = Object.entries(loc).sort((a,b)=>b[1]-a[1]), lmax = locs.length ? locs[0][1] : 1;
   const locId = n => Object.keys(D.locations).find(k=>D.locations[k]===n);
   $('byLoc').innerHTML = locs.length ? locs.map(([n,v])=>'<div class="meter" style="cursor:pointer" onclick="goStock(\'loc'+locId(n)+'\')"><div class="meter-head"><b>'+locIcon(n)+' '+esc(n)+'</b><span class="num">'+v+' Produkte</span></div><div class="bar"><i style="width:'+(v/lmax*100)+'%;background:'+(cfg.color==='ruhig' ? 'var(--fill)' : locTone(n))+'"></i></div></div>').join('') : '<div class="empty">Noch kein Bestand.</div>';
-  $('recent').innerHTML = logRows(D.log.filter(l=>!l.undone).slice(0,5)) || '<div class="empty">Noch keine Buchungen.</div>';
 }
 
 function weekChart(){
@@ -1595,8 +1637,11 @@ function logRows(list){
       '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px"><span class="row-amt" style="color:'+(l.amount>0 && l.type!=='product-opened' ?'var(--ok)':'var(--fg)')+'">'+esc(amt)+'</span><button class="linkbtn" style="font-size:var(--t-s)" onclick="openBooking('+l.id+')">Ändern</button></div></div>';
   }).join('');
 }
-function tplLog(){ return `<div class="seg" id="logSeg"></div><div id="logList" class="stack"></div>`; }
+function setLogView(v){ ui.logView = v; showTab('log'); }
+function tplLog(){ const st = ui.logView==='stats'; return `<div class="seg" id="logView"><button aria-pressed="${!st}" onclick="setLogView('list')">Buchungen</button><button aria-pressed="${st}" onclick="setLogView('stats')">Auswertung</button></div>`+(st ? tplStats() : tplList()); }
+function tplList(){ return `<div class="seg seg-sm" id="logSeg"></div><div id="logList" class="stack"></div>`; }
 function updLog(){
+  if(ui.logView==='stats') return updStats();
   const f = {all:()=>true, purchase:l=>l.type==='purchase', consume:l=>l.type==='consume' && !l.spoiled, spoiled:l=>l.spoiled};
   $('logSeg').innerHTML = [['all','Alle'],['purchase','Rein'],['consume','Raus'],['spoiled','Weg']].map(([k,l])=>'<button aria-pressed="'+(ui.logFilter===k)+'" onclick="ui.logFilter=\''+k+'\';updLog()">'+l+'</button>').join('');
   const list = D.log.filter(l=>!l.undone && f[ui.logFilter](l)).slice(0,200);
@@ -1787,19 +1832,20 @@ async function editBooking(id){
    Sheets
    ================================================================= */
 let sheetRefresh = null, sheetOnClose = null;
+let sheetTimer = 0;
 function openSheet(title, html, opts){
   opts = opts || {}; const w = $('sheet');
   if(sheetOnClose && !w.hidden){ const f = sheetOnClose; sheetOnClose = null; f(); }
   $('sheetTitle').textContent = title; $('sheetBody').innerHTML = html;
   sheetRefresh = opts.refresh || null; sheetOnClose = opts.onClose || null;
-  if(w.hidden){ w.classList.remove('closing'); w.hidden = false; document.body.style.overflow='hidden'; }
+  clearTimeout(sheetTimer); w.classList.remove('closing'); w.hidden = false; document.body.style.overflow='hidden';      // auch wenn das vorige gerade noch zugeht
 }
 function closeSheet(instant){
   const w = $('sheet'); if(w.hidden) return;
   sheetRefresh = null; if(sheetOnClose){ const f = sheetOnClose; sheetOnClose = null; f(); }
   document.body.style.overflow='';
   if(instant){ w.hidden = true; return; }
-  w.classList.add('closing'); setTimeout(()=>{ w.hidden = true; w.classList.remove('closing'); }, 200);
+  w.classList.add('closing'); clearTimeout(sheetTimer); sheetTimer = setTimeout(()=>{ w.hidden = true; w.classList.remove('closing'); }, 200);
 }
 
 /* ---------- Produktdetail ---------- */
@@ -2084,15 +2130,21 @@ let scanner = null, newCode = null;
 async function openScan(mode){
   scanMode = mode || scanMode;
   openSheet('Scannen',
-    '<div class="seg" id="modeSeg"></div>'+
+    '<div class="seg" id="modeSeg"></div><div id="quickOut" class="stack" style="gap:8px" hidden></div>'+
     '<div class="scanwrap" id="scanwrap"><div id="reader"></div><div class="scanframe"></div></div><p class="hint" id="scanHint"></p>'+
     '<div class="field"><span>Barcode eintippen</span><div style="display:flex;gap:8px"><input class="input" id="manualCode" inputmode="numeric" placeholder="'+(isDemo() ? 'z. B. '+demoCode(1) : 'EAN-Nummer')+'" onkeydown="if(event.key===\'Enter\')handleCode(this.value.trim())"><button class="btn" onclick="handleCode($(\'manualCode\').value.trim())">OK</button></div></div>'+
     '<div class="field"><span>Oder Produkt suchen</span><input class="input" id="manualName" list="productNames" placeholder="Name eingeben …" onchange="pickByName(this.value)"></div>'+
     '<button class="btn block" onclick="newNoCode()">🍎 Neues Produkt ohne Barcode</button>',
-    {onClose:stopScanner});
+    {onClose:stopScanner, refresh:drawQuickOut});
   setMode(scanMode); startCamera();
 }
-function setMode(m){ scanMode = m; const s = $('modeSeg'); if(s) s.innerHTML = '<button aria-pressed="'+(m==='add')+'" onclick="setMode(\'add\')">＋ Einbuchen</button><button aria-pressed="'+(m==='consume')+'" onclick="setMode(\'consume\')">− Ausbuchen</button>'; }
+function setMode(m){ scanMode = m; const s = $('modeSeg'); if(s) s.innerHTML = '<button aria-pressed="'+(m==='add')+'" onclick="setMode(\'add\')">＋ Einbuchen</button><button aria-pressed="'+(m==='consume')+'" onclick="setMode(\'consume\')">− Ausbuchen</button>'; drawQuickOut(); }
+/* Was es in Packungen gibt, geht mit einem Tipp: angefangene Packung zählt nicht mehr als Vorrat */
+function drawQuickOut(){
+  const box = $('quickOut'); if(!box) return; const cnt = {}; logSince(60).forEach(l => { if(l.type==='consume' && !l.spoiled) cnt[l.pid] = (cnt[l.pid]||0)+1; });
+  const l = scanMode==='consume' ? inStock().filter(isPack).sort((a,b)=>(cnt[b.id]||0)-(cnt[a.id]||0) || a.name.localeCompare(b.name,'de')).slice(0,6) : [];
+  box.hidden = !l.length; box.innerHTML = l.length ? '<p class="hint" style="margin:0">Packung angefangen? Antippen, dann zählt eine weniger.</p><div class="packgrid" id="packGrid">'+l.map(p => '<button class="packbtn" onclick="openPack('+p.id+')">'+glyph(p.id)+'<span><b>'+esc(p.name)+'</b><small>'+esc(packCount(p))+'</small></span></button>').join('')+'</div>' : '';
+}
 async function startCamera(cb){
   const hint = $('scanHint'), rd = $('scanwrap');
   if(!window.isSecureContext){ rd.hidden = true; hint.textContent = 'Die Kamera braucht HTTPS. Barcode eintippen oder Produkt suchen.'; return; }
@@ -2156,7 +2208,7 @@ let easyFull = false, startHiddenAt = 0;       // easyFull: „Ganze App“ bis 
 const isEasy = () => !!cfg.easy && !easyFull;
 function greeting(){ const h = new Date().getHours(); return h < 5 ? 'Noch wach?' : h < 11 ? 'Guten Morgen.' : h < 17 ? 'Servus.' : h < 22 ? 'Guten Abend.' : 'Noch wach?'; }
 function startInner(){
-  const due = D.vol.due.length + D.vol.expired.length, open = D.shop.filter(i=>!i.done).length;
+  const open = D.shop.filter(i=>!i.done).length;
   const chip = (fn, icon, label) => '<button type="button" class="intro-chip" onclick="'+fn+'">'+icon+'<span>'+label+'</span></button>';
   if(isEasy()){
     const need = !isDemo() && !cfg.key;
@@ -2168,21 +2220,15 @@ function startInner(){
       (cfg.fin ? '<button type="button" class="intro-chip wide" onclick="openFin(true)">'+ICON_BOX+'<span>Ausgabe einwerfen</span></button>' : ''))+
       '</div><div class="easyfoot"><span>'+(isDemo() ? 'Demo' : saveFail ? 'Speicher voll – App offen lassen' : failed.length ? '<button class="linkbtn" onclick="openFailed()">'+failed.length+' abgelehnt – ansehen</button>' : queue.length ? queue.length+' wird noch übertragen' : online ? 'Alles gespeichert' : 'Offline – wird später übertragen')+'</span><button class="linkbtn" onclick="openSettings()">Einstellungen</button><button class="linkbtn" onclick="easyAll()">Ganze App</button></div>';
   }
-  return '<button class="iconbtn intro-x" type="button" onclick="closeStart()" aria-label="Schließen">'+EICON.x+'</button>'+
-    '<div class="intro-mid">'+mikeSVG('wave','bob')+'<p class="intro-hi">'+greeting()+'</p><h1>Was steht im Vorrat an?</h1>'+
-    (due ? '<p class="intro-free">'+(due===1 ? '<b>1</b> Produkt läuft bald ab oder ist abgelaufen' : '<b>'+due+'</b> Produkte laufen bald ab oder sind abgelaufen')+'</p>' : '')+
-    '<div class="intro-chips">'+chip("closeStart();openScan('add')", EICON.in, 'Einbuchen')+chip("closeStart();openScan('consume')", EICON.out, 'Ausbuchen')+
-      chip("closeStart();showTab('shop')", EICON.cart, 'Einkauf'+(open ? ' · '+open : ''))+chip("closeStart();showTab('cook')", EICON.pot, 'Kochen')+(cfg.fin ? chip('openFin(true)', ICON_BOX, 'Einwerfen') : '')+(cfg.fin===true ? chip('openFin()', ICON_SAFE, 'Finanzen') : '')+'</div>'+
-    '<button type="button" class="linkbtn" style="margin-top:18px" onclick="closeStart()">Zur Übersicht</button></div>';
+  return '';
 }
-function goStart(){ easyFull = false; closeSheet(true); renderAll(); showStart(true); drawStart(); }      // Tipp auf „Vorrat“ oben links
-function showStart(force){
-  if($('start')) return;
-  if(!force && !isEasy() && cfg.intro===false) return;
+function goStart(){ easyFull = false; closeSheet(true); showTab('dash'); showStart(); drawStart(); }      // Tipp auf „Vorrat“ oben links
+function showStart(){      // nur im Einfach-Modus, sonst ist die Übersicht der Start
+  if($('start') || !isEasy()) return;
   const el = document.createElement('div'); el.id = 'start'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','Start');
   el.innerHTML = startInner(); document.body.appendChild(el); document.body.classList.add('start-open');
 }
-function drawStart(){ const el = $('start'); if(el && !$('easy')){ const h = startInner(); if(el.dataset.h !== h){ el.dataset.h = h; el.innerHTML = h; el.classList.add('still'); } } document.body.classList.toggle('easy', isEasy()); }
+function drawStart(){ const el = $('start'); if(el && !isEasy()) closeStart(); else if(el && !$('easy')){ const h = startInner(); if(el.dataset.h !== h){ el.dataset.h = h; el.innerHTML = h; el.classList.add('still'); } } document.body.classList.toggle('easy', isEasy()); }
 function closeStart(){ const el = $('start'); if(el) el.remove(); document.body.classList.remove('start-open'); }
 function easyShop(){ closeStart(); showTab('shop'); }
 function easyHome(){ closeSheet(true); showStart(); }
@@ -5649,7 +5695,7 @@ function openSettings(){
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
       '<div class="field"><span>Finanzen auf diesem Handy (Testversion)</span><div class="seg">'+[[false,'Aus'],['drop','Nur einwerfen'],[true,'Voll']].map(([k,l])=>'<button aria-pressed="'+((cfg.fin||false)===k)+'" onclick="setCfg(\'fin\','+(k==='drop' ? '\'drop\'' : k)+')">'+l+'</button>').join('')+'</div><p class="hint">'+(cfg.fin==='drop' ? 'Dieses Handy kann Ausgaben und Bons einwerfen, aber nichts lesen. Kein Face ID nötig.' : 'Voll: eigener Raum, verschlüsselt mit Face ID. Bitte noch keine echten Daten.')+'</p></div>'+
-      (cfg.easy ? '' : '<div class="field"><span>Beim Öffnen mit Mike starten</span><div class="seg"><button aria-pressed="'+(cfg.intro===false)+'" onclick="setCfg(\'intro\',false)">Aus</button><button aria-pressed="'+(cfg.intro!==false)+'" onclick="setCfg(\'intro\',true)">Ein</button></div></div>')+
+      
       '<div class="field"><span>Farben</span><div class="seg"><button aria-pressed="'+(cfg.color!=='ruhig')+'" onclick="setCfg(\'color\',\'bunt\')">Bunt</button><button aria-pressed="'+(cfg.color==='ruhig')+'" onclick="setCfg(\'color\',\'ruhig\')">Schlicht</button></div></div>'+
       '<div class="field"><span>Darstellung</span><div class="seg">'+[['auto','Auto'],['light','Hell'],['dark','Dunkel']].map(([k,l])=>'<button aria-pressed="'+(cfg.theme===k)+'" onclick="setCfg(\'theme\',\''+k+'\')">'+l+'</button>').join('')+'</div></div>'+
       '<div class="btngrid"><label class="field"><span>„Läuft bald ab“</span><select class="input" onchange="setCfg(\'days\',+this.value)">'+[2,3,5,7,10,14].map(n=>'<option value="'+n+'"'+(cfg.days===n?' selected':'')+'>'+n+' Tage</option>').join('')+'</select></label>'+
@@ -5717,13 +5763,16 @@ try{ ['demo','data','demo2'].forEach(k=>localStorage.removeItem('vorrat_'+k)); }
 document.addEventListener('selectstart', e => { const t = e.target.nodeType===1 ? e.target : e.target.parentElement; if(!t || !t.closest('input,textarea')) e.preventDefault(); });
 ['gesturestart','gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive:false}));   // iPhone ignoriert die Zoom-Sperre im Kopf der Seite
 applyTheme(); loadData(); showTab('dash');
-if(location.hash==='#bon' && bonList().length){ history.replaceState(null,'',location.pathname); showTab('shop'); setTimeout(openBon, 0); } else showStart();
+if(location.hash==='#bon' && bonList().length){ history.replaceState(null,'',location.pathname); showTab('shop'); setTimeout(openBon, 0); }
+else if(location.hash==='#rein'){ history.replaceState(null,'',location.pathname); setTimeout(()=>openScan('add'), 0); }
+else showStart();
+checkInbox();
 if(!isDemo()) syncAll();
 window.addEventListener('online', ()=>syncAll());
 document.addEventListener('visibilitychange', ()=>{
   if(document.hidden){ startHiddenAt = Date.now(); return; }
-  if(startHiddenAt && Date.now() - startHiddenAt > 15*60000 && $('sheet').hidden && !$('easy')){ easyFull = false; showStart(); drawStart(); }
-  if(!isDemo()) syncAll();
+  if(startHiddenAt && Date.now() - startHiddenAt > 15*60000 && $('sheet').hidden && !$('easy')){ easyFull = false; if(isEasy()){ showStart(); drawStart(); } else if(tab!=='dash') showTab('dash'); }
+  if(!isDemo()) syncAll(); checkInbox();
 });
 setInterval(()=>{ if(queue.length && !isDemo()) syncAll(); }, 60000);
 if('serviceWorker' in navigator && window.isSecureContext){

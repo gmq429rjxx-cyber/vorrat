@@ -506,8 +506,8 @@ const Vault = (() => {
   function pantryFit(e){ if (!pantryItems(e).length) return false; const ids = [e.catId].concat((e.splits || []).map(x => x.catId)); return ids.some(id => FOOD.test(id + ' ' + (catById(id) || {}).name)); }
   const pantrySent = id => ls('bons', []).some(b => b.id === id) || ls('bonsDone', []).includes(id);
   function toPantry(e){
-    const l = ls('bons', []).filter(b => b.id !== e.id); l.unshift({id:e.id, shop:String(e.merchant || '').slice(0, 60), date:e.date, items:pantryItems(e)});
-    try { localStorage.setItem('vorrat_bons', JSON.stringify(l.slice(0, 20))); localStorage.setItem('vorrat_bonsDone', JSON.stringify(ls('bonsDone', []).filter(x => x !== e.id))); } catch (_) { toast('Das hat nicht geklappt. Ist der Speicher voll?'); return; }
+    const es = [].concat(e), ids = es.map(x => x.id), l = es.map(x => ({id:x.id, shop:String(x.merchant || '').slice(0, 60), date:x.date, items:pantryItems(x)})).concat(ls('bons', []).filter(b => !ids.includes(b.id)));
+    try { localStorage.setItem('vorrat_bons', JSON.stringify(l.slice(0, 20))); localStorage.setItem('vorrat_bonsDone', JSON.stringify(ls('bonsDone', []).filter(x => !ids.includes(x)))); } catch (_) { toast('Das hat nicht geklappt. Ist der Speicher voll?'); return; }
     leave('../#bon');
   }
   /* Erst speichern, dann dem Pi kurz Zeit geben, dann hinüber in den Vorrat */
@@ -517,16 +517,24 @@ const Vault = (() => {
     openSheet('Einkauf', '<div id="v-shop" class="stack"><p class="note">Beleg fotografieren und prüfen. Nach dem Speichern hakst du die Artikel für den Vorrat ab.</p><button type="button" class="btn primary w100" data-act="scan">Beleg fotografieren</button><button type="button" class="btn w100" data-act="add">Betrag eintippen</button></div>');
   }
   function offerPantry(e, later){
-    const l = pantryItems(e), n = l.length;
-    openSheet('In den Vorrat?', '<p>' + n + ' Artikel' + (e.merchant ? ' von ' + esc(e.merchant) : '') + ' in der Vorrats-App abhaken?</p><p class="note">Übergeben werden nur Geschäft, Datum, Artikel und Preise. Konto, Summe und Foto bleiben hier.</p><button type="button" class="btn primary" id="vp-yes">Ja, abhaken</button><button type="button" class="btn" id="vp-no">Nicht jetzt</button>', root => {
+    const es = [].concat(e), n = es.reduce((a, x) => a + pantryItems(x).length, 0), from = es.length > 1 ? ' von ' + es.length + ' Belegen' : es[0].merchant ? ' von ' + esc(es[0].merchant) : '';
+    openSheet('In den Vorrat?', '<p>' + n + ' Artikel' + from + ' in der Vorrats-App abhaken?</p><p class="note">Übergeben werden nur Geschäft, Datum, Artikel und Preise. Konto, Summe und Foto bleiben hier.</p><button type="button" class="btn primary" id="vp-yes">Ja, abhaken</button><button type="button" class="btn" id="vp-no">Nicht jetzt</button>', root => {
       root.querySelector('#vp-yes').onclick = () => toPantry(e); root.querySelector('#vp-no').onclick = () => { closeSheet(); if (later) setTimeout(later, 400); };
     });
   }
   let offering = false;
+  /* Mehrere Belege auf einmal: erst alle prüfen und speichern, dann gemeinsam einräumen */
+  let batch = [], batchShop = false;
+  function endBatch(){
+    const l = batch, direct = batchShop; batch = []; batchShop = false; if (!l.length) return;
+    if (direct) { offering = true; toast('Gespeichert, jetzt einräumen …'); toPantry(l); return; }
+    offering = true; setTimeout(() => { offering = false; const sh = document.getElementById('sheet'); if (!sh || sh.hidden) offerPantry(l); }, 900);
+  }
   function hookPantry(){
     if (hookPantry.done) return; hookPantry.done = true; const sv = window.saveEntry, oe = window.openEntry;
     window.saveEntry = async e => {
       const old = S.entries.get(e.id), fresh = !(old && (old.items || []).length), box = !!inWork, shop = shopping && !old && e.type === 'expense'; await sv(e);
+      if (S.scanQ) { if (shop) { shopping = false; batchShop = true; } if (fresh && pantryFit(e) && !pantrySent(e.id)) batch.push(e); return; }
       if (shop) { shopping = false;
         if (pantryFit(e) && !pantrySent(e.id)) { offering = true; toast('Gespeichert, jetzt einräumen …'); toPantry(e); return; }
         if (!pantryItems(e).length) { offering = true; setTimeout(() => { offering = false; const to = document.getElementById('toast'); if (to) to.hidden = true; openSheet('Auch einräumen?', '<p class="note">Die Ausgabe ist gebucht. Ohne Beleg scannst du die Artikel einzeln in den Vorrat.</p><button type="button" class="btn primary w100" id="vp-in">Artikel scannen</button><button type="button" class="btn w100" id="vp-fin">Fertig</button>', root => { root.querySelector('#vp-in').onclick = () => leave('../#rein'); root.querySelector('#vp-fin').onclick = () => leave('../'); }); }, 700); return; } }
@@ -534,6 +542,7 @@ const Vault = (() => {
     };
     /* Zurück zum Vorrat: ein Tipp, von der Übersicht und vom Startbild aus. Vorher wird alles fertig gespeichert. */
     if (shopping) { const cs = window.closeSheet; window.closeSheet = (...a) => { shopping = false; cs(...a); }; }      // abgebrochen heißt kein Einkauf mehr
+    ['nextScan', 'stopScanQueue'].forEach(k => { const f = window[k]; window[k] = async (...a) => { const had = !!S.scanQ; const res = await f(...a); if (had && !S.scanQ) endBatch(); return res; }; });
     const hb = document.getElementById('homeBtn'); if (hb) hb.onclick = () => chain.then(goBack);
     const si = window.showIntro; if (typeof si === 'function') window.showIntro = (...a) => { if (shopping) return; const r = si(...a), i = document.getElementById('intro'); if (i && !i.querySelector('.v-home')) { const x = document.createElement('button'); x.type = 'button'; x.className = 'v-home'; x.textContent = '‹ Vorrat'; x.onclick = ev => { ev.stopPropagation(); chain.then(goBack); }; i.append(x); } return r; };
     window.openEntry = (id, preset) => { oe(id, preset); const e = id && S.entries.get(id), b = document.getElementById('sheetBody'); if (!e || !b || !pantryItems(e).length) return;

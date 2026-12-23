@@ -136,7 +136,7 @@ h3{margin:0;font-family:var(--f-display);font-size:var(--t-xl);font-weight:700}
 .sheet .input{background:var(--surface)}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}.btngrid>.field{justify-content:flex-end}
 /* iPhone: Datumsfelder bringen eigene Breite und Höhe mit und ragen sonst ins Nachbarfeld */
-input[type="date"].input{-webkit-appearance:none;appearance:none;display:flex;align-items:center;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:46px;line-height:normal;margin:0}
+select.input{-webkit-appearance:none;appearance:none;height:46px;padding-right:34px;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8a8e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9l5-5 5 5M7 15l5 5 5-5'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 12px center!important;background-size:16px!important}input[type="date"].input{-webkit-appearance:none;appearance:none;display:flex;align-items:center;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:46px;line-height:normal;margin:0}
 input[type="date"].input::-webkit-date-and-time-value{text-align:left;margin:0}
 .field>span{font-size:var(--t-m);font-weight:600;color:var(--muted)}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface-2);border-radius:var(--r-sm);padding:3px;gap:3px}
@@ -1746,7 +1746,7 @@ async function matchTake(pid){
 function matchNew(code, ctx){
   const m = mt && mt.code===code ? mt : null, name = m ? m.name.trim() : ctx.name||'', size = m ? m.size.trim() : ''; if(ctx.bon) bonNew(ctx.bon, ctx.i, code); else showNew(code); if(ctx.take) takeN = ctx.take;
   if(name){ $('newName').value = m && m.typed && !ctx.bon && name!==ctx.name ? name : niceName(name, catFrom(name, ctx.g)); }
-  const q = size ? parseOffQty({quantity:size}) : null; if(q){ const big = q.unit!=='Stk' && q.size >= 1000; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; }
+  const q = size ? parseOffQty({quantity:size}) : null; if(q){ const big = q.unit!=='Stk' && q.size >= 1000; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; $('newUnit').dataset.t = 1; }
   drawNewMode();
 }
 const catRank = n => { const i = CATS.findIndex(c => c[0]===n); return i < 0 ? CATS.length-1.5 : i; };
@@ -2415,7 +2415,7 @@ function editProd(pid){
   let selUnit = 'Stk', sizeVal = p.size;
   if(p.unit==='g'){ if(p.size >= 1000 && p.size % 100 === 0){ selUnit = 'kg'; sizeVal = p.size/1000; } else selUnit = 'g'; }
   if(p.unit==='ml'){ if(p.size >= 1000 && p.size % 100 === 0){ selUnit = 'l'; sizeVal = p.size/1000; } else selUnit = 'ml'; }
-  const units = [['kg','kg'],['g','g'],['l','l'],['ml','ml'],['Stk','Stück']].filter(([k]) => !locked || baseOf(k)===p.unit);
+  const units = [['kg','kg'],['g','g'],['l','l'],['ml','ml'],['Stk','Stück']];
   const packs = Object.entries(D.units).filter(([id,v]) => unitInfo(v.name)[0]==='Stk');
   const packSel = (packs.find(([id,v]) => v.name===p.pack) || packs[0] || [''])[0];
   const opt = (pairs, sel) => pairs.map(([v,l]) => '<option value="'+esc(v)+'"'+(String(v)===String(sel) ? ' selected' : '')+'>'+esc(l)+'</option>').join('');
@@ -2432,7 +2432,7 @@ function editProd(pid){
       '<label class="field"><span>Kategorie</span><select class="input" id="edGroup">'+catOptions(catNorm(D.groups[p.group_id]))+'</select></label>'+
     '</div>'+
     '<label class="field"><span>Barcode</span><input class="input" id="edCode" inputmode="numeric" value="'+esc(code)+'" placeholder="leer = ohne Barcode"></label>'+
-    (locked ? '<p class="hint">Die Grundeinheit (Gewicht, Volumen, Stück) lässt sich nur ändern, wenn nichts mehr im Bestand ist.</p>' : '')+
+    (locked ? '<p class="hint">Wechselst du zwischen Liter, Kilo und Stück, bleibt die Zahl der Packungen gleich.</p>' : '')+
     '<button class="btn primary block" id="edSave" onclick="saveProd('+pid+')">Speichern</button>'+
     '<button class="btn block" onclick="openProd('+pid+')">Abbrechen</button>');
 }
@@ -2447,7 +2447,8 @@ async function saveProd(pid){
   const code = $('edCode').value.trim(), oldCode = Object.keys(D.barcodes).find(k=>D.barcodes[k]===pid) || '';
   if(code && D.barcodes[code] && D.barcodes[code]!==pid){ toast('Barcode gehört schon zu „'+pname(D.barcodes[code])+'“'); return; }
   const unitChanged = unit !== p.unit, desc = descWithIcon(p.desc, oneIcon($('edIcon').value));
-  if(unitChanged && (D.stock[pid]?.amount||0) > 0){ toast('Einheit nur bei Bestand 0 änderbar'); return; }
+  if(unitChanged && queue.some(o => o.pid===pid)){ toast('Erst werden noch Buchungen übertragen – gleich nochmal probieren'); syncAll(); return; }      // die wären noch in der alten Einheit
+  const ratio = unitChanged ? size/p.size : 1;
   const btn = $('edSave'); btn.disabled = true; btn.textContent = 'Speichere …';
   if(isDemo()) grp = await catId(cat);
   else {
@@ -2455,7 +2456,10 @@ async function saveProd(pid){
     catch(e){ btn.disabled = false; btn.textContent = 'Speichern'; toast(e.config || e.status===undefined && !e.own ? 'Ändern geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return; }
   }
   Object.assign(p, {name, location_id:loc, group_id:grp, unit, size, pack:pk.name, packPl:pk.plural||pk.name, min, desc});
-  if(unitChanged){ p.stk = ''; p.stkPl = ''; }
+  if(unitChanged){
+    p.stk = ''; p.stkPl = ''; if(D.stock[pid]){ D.stock[pid].amount *= ratio; if(D.stock[pid].opened) D.stock[pid].opened *= ratio; } delete batches[pid];
+    D.log.forEach(l => { if(l.pid===pid) l.amount *= ratio; }); Object.keys(D.codeSize||{}).forEach(c => { if(D.barcodes[c]===pid) D.codeSize[c] *= ratio; });
+  }
   if(code !== oldCode){ if(oldCode) delete D.barcodes[oldCode]; if(code) D.barcodes[code] = pid; }
   D.products.sort((a,b)=>a.name.localeCompare(b.name,'de'));
   if(isDemo()) D.vol = computeVol(D);
@@ -2480,6 +2484,10 @@ async function grocySaveProduct(p, v){
     if(!baseId && v.unit!=='Stk'){ const e = new Error('In Grocy fehlt die Einheit „'+(v.unit==='g' ? 'g' : 'ml')+'“'); e.own = true; throw e; }
     qs = baseId || v.packId || qs; f = 1;
   }
+  /* Grocy wechselt die Einheit nur mit hinterlegter Umrechnung und rechnet dann Bestand, Preise und Verlauf selbst um.
+     Beides wird vorher angelegt: Bricht es ab, stimmt die Packungsgröße in jedem Zustand. */
+  const old = p.qs, change = v.unitChanged && old!==qs, per = +((p.f||1)*v.size/p.size).toFixed(8);
+  if(change){ await setPackSize(p.id, old, qs, per, true); if(v.packId && v.packId!==qs && v.packId!==old) await setPackSize(p.id, v.packId, qs, +v.size.toFixed(4), true); }
   const qp = v.packId || qs, factor = qp===qs ? 1 : +(v.size/f).toFixed(4);
   const body = {name:v.name, location_id:v.loc, product_group_id:v.grp, min_stock_amount:+(v.min/f).toFixed(4), qu_id_purchase:qp};
   if(v.desc !== undefined && v.desc !== (p.desc||'')) body.description = v.desc;
@@ -2493,6 +2501,11 @@ async function grocySaveProduct(p, v){
   }
   if(used < 0) throw lastErr;
   if(qp!==qs) await setPackSize(p.id, qp, qs, factor, used===1 || used===3);
+  if(change) try{      // Aufräumen: Barcodes und Einkaufsliste auf die neue Einheit, alte Umrechnungen weg
+    for(const b of (await api('/objects/product_barcodes')).filter(b => +b.product_id===p.id && +b.qu_id===old)) await api('/objects/product_barcodes/'+b.id, 'PUT', {amount:+b.amount > 0 ? +(b.amount*per).toFixed(4) : null, qu_id:qs});
+    for(const i of (await api('/objects/shopping_list')).filter(i => +i.product_id===p.id && +i.qu_id===old)) await api('/objects/shopping_list/'+i.id, 'PUT', {qu_id:qs});
+    if(old!==qp) for(const c of (await api('/objects/quantity_unit_conversions')).filter(c => +c.product_id===p.id && (+c.from_qu_id===old || +c.to_qu_id===old))) try{ await api('/objects/quantity_unit_conversions/'+c.id, 'DELETE'); }catch(e){ if(!e.grocy) throw e; }
+  }catch(e){}
   if(v.code !== v.oldCode){
     const bcs = await api('/objects/product_barcodes');
     if(v.oldCode){ const b = bcs.find(b => +b.product_id===p.id && b.barcode===v.oldCode); if(b) await api('/objects/product_barcodes/'+b.id, 'DELETE'); }
@@ -2808,14 +2821,19 @@ function bonAmount(item, p){
   const n = ' '+String(item.n||'').toLowerCase().replace(/,(?=\d)/g,'.')+' ', same = (a, b) => Math.abs(a-b) <= b*0.05, base = (v, u) => u==='kg' || u==='l' ? v*1000 : u==='cl' ? v*10 : v;
   if(p.unit==='g' && !isPack(p)){ const w = /[ (](\d{1,2}\.\d{3}) ?kg/.exec(n); if(w && +w[1] > 0) return Math.round(+w[1]*1000); }
   if(Math.abs(q0 - Math.round(q0)) > 0.001) return p.unit==='g' || p.unit==='ml' ? Math.round(q0*1000) : p.size;                                    // 0,532 kg an der Kassa gewogen
-  let q = Math.max(1, Math.round(q0)), cnt = 1, each = 0, m;
-  if(m = /(\d{1,2}) ?[x×] ?(\d+(?:\.\d+)?) ?(kg|g|cl|ml|l)\b/.exec(n)){ cnt = +m[1]; each = base(+m[2], m[3]); }
+  let q = Math.max(1, Math.round(q0)), cnt = 1, each = 0, wet = false, box = false, m;
+  if(m = /(\d{1,2}) ?[x×] ?(\d+(?:\.\d+)?) ?(kg|g|cl|ml|l)\b/.exec(n)){ cnt = +m[1]; each = base(+m[2], m[3]); wet = /l$/.test(m[3]); }
   else {
-    const z = /(\d+(?:\.\d+)?) ?(kg|g|cl|ml|l)\b/.exec(n.replace(/\([^)]*\)/g,' ')); if(z) each = base(+z[1], z[2]);
+    const z = /(\d+(?:\.\d+)?) ?(kg|g|cl|ml|l)\b/.exec(n.replace(/\([^)]*\)/g,' ')); if(z){ each = base(+z[1], z[2]); wet = /l$/.test(z[2]); }
+    if(p.unit==='Stk' && p.size > 1) box = [/[ (](\d{1,2}) ?er\b/, /[ (](\d{1,2}) ?[x×](?![a-z0-9.])/, /[ (](\d{1,2}) ?(?:stk|stück)(?![a-zäöü])/].some(re => { const k = re.exec(n); return !!k && same(+k[1], p.size); });      // der Beleg nennt den ganzen Karton
     if(m = /[ (](\d{1,2}) ?er\b/.exec(n)){ if(p.unit==='Stk' ? !same(+m[1], p.size) : p.unit==='ml') cnt = +m[1]; }                               // „6er 1,5 l“ sind 6 Flaschen, „Semmeln 4er 250 g“ ist eine Packung
     else if(q===1 && (m = /[ (](\d{1,2}) ?[x×](?![a-z0-9.])/.exec(n) || /[ (][x×] ?(\d{1,2})(?![\d.])/.exec(n) || /[ (](\d{1,2}) ?stk\b/.exec(n)) && !(p.unit==='Stk' && same(+m[1], p.size))) q = +m[1] || 1;
   }
-  const units = cnt > 1 ? (q % cnt===0 ? q : q*cnt) : q; if(p.unit==='Stk') return units*(cnt > 1 && p.size!==1 && !same(cnt, p.size) ? 1 : p.size);
+  const units = cnt > 1 ? (q % cnt===0 ? q : q*cnt) : q; 
+  if(p.unit==='Stk'){      // Karton als Packung: 24 Dosen am Beleg sind 24 Stück, nicht 24 Kartons
+    if(p.size===1 || cnt > 1 || (p.size >= 6 && q % p.size===0)) return units;
+    return wet && !box ? units : units*p.size;
+  }
   if(!each || each < 5) return units*p.size;
   if(cnt > 1 && same(cnt*each, p.size)) return Math.max(1, Math.round(units/cnt))*p.size;                                                          // das Produkt ist schon als ganzer Träger angelegt
   return isPack(p) || same(each, p.size) ? units*p.size : units*each;
@@ -2876,7 +2894,7 @@ function bonDraw(id, i){
   box.innerHTML = l.length ? '<div class="pgrid">'+l.map(p => '<button class="ptile" style="--t:'+tone(p)+'" onclick="bonAssign('+jsArg(id)+','+i+','+p.id+')"><span aria-hidden="true">'+sym(icon(p))+'</span><b>'+esc(p.name)+'</b></button>').join('')+'</div>' : '<p class="hint" style="margin:0">'+(q ? 'Nichts gefunden.' : 'Nichts Ähnliches im Vorrat. Such nach dem Namen, scann den Barcode oder leg es neu an.')+'</p>';
 }
 const bonPk = x => [packsText(x.pid, x.amt), bonEachTxt(x)].filter(Boolean).join(' · ');
-function bonStep(id, i, d){ const x = bonEdit(id, i, y => { y.hand = true; const p = prod(y.pid); const r = y.amt/p.size, whole = Math.abs(r-Math.round(r)) < 0.001; y.amt = Math.max(p.size, (whole ? Math.round(r)+d : d > 0 ? Math.ceil(r) : Math.floor(r))*p.size); }); if(x){ $('bonAmt').textContent = qty(x.pid, x.amt); $('bonPk').textContent = bonPk(x); } }
+function bonStep(id, i, d){ const x = bonEdit(id, i, y => { y.hand = true; const p = prod(y.pid); const r = y.amt/p.size, whole = Math.abs(r-Math.round(r)) < 0.001; y.amt = p.unit==='Stk' && !whole ? Math.max(1, y.amt+d) : Math.max(p.size, (whole ? Math.round(r)+d : d > 0 ? Math.ceil(r) : Math.floor(r))*p.size); }); if(x){ $('bonAmt').textContent = qty(x.pid, x.amt); $('bonPk').textContent = bonPk(x); } }
 function bonDate(id, i, v){ bonEdit(id, i, y => { y.bbd = v || null; }); }
 function bonSkip(id, i, always){ const x = bonEdit(id, i, y => { y.skip = true; }); if(x && always) LS.set('bonSkip', [bonKey(x.n)].concat(LS.get('bonSkip', [])).slice(0,300)); bonGet(id) ? openBon(id) : closeSheet(); renderAll(); }
 function bonDrop(id){
@@ -2885,7 +2903,7 @@ function bonDrop(id){
 }
 function bonNew(id, i, code){
   const x = bonGet(id)?.items[i]; if(!x) return; showNew(code || noCodeKey(x.n), {bon:id, i}); { const c = catFrom(x.n, x.g); if(c!==CAT_OTHER && c!==catGuess(x.n)) $('newGroup').value = c; }
-  $('newName').value = niceName(x.n.replace(/\s*\(\d+ ?x\)/i,''), catFrom(x.n, x.g)); const q = parseOffQty({quantity:x.n}); if(q){ const big = q.size >= 1000 && q.unit!=='Stk'; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; } drawNewMode();
+  $('newName').value = niceName(x.n.replace(/\s*\(\d+ ?x\)/i,''), catFrom(x.n, x.g)); const q = parseOffQty({quantity:x.n}); if(q){ const big = q.size >= 1000 && q.unit!=='Stk'; $('newSize').value = String(big ? q.size/1000 : q.size).replace('.',','); $('newUnit').value = q.unit==='g' ? (big ? 'kg' : 'g') : q.unit==='ml' ? (big ? 'l' : 'ml') : 'Stk'; $('newUnit').dataset.t = 1; } drawNewMode();
 }
 async function bonScan(id, i){
   openSheet('Barcode scannen', '<div class="scanwrap" id="scanwrap"><div id="reader"></div><div class="scanframe"></div></div><p class="hint" id="scanHint"></p><div class="field"><span>Oder Nummer eintippen</span><div style="display:flex;gap:8px"><input class="input" id="manualCode" inputmode="numeric" placeholder="EAN-Nummer"><button class="btn" onclick="bonCode('+jsArg(id)+','+i+',$(\'manualCode\').value.trim())">OK</button></div></div><button class="btn block" onclick="bonItem('+jsArg(id)+','+i+')">Zurück</button>', {onClose:stopScanner});
@@ -5975,7 +5993,7 @@ function showNew(code, forBon){
     '<div class="field"><span>Name</span><div style="display:flex;gap:8px"><input class="input" id="newName" placeholder="z. B. Vollmilch">'+(NOCODE.test(code) ? '' : '<button class="btn" onclick="lookupName(true)">Nachschlagen</button>')+'</div></div>'+
     '<div class="btngrid">'+
       '<label class="field"><span>Inhalt pro Packung</span><input class="input" id="newSize" type="text" inputmode="decimal" value="1"></label>'+
-      '<label class="field"><span>Einheit</span><select class="input" id="newUnit"><option value="kg">kg</option><option value="g">g</option><option value="l" selected>l</option><option value="ml">ml</option><option value="Stk">Stück</option></select></label>'+
+      '<label class="field"><span>Einheit</span><select class="input" id="newUnit" onchange="this.dataset.t=1"><option value="kg">kg</option><option value="g">g</option><option value="l" selected>l</option><option value="ml">ml</option><option value="Stk">Stück</option></select></label>'+
       '<label class="field"><span>Verpackung</span><select class="input" id="newPack">'+opts(D.units, null, v => unitInfo(v.name)[0]==='Stk').replace(/(<option value="\d+")(>Packung<)/, '$1 selected$2')+'</select></label>'+
       '<label class="field"><span>Mindestbestand</span><input class="input" id="newMin" type="text" inputmode="decimal" value="" placeholder="0"></label>'+
       '<label class="field"><span>Lagerort</span><select class="input" id="newLoc">'+opts(D.locations).replace('value="'+cfg.defLoc+'"', 'value="'+cfg.defLoc+'" selected')+'</select></label>'+
@@ -5992,7 +6010,13 @@ let newMode = null;   // null = Vorschlag der App, sonst selbst gewählt
 let newNever = null;
 const newNeverVal = () => newNever===null ? suggestNever($('newName').value, $('newGroup').value) : newNever;
 const newModeVal = () => newMode || suggestMode($('newName').value, $('newGroup').value);
+const WET = new Set(['Milch','Pflanzendrinks','Milchgetränke','Buttermilch & Sauermilch','Schlagobers','Kondensmilch','Kokosmilch','Olivenöl','Sonnenblumenöl','Rapsöl','Kürbiskernöl','Öl','Balsamico','Essig']);
+function newUnitGuess(){      // Inhalt unbekannt: Flüssiges in Litern, Mehl und Zucker in Kilo, sonst „1 Stück“, also eine Packung
+  const u = $('newUnit'), n = $('newName').value.trim(); if(!u || !n || u.dataset.t || $('newSize').value!=='1' || NOCODE.test(newCode||'')) return;
+  const c = $('newGroup').value || catGuess(n), k = kindGuess(n, c); u.value = c==='Getränke' || c==='Alkohol' || (k && WET.has(k.name)) ? 'l' : k && /^(Mehl|Zucker)$/.test(k.name) ? 'kg' : 'Stk';
+}
 function drawNewMode(){
+  newUnitGuess();
   const m = newModeVal();
   $('newModeSeg').innerHTML = MODES.map(([k,l])=>'<button aria-pressed="'+(m===k)+'" onclick="newMode=\''+k+'\';drawNewMode()">'+l+'</button>').join('');
   const nv = newNeverVal();
@@ -6046,7 +6070,7 @@ async function lookupName(manual){
     if(q.unit==='g' && v >= 1000){ sel = 'kg'; v = v/1000; }
     if(q.unit==='ml' && v >= 1000){ sel = 'l'; v = v/1000; }
     $('newSize').value = String(+v.toFixed(3)).replace('.', ',');
-    $('newUnit').value = sel;
+    $('newUnit').value = sel; $('newUnit').dataset.t = 1;
   }
   const img = p.image_front_small_url || p.image_front_thumb_url;
   show((img && /^https:\/\//.test(img) ? '<img src="'+esc(img)+'" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:10px;background:#fff;flex:none">' : '')+

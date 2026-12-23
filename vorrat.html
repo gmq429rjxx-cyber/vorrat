@@ -1107,7 +1107,8 @@ const MODE_HINT = {exact:'Jede Entnahme wird mit Menge gebucht, z. B. 250 g Mehl
 function suggestMode(name, group){
   const n = String(name||'').toLowerCase(), g = String(group||'').toLowerCase();
   if(/windel|feuchtt|klopapier|toilettenpapier|küchenrolle|waschmittel|spülmittel|tabs|zahnpasta|shampoo|duschgel|müllsäcke|müllbeutel|kaffee|filter/.test(n) || /drogerie|baby|haushalt/.test(g)) return 'pack';
-  if(/semmel(?!br)|weckerl|kornspitz|baguette|gebäck|salat(?!sauce|dressing)|banane/.test(n)) return 'none';
+  if(/\btk\b|tiefk[üu]hl|aufback|haltbar|getrocknet|chips|dose|\bglas\b|(erdäpfel|kartoffel|fleisch|wurst|nudel|obst|kraut|thunfisch|eier|bohnen|mais)salat|leberkäs/.test(n) || /tiefk|konserv|süß|getränk|wurst/.test(g)) return 'exact';
+  if(/semmel(?!br|kn)|weckerl|kornspitz|baguette|gebäck|salat(?!sauce|dressing|kr[äa]uter)|banane/.test(n)) return 'none';
   if(/brot/.test(g) && !/knäcke|toast|tortilla|tk|aufback/.test(n)) return 'none';
   if(/obst/.test(g) && !/erdäpfel|kartoffel|zwiebel|karott|möhre|knoblauch|äpfel|ingwer/.test(n)) return 'none';
   return 'exact';
@@ -1689,6 +1690,80 @@ async function doMerge(keep, ids, name){
   merging = false; for(let i=0; i<60 && syncing; i++) await new Promise(r => setTimeout(r, 250)); await syncAll();
   if(err) toast(err.own ? err.message : err.config || err.status===undefined ? 'Zusammenlegen geht nur mit Verbindung zu Grocy' : 'Grocy: '+err.message); return !err;
 }
+/* ---------- Produkte prüfen: Inhalt, der wohl nicht stimmt, mit fertigem Vorschlag ---------- */
+const isWet = p => { const c = catOf(p), k = kindOf(p); return c==='Getränke' || c==='Alkohol' || (!!k && WET.has(k.name)); };
+const DRY_CATS = new Set(['Fleisch, Wurst & Fisch','Obst & Gemüse','Brot & Backwaren','Mehl, Zucker & Backen','Nudeln, Reis & Hülsenfrüchte']);
+const offQty = {};      // Barcode → Inhalt laut Produktdatenbank, nur für diese Sitzung
+const okKey = p => p.id+':'+p.size+p.unit;
+const sizeTxt = q => q.unit==='Stk' && q.size===1 ? 'einfach 1 Packung' : '1 Packung = '+fmtBase(q.size, q.unit, q.unit==='Stk' ? 'Stück' : '');
+function unitIssue(p){
+  if(isNone(p) || LS.get('unitOk', []).includes(okKey(p))) return null;
+  const wet = isWet(p), dry = DRY_CATS.has(catOf(p)), code = Object.keys(D.barcodes).find(c => D.barcodes[c]===p.id && offQty[c]), packs = stockOf(p)/p.size;
+  if(p.unit!=='Stk') for(const [q, why] of [[parseOffQty({quantity:p.name}), 'Im Namen steht '], [code && offQty[code], 'Laut Barcode sind es ']]){
+    if(!q || q.unit==='Stk') continue; const n = q.size/p.size, txt = fmtBase(q.size, q.unit); if(q.unit===p.unit && (Math.abs(n-1) < 0.02 || (n > 1 && n <= 24 && Math.abs(n-Math.round(n)) < 0.001))) break;      // passt, oder der Name meint den ganzen Träger
+    if(q.unit!==p.unit && Math.abs(n-1) < 0.02 && !dry) break; return {why:why+txt, fix:{size:q.size, unit:q.unit}};
+  }
+  if(p.unit==='ml' && !wet && p.size===1000){ const k = kindOf(p); return {why:'„1 l“ hat die App nur eingetragen, weil sie den Inhalt nicht kannte', fix:k && /^(Mehl|Zucker)$/.test(k.name) ? {size:1000, unit:'g'} : {size:1, unit:'Stk'}}; }
+  if(p.unit==='ml' && dry) return {why:'Wird in Litern gezählt', fix:{size:p.size, unit:'g'}};
+  if(packs >= (p.unit==='Stk' && p.size > 1 ? 6 : 30)) return {why:'Daheim '+fmtDec(packs,1)+' Packungen'+(p.size===1 && p.unit==='Stk' ? '' : ' zu je '+fmtBase(p.size, p.unit, p.unit==='Stk' ? 'Stück' : ''))+', stimmt die Menge?', stock:true};
+  return null;
+}
+const unitIssues = () => D.products.map(p => ({p, i:unitIssue(p)})).filter(x => x.i);
+let chk = {open:0, busy:'', look:false};
+/* Alle Packungen bleiben, nur ihr Inhalt wird richtiggestellt. Grocy rechnet Bestand, Preise und Verlauf beim Wechsel der Einheit um;
+   bleibt die Einheit gleich, geht es deshalb kurz über eine andere. */
+async function setContent(pid, size, unit){
+  let p = prod(pid); if(!p) return false; if(p.unit===unit && Math.abs(p.size-size) < 0.001) return true;
+  if(!isDemo() && queue.some(o => o.pid===pid)){ await syncAll(); if(queue.some(o => o.pid===pid)){ toast('Erst müssen offene Buchungen zu Grocy'); return false; } p = prod(pid); if(!p) return false; }
+  const used = stockOf(p) > 0 || D.log.some(l => l.pid===pid), steps = p.unit===unit && used ? [unit==='g' ? 'ml' : 'g', unit] : [unit];
+  for(const u of steps){
+    const min = p.min/p.size*size, code = '', v = {name:p.name, loc:p.location_id, grp:p.group_id||null, unit:u, size, packId:p.qp, min, code, oldCode:code, unitChanged:u!==p.unit, desc:p.desc};
+    if(!isDemo()) try{ await grocySaveProduct(p, v); }catch(e){ toast(e.config || e.status===undefined && !e.own ? 'Ändern geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); syncAll(); return false; }
+    applyUnit(p, u, size, min);
+  }
+  saveLocal(); return true;
+}
+function applyUnit(p, unit, size, min){
+  const r = size/p.size; if(unit!==p.unit || r!==1){
+    if(D.stock[p.id]){ D.stock[p.id].amount *= r; if(D.stock[p.id].opened) D.stock[p.id].opened *= r; } delete batches[p.id];
+    D.log.forEach(l => { if(l.pid===p.id) l.amount *= r; }); Object.keys(D.codeSize||{}).forEach(c => { if(D.barcodes[c]===p.id) D.codeSize[c] *= r; });
+  }
+  if(unit!==p.unit){ p.stk = ''; p.stkPl = ''; } p.unit = unit; p.size = size; p.min = min;
+}
+function openCheck(){
+  chk = {open:0, busy:'', look:chk.look};
+  const draw = () => {
+    if(document.activeElement && document.activeElement.id==='ckIn') return;      // nicht beim Tippen neu zeichnen
+    const l = unitIssues(), fixes = l.filter(x => x.i.fix), none = D.products.filter(isNone).map(p => ({p, odd:suggestMode(p.name, catOf(p))!=='none'})).sort((a,b) => b.odd-a.odd || a.p.name.localeCompare(b.p.name,'de')), dis = chk.busy ? ' disabled' : '';
+    $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+(l.length ? 'Die Zahl der Packungen bleibt immer gleich, nur der Inhalt wird richtiggestellt.' : 'Alles sieht stimmig aus.')+(chk.look==='run' ? ' Schaue noch Barcodes nach …' : '')+'</p>'+
+      (fixes.length > 1 ? '<button class="btn primary block" id="ckAll" onclick="checkAll()"'+dis+'>'+(chk.busy || 'Alle '+fixes.length+' Vorschläge übernehmen')+'</button>' : '')+
+      l.map(({p, i}) => '<section class="panel stack" style="gap:10px" data-ck="'+p.id+'"><div class="mike-head">'+glyph(p.id)+'<div><b>'+esc(p.name)+'</b><span>'+esc(i.why)+'</span></div></div><div class="mrow"><span>Jetzt</span><b>'+esc(sizeTxt(p))+'</b></div>'+
+        (chk.open===p.id ? '<label class="field"><span>Inhalt einer Packung</span><input class="input" id="ckIn" autocomplete="off" placeholder="z. B. 500 g, 1,5 l oder 10 Stück" value="'+esc(chk.txt||'')+'" oninput="chk.txt=this.value"></label><div class="btngrid"><button class="btn small" onclick="chk.open=0;sheetRefresh()">Abbrechen</button><button class="btn small primary" onclick="checkOwn('+p.id+')">Speichern</button></div>'
+        : (i.fix ? '<button class="btn small primary block" onclick="checkFix('+p.id+')"'+dis+'>Ändern auf: '+esc(sizeTxt(i.fix))+'</button>' : '<button class="btn small primary block" onclick="prodInventory('+p.id+')"'+dis+'>Bestand korrigieren</button>')+
+          '<div class="btngrid"><button class="btn small" onclick="checkOk('+p.id+')"'+dis+'>Stimmt so</button><button class="btn small" onclick="checkOpen('+p.id+')"'+dis+'>Anderer Inhalt</button></div>')+'</section>').join('')+
+      (none.length ? '<div class="group-head">Wird nicht gezählt</div><p class="hint" style="margin:0">Was du doch im Bestand haben willst, hier umstellen.</p><div class="list">'+none.map(({p, odd}) => '<div class="row">'+glyph(p.id)+'<div class="row-main"><span class="row-title" style="white-space:normal">'+esc(p.name)+'</span>'+(odd ? '<span class="row-sub"><span class="chip warn">besser zählen</span></span>' : '')+'</div><button class="btn small" onclick="checkCount('+p.id+')"'+dis+'>Doch zählen</button></div>').join('')+'</div>' : '')+
+      '<button class="btn block" onclick="closeSheet()">Fertig</button>';
+  };
+  openSheet('Produkte prüfen', '', {refresh:draw}); draw(); checkLook();
+}
+/* Nur wo die alte Vorgabe steht und es einen Barcode gibt */
+async function checkLook(){
+  if(chk.look || cfg.off===false || isDemo()) return; const l = Object.keys(D.barcodes).filter(c => { const p = prod(D.barcodes[c]); return p && !isNone(p) && p.unit!=='Stk' && p.size===1000 && !(D.codeSize||{})[c] && !NOCODE.test(c); }).slice(0,60); if(!l.length){ chk.look = 'done'; return; }
+  chk.look = 'run'; const show = () => { if(sheetRefresh && $('sheetTitle').textContent==='Produkte prüfen' && !chk.busy) sheetRefresh(); }; show();
+  const work = async () => { while(l.length){ const c = l.shift(); try{ const o = await offFetch(c), q = o && parseOffQty(o); if(q) offQty[c] = q; }catch(e){} } }; await Promise.all([work(), work(), work()]); chk.look = 'done'; show(); if(tab==='stock') renderAll();
+}
+function checkOpen(pid){ chk.open = pid; chk.txt = ''; sheetRefresh(); const i = $('ckIn'); if(i){ i.focus(); i.onkeydown = e => { if(e.key==='Enter') checkOwn(pid); }; } }
+function checkOk(pid){ const p = prod(pid); if(p) LS.set('unitOk', [okKey(p)].concat(LS.get('unitOk', [])).slice(0,500)); renderAll(); }
+async function checkRun(txt, fn){ if(chk.busy) return; chk.busy = txt; const a = document.activeElement; if(a && a.blur) a.blur(); renderAll(); try{ return await fn(); }finally{ chk.busy = ''; chk.open = 0; renderAll(); if(!isDemo()) syncAll(); } }
+/* Danach gilt es als geprüft und kommt nicht wieder */
+async function checkSet(pid, q){ if(!(await setContent(pid, q.size, q.unit))) return false; LS.set('unitOk', [pid+':'+q.size+q.unit].concat(LS.get('unitOk', [])).slice(0,500)); return true; }
+function checkFix(pid){ const i = unitIssue(prod(pid)); if(!i || !i.fix) return; return checkRun('Speichere …', async () => { if(await checkSet(pid, i.fix)) toast(pname(pid)+': '+sizeTxt(i.fix)); }); }
+function checkOwn(pid){ const t = $('ckIn').value.trim(), q = /^\d+([.,]\d+)?$/.test(t) ? null : parseOffQty({quantity:t}); if(!q){ toast('Bitte mit Einheit, z. B. 500 g'); return; } return checkRun('Speichere …', async () => { if(await checkSet(pid, q)) toast(pname(pid)+': '+sizeTxt(q)); }); }
+function checkAll(){
+  const l = unitIssues().filter(x => x.i.fix).map(x => ({id:x.p.id, q:x.i.fix})); if(!l.length) return;
+  return checkRun('Speichere …', async () => { let n = 0; for(const x of l){ chk.busy = 'Speichere '+(n+1)+' von '+l.length+' …'; if($('ckAll')) $('ckAll').textContent = chk.busy; if(!(await checkSet(x.id, x.q))) return; n++; } toast(n+' Produkte richtiggestellt'); });
+}
+async function checkCount(pid){ const p = prod(pid); if(!p) return; const m = suggestMode(p.name, catOf(p)); await setCountMode(pid, m==='pack' ? 'pack' : 'exact'); renderAll(); }
 /* ---------- Unbekannter Barcode: gehört er zu etwas, das es schon gibt? ---------- */
 const codeSize = (code, p) => (code && (D.codeSize||{})[code]) || p.size;
 const sizeFits = (p, u) => u===p.unit || (u!=='Stk' && p.unit!=='Stk');
@@ -1861,12 +1936,13 @@ function updStock(){
   const wrapK = l => shelf ? '<div class="shelf">'+l.map(x => x.l.length > 1 ? kindTile(x) : shelfItem(x.l[0])).join('')+'<span class="sitem"><span class="semo"></span></span>'.repeat((3-l.length%3)%3)+'</div>' : '<div class="tiles">'+l.map(x => x.l.length > 1 ? kindTile(x) : stockTile(x.l[0])).join('')+'</div>';
   const dup = ui.filter==='all' && !q ? dupes() : [];
   const dupBox = dup.length ? '<div class="mike-card">'+mikeSVG('thinking','mini')+'<div class="mike-body"><p class="mike-text">'+(dup.length===1 ? '„'+esc(mergeName(dup[0]))+'“ gibt' : dup.length+' Lebensmittel gibt')+' es doppelt, nur von anderer Marke.</p><div class="mike-acts"><button class="btn small primary" onclick="openDupes()">Ansehen</button></div></div></div>' : '';
+  const odd = ui.filter==='all' && !q ? unitIssues().length : 0, oddBox = odd ? '<div class="mike-card">'+mikeSVG('thinking','mini')+'<div class="mike-body"><p class="mike-text">Bei '+(odd===1 ? 'einem Produkt' : odd+' Produkten')+' stimmt der Inhalt vielleicht nicht.</p><div class="mike-acts"><button class="btn small primary" onclick="openCheck()">Prüfen</button></div></div></div>' : '';      // zuerst die Einheiten: Doppelte lassen sich nur bei gleicher Einheit zusammenlegen
   if(ui.sort==='cat'){
     const g = {}; list.forEach(p => { const n = catOf(p); (g[n] = g[n] || []).push(p); });
     const names = Object.keys(g).sort((a,b)=>catRank(a)-catRank(b) || a.localeCompare(b,'de')), force = !!q || ui.filter!=='all' || names.length < 2, opened = LS.get('catOpen', []), isOpen = n => force || opened.includes(n), allOpen = names.every(isOpen);
     ui.catKeys = names;
     const byKind = !q && (ui.filter==='all' || /^cat/.test(ui.filter));
-    box.innerHTML = dupBox+(force ? '' : '<button class="linkbtn cat-all" onclick="toggleCats('+!allOpen+')">'+(allOpen ? 'Alle zuklappen' : 'Alle aufklappen')+'</button>')+names.map((n,i) => {
+    box.innerHTML = (oddBox || dupBox)+(force ? '' : '<button class="linkbtn cat-all" onclick="toggleCats('+!allOpen+')">'+(allOpen ? 'Alle zuklappen' : 'Alle aufklappen')+'</button>')+names.map((n,i) => {
       const l = g[n], on = isOpen(n), late = l.filter(p => expS.has(p.id)).length, soon = l.filter(p => dueS.has(p.id)).length, sum = catSum(l), had = l.filter(has);
       return '<section class="cat'+(on ? ' on' : '')+'" style="--t:'+toneOf(n)+'"><button class="cat-head" aria-expanded="'+on+'"'+(force ? ' disabled' : ' onclick="toggleCat('+i+')"')+'><span class="glyph emo" aria-hidden="true">'+sym(catEmo(n))+'</span><span class="cat-main"><b>'+esc(n)+'</b>'+
         '<small>'+(on ? l.length+(l.length===1 ? ' Produkt' : ' Produkte') : esc(kindLine(had)) || 'nichts da')+'</small></span><span class="cat-num"><b>'+esc(sum || '–')+'</b>'+(late ? '<span class="chip bad">'+late+' abgelaufen</span>' : soon ? '<span class="chip warn">'+soon+' bald fällig</span>' : '')+'</span>'+(force ? '' : '<svg class="cat-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>')+'</button>'+
@@ -6129,7 +6205,7 @@ function openSettings(){
             '<label class="field"><span>API-Schlüssel</span><input class="input" id="cfgKey" type="password" autocomplete="off" value="'+esc(cfg.key)+'" placeholder="Grocy → Einstellungen → API-Schlüssel"></label>'+
             '<button class="btn primary block" onclick="saveGrocy()">Speichern &amp; verbinden</button>'+(cfg.key ? '' : '<button class="linkbtn" onclick="setSource(\'demo\')">Erst mit Beispielen ausprobieren</button>')+
             '<p class="hint">'+(queue.length ? queue.length+' Buchung(en) warten auf Grocy.' : 'Alles synchronisiert.')+'</p>'+
-            '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button><button class="btn small" onclick="openSyncLog()">Sync-Protokoll</button>'+(failed.length ? '<button class="btn small danger" onclick="openFailed()">Abgelehnt: '+failed.length+'</button>' : '')+'</div>'+
+            '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button><button class="btn small" onclick="openSyncLog()">Sync-Protokoll</button><button class="btn small" onclick="openCheck()">Produkte prüfen</button>'+(failed.length ? '<button class="btn small danger" onclick="openFailed()">Abgelehnt: '+failed.length+'</button>' : '')+'</div>'+
             '<p class="hint">Damit Mengen stimmen: In Grocy als Lagereinheit <b>g</b>, <b>ml</b> oder <b>Stück</b> wählen und als Einkaufseinheit die Verpackung (z. B. Packung = 1000 g).</p>'+
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+
@@ -6184,7 +6260,7 @@ async function wipeEntries(){
   const del = async (table, l) => { for(const x of l){ try{ await api('/objects/'+table+'/'+x.id, 'DELETE'); }catch(e){ if(!e.grocy || e.status===401) throw e; stuck++; } } };
   try{
     say('Hole die Liste …'); const [ps, sl, shops, tasks] = await Promise.all([api('/objects/products'), api('/objects/shopping_list'), api('/objects/shopping_locations'), api('/objects/tasks')]);
-    queue = []; failed = []; synclog = []; ['bons','bonsDone','bonSkip','bonCount','apart','mergeFix','cooked','recipeShop','failed','synclog'].forEach(k => { try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }); lastDate = {}; saveLocal();   // erst wenn Grocy sicher erreichbar ist
+    queue = []; failed = []; synclog = []; ['bons','bonsDone','bonSkip','bonCount','apart','unitOk','mergeFix','cooked','recipeShop','failed','synclog'].forEach(k => { try{ localStorage.removeItem('vorrat_'+k); }catch(e){} }); lastDate = {}; saveLocal();   // erst wenn Grocy sicher erreichbar ist
     for(let i=0; i<ps.length; i++){ say((i+1)+' von '+ps.length+' Produkten'); await del('products', [ps[i]]); }
     say('Noch die Listen …'); const left = new Set(((await api('/objects/shopping_list'))||[]).map(x=>+x.id)); await del('shopping_list', sl.filter(x=>left.has(+x.id))); await del('shopping_locations', shops); await del('tasks', tasks.filter(t => String(t.name||'').startsWith(UNK)));
     await loadAll(); online = true; lastSync = new Date().toISOString(); saveLocal(); closeSheet(); showTab('dash');

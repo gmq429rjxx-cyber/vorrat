@@ -1598,7 +1598,7 @@ function ingWord(p, ing){
 function ingSense(p, ing){
   const c = catOf(p), n = p.name.toLowerCase(), x = ingCtx(ing.label), k = (kindOf(p)||{}).name||'';
   if(RAW_CATS.has(x.c) && c!==x.c && (SIDE_CATS.has(c) || MIX_RE.test(n) || /kn[öo]del/.test(n) || (c==='Brot & Backwaren') || (x.c==='Brot & Backwaren' && c==='Obst & Gemüse'))) return false;
-  if((x.c==='Fleisch, Wurst & Fisch' && MIX_RE.test(n)) || (x.c==='Gewürze, Öl & Essig' && c==='Süßes & Snacks')) return false; if(x.meat && (k==='Wurst & Würstel' || k==='Schinken & Speck')) return false;
+  if((x.c==='Fleisch, Wurst & Fisch' && MIX_RE.test(n)) || (x.c==='Gewürze, Öl & Essig' && c==='Süßes & Snacks')) return false; if(x.meat && (k==='Wurst & Würstel' || k==='Schinken & Speck' || /festtags|braten\b|\bganze[rs]?\b|im ganzen/.test(n) && !/braten|ganz/.test(ing.label.toLowerCase()))) return false;
   return !(x.onion && k==='Jungzwiebel') && !(ing.kw===KW.salz && k==='Kräutersalz') && !/kaffeewei[sß]/.test(n);
 }
 /* ---------- Bestand nach Sorten ---------- */
@@ -5923,9 +5923,12 @@ function needIn(p, ing, amt){
 function cookFactor(){ return (cfg.portions||4)/4; }
 let cookMemo = null;
 function cookPlans(){
-  const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit+(p.mode||'')+(p.group_id||'')).join(',')+'|'+JSON.stringify(LS.get('cooked', {}));
+  const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit+(p.mode||'')+(p.group_id||'')).join(',')+'|'+(D.log[0]?.id||0)+'|'+JSON.stringify(LS.get('cooked', {}));
   if(cookMemo && cookMemo.key===key) return cookMemo.plans;
-  const fac = cookFactor(), avail = D.products.filter(p => !isNone(p) && !isPack(p) && (D.stock[p.id]?.amount||0) > 0.0001), loose = D.products.filter(p => isNone(p) || isPack(p));
+  /* Volle Packungen im Bestand sind da, auch wenn nur ganze Packungen gezählt werden. Nachschauen heißt es nur bei Produkten, die gar nicht
+     gezählt werden, und wenn die letzte Packung erst vor Kurzem ausgebucht wurde: Davon kann noch eine offene daheim sein. */
+  const since = Date.now()-14*86400000, opened = new Set(D.log.filter(l => l.type==='consume' && !l.undone && !l.spoiled && new Date(String(l.ts).replace(' ', 'T')).getTime() > since).map(l => l.pid));
+  const fac = cookFactor(), avail = D.products.filter(p => !isNone(p) && (D.stock[p.id]?.amount||0) > 0.0001), loose = D.products.filter(p => isNone(p) || (isPack(p) && opened.has(p.id) && !((D.stock[p.id]?.amount||0) > 0.0001)));
   const cooked = LS.get('cooked', {}), fit = new Map(), fits = (p, ing) => { let m = fit.get(ing.kw); if(!m) fit.set(ing.kw, m = {all:D.products.filter(x => ingWord(x, ing))}); if(!m.all.length) return false; const k = 'k'+ingCtx(ing.label).key; return (m[k] = m[k] || new Set(m.all.filter(x => ingSense(x, ing)))).has(p); };      // jede Zutat nur einmal suchen, nicht in jedem Rezept neu
   const plans = RECIPES.map(r => {
     let need = 0, have = 0, rescue = [];
@@ -5953,12 +5956,11 @@ function cookPlans(){
       if(!ing.opt){ need++; have += row.status==='ok' || row.status==='unknown' ? 1 : row.status==='part' ? row.cover : 0; }
       return row;
     });
-    const pct = need ? have/need : 1, missing = rows.filter(x => !x.ing.basic && !x.ing.opt && (x.status==='miss' || x.status==='part'));
+    const check = rows.filter(x => x.status==='free' && !x.ing.opt), pct = need ? have/need : check.length ? 0 : 1, missing = rows.filter(x => !x.ing.basic && !x.ing.opt && (x.status==='miss' || x.status==='part'));
     const last = cooked[r.id] ? (Date.now()-cooked[r.id])/86400000 : null;
     rescue = rescue.filter((x,i,a) => a.findIndex(y=>y.pid===x.pid)===i).sort((a,b)=>a.days-b.days);
     const score = pct*100 + (pct>=0.999 ? 40 : 0) + Math.min(3, rescue.length)*14 + (rescue[0] ? (cfg.days - rescue[0].days)*2 : 0) - (last!==null && last<4 ? 35 : 0);
-    const check = rows.filter(x => x.status==='free' && !x.ing.opt);
-    return {r, rows, pct, missing, check, rescue, last, score, ready: pct>=0.999};
+    return {r, rows, need, pct, missing, check, rescue, last, score, ready: pct>=0.999};
   }).sort((a,b) => b.score-a.score);
   cookMemo = {key, plans};
   return plans;
@@ -6006,9 +6008,9 @@ function cookTipText(x){
 function recipeCard(x){
   const r = x.r, pct = Math.round(x.pct*100), reqd = x.rows.filter(y=>!y.ing.basic && !y.ing.opt && y.status!=='free'), okN = reqd.filter(y=>y.status==='ok'||y.status==='unknown').length;
   const meta = [r.min+' Min', r.tags.includes('v') ? 'vegetarisch' : '', r.tags.includes('k') ? 'für Kinder' : ''].filter(Boolean).join(' · ');
-  const line = x.ready ? '<span class="chip ok">'+(x.check.length ? 'Gezähltes da' : 'Alles da')+'</span>'+(x.check.length ? '<span class="rmiss">nachschauen: '+esc(x.check.map(c=>c.ing.label).slice(0,2).join(', '))+'</span>' : '') : '<span class="rmiss">'+okN+' von '+reqd.length+' da · fehlt: '+esc(x.missing.map(m=>m.ing.label).slice(0,3).join(', '))+'</span>';
+  const line = x.ready ? '<span class="chip ok">'+(x.check.length ? 'Fast alles da' : 'Alles da')+'</span>'+(x.check.length ? '<span class="rmiss">kurz schauen: '+esc(x.check.map(c=>c.ing.label).slice(0,2).join(', '))+'</span>' : '') : !x.need ? '<span class="rmiss">kurz schauen: '+esc(x.check.map(c=>c.ing.label).slice(0,3).join(', '))+'</span>' : '<span class="rmiss">'+okN+' von '+reqd.length+' da · fehlt: '+esc(x.missing.map(m => (m.status==='part' ? 'noch etwas ' : '')+m.ing.label).slice(0,3).join(', '))+'</span>';
   const chips = x.rescue.slice(0,2).map(z => '<span class="chip warn">rettet '+esc(pname(z.pid))+'</span>').join('') + (x.last!==null && x.last<7 ? '<span class="chip mute">'+(x.last<1 ? 'heute gekocht' : 'vor '+Math.max(1,Math.round(x.last))+' T. gekocht')+'</span>' : '');
-  return '<button class="rcard" style="--t:var(--c'+recipeTone(r)+')" onclick="openRecipe(\''+r.id+'\')"><div class="rtop"><span class="rglyph" aria-hidden="true">'+sym(recipeIcon(r))+'</span><div class="rmain"><b>'+esc(r.name)+'</b><span>'+esc(meta)+'</span></div><span class="rpct'+(x.ready?' ok':'')+'">'+pct+' %</span></div>'+
+  return '<button class="rcard" style="--t:var(--c'+recipeTone(r)+')" onclick="openRecipe(\''+r.id+'\')"><div class="rtop"><span class="rglyph" aria-hidden="true">'+sym(recipeIcon(r))+'</span><div class="rmain"><b>'+esc(r.name)+'</b><span>'+esc(meta)+'</span></div><span class="rpct'+(x.ready?' ok':'')+'">'+(x.need ? pct+' %' : '?')+'</span></div>'+
     '<div class="rbar"><i'+(x.ready ? ' class="ok"' : '')+' style="width:'+pct+'%"></i></div><div class="rfoot">'+line+chips+'</div></button>';
 }
 function setPortions(d){ cfg.portions = Math.max(1, Math.min(12, (cfg.portions||4)+d)); LS.set('cfg', cfg); renderAll(); }
@@ -6053,13 +6055,13 @@ function openRecipe(id){
       if(row.status==='unknown') sub = esc(pname(row.take[0].pid))+' – Menge bitte selbst prüfen';
       if(row.status==='miss') sub = row.known ? esc(row.known.name)+' ist aus' : 'nicht im Vorrat';
       if(row.status==='basic') sub = 'Grundzutat · '+esc(pname(row.cands[0].id))+' daheim';
-      if(row.status==='free') sub = isNone(row.free) ? 'wird nicht gezählt – kurz nachschauen' : 'offene Packung – kurz nachschauen';
+      if(row.status==='free') sub = isNone(row.free) ? 'wird nicht gezählt – kurz nachschauen' : 'keine volle Packung mehr, vielleicht noch eine offene';
       if(row.status==='basicmiss') sub = 'Grundzutat – meist daheim';
       const on = rowOnList(id, row), em = hit(EMO, row.ing.label.toLowerCase());
       if(on) sub = '<span class="onlist">🛒 auf der Einkaufsliste</span>';
       return '<div class="ing tap" onclick="toggleIng(\''+id+'\','+k+')"><span class="ingi '+c+'">'+i+'</span><div class="row-main"><span class="row-title">'+(em ? '<span aria-hidden="true">'+sym(em)+'</span> ' : '')+esc(row.ing.label)+(row.ing.opt ? ' <small>(optional)</small>' : '')+'</span><span class="row-sub">'+sub+'</span></div><span class="row-amt">'+fmtNeed(row, x)+'</span><button class="ingadd" aria-pressed="'+on+'" aria-label="'+esc(row.ing.label)+(on ? ' von der Einkaufsliste nehmen' : ' auf die Einkaufsliste')+'">'+(on ? ICON.check : ICON.plus)+'</button></div>';
     }).join('');
-    const canCook = x.rows.some(r => r.take.some(t=>t.amount>0)), nMiss = cookMissing(x).length, nOpen = cookMissing(x).filter(r => !rowOnList(id, r)).length;
+    const canCook = cookTakes(x).length > 0, nMiss = cookMissing(x).length, nOpen = cookMissing(x).filter(r => !rowOnList(id, r)).length;
     $('sheetTitle').textContent = x.r.name;
     $('sheetBody').innerHTML =
       '<div class="rmeta2"><span>'+x.r.min+' Min</span>'+(x.r.tags.includes('v') ? '<span>vegetarisch</span>' : '')+(x.r.tags.includes('k') ? '<span>für Kinder</span>' : '')+(x.rescue.length ? '<span class="chip warn">rettet '+esc(x.rescue.map(z=>pname(z.pid)).slice(0,3).join(', '))+'</span>' : '')+'</div>'+
@@ -6075,12 +6077,18 @@ function openRecipe(id){
   openSheet('', '', {refresh:draw, onClose:()=>keepAwake(false)}); draw(); keepAwake(true);
 }
 function cookMissing(x){ return x.rows.filter(r => !r.ing.basic && !r.ing.opt && (r.status==='miss' || r.status==='part')); }
-function cookTakes(x){ return x.rows.flatMap(r => r.ing.basic ? [] : r.take.filter(t=>t.amount>0)); }
+/* Was beim Kochen ausgebucht wird. Bei „nur ganze Packungen“ geht eine Packung erst weg, wenn eine neue aufgemacht wurde. */
+function cookTakes(x){
+  const out = [], packs = new Map();
+  x.rows.forEach(r => { if(!r.ing.basic) r.take.forEach(t => { const p = prod(t.pid); if(!p) return; if(isPack(p)) packs.set(p.id, (packs.get(p.id)||0)+t.amount); else if(t.amount > 0) out.push({pid:t.pid, amount:t.amount, on:true}); }); });
+  packs.forEach((need, pid) => { const p = prod(pid), n = Math.max(1, Math.ceil(need/p.size-0.05)); out.push({pid, amount:Math.min(D.stock[pid]?.amount||0, n*p.size), n, pack:true, on:need/p.size >= 0.75}); });
+  return out;
+}
 function askCooked(id){
   const x = cookPlans().find(y => y.r.id===id); if(!x) return;
-  const takes = cookTakes(x), unk = x.rows.filter(r=>r.status==='unknown');
+  const takes = cookTakes(x), unk = x.rows.filter(r=>r.status==='unknown' && !isPack(prod(r.take[0].pid)));
   $('ckActs').innerHTML = '<p style="margin:0;font-weight:600">Das wird ausgebucht – abwählen, was du nicht verwendet hast:</p>'+
-    '<section class="panel" style="padding:4px 0">'+takes.map((t,i) => '<label class="ing"><input type="checkbox" class="cktake" data-i="'+i+'" checked style="width:20px;height:20px;accent-color:var(--accent)"><div class="row-main"><span class="row-title">'+esc(pname(t.pid))+'</span></div><span class="row-amt">'+esc(qty(t.pid, t.amount))+'</span></label>').join('')+'</section>'+
+    '<section class="panel" style="padding:4px 0">'+takes.map((t,i) => '<label class="ing"><input type="checkbox" class="cktake" data-i="'+i+'"'+(t.on ? ' checked' : '')+' style="width:20px;height:20px;accent-color:var(--accent)"><div class="row-main"><span class="row-title">'+esc(pname(t.pid))+'</span>'+(t.pack ? '<span class="row-sub" style="white-space:normal">'+(t.on ? 'geht dafür fast oder ganz auf' : 'nur anhaken, wenn du eine neue Packung aufgemacht hast')+'</span>' : '')+'</div><span class="row-amt">'+esc(t.pack ? t.n+' '+packName(prod(t.pid), t.n) : qty(t.pid, t.amount))+'</span></label>').join('')+'</section>'+
     (unk.length ? '<p class="hint" style="margin:0">'+esc(unk.map(r=>pname(r.take[0].pid)).join(', '))+' bitte selbst ausbuchen – Menge lässt sich nicht umrechnen.</p>' : '')+
     '<div class="btngrid"><button class="btn" onclick="openRecipe(\''+id+'\')">Abbrechen</button><button class="btn primary" onclick="cookDone(\''+id+'\')">Ausbuchen</button></div>';
   try{ $('ckActs').scrollIntoView({block:'end', behavior:'smooth'}); }catch(e){}
@@ -6088,12 +6096,12 @@ function askCooked(id){
 function cookDone(id){
   const x = cookPlans().find(y => y.r.id===id); if(!x) return;
   const takes = cookTakes(x), boxes = [...document.querySelectorAll('.cktake')];
-  const sel = boxes.length ? takes.filter((t,i) => boxes[i] && boxes[i].checked) : takes;
+  const sel = takes.filter((t,i) => boxes.length ? boxes[i] && boxes[i].checked : t.on);
   const ops = sel.map(t => ({type:'consume', pid:t.pid, amount:t.amount}));
-  ops.forEach(op => enqueue(op, true));
+  ops.forEach(op => enqueue(op, true)); const listed = ops.filter(op => autoList(op.pid)).map(op => op.pid);
   const c = LS.get('cooked', {}); c[id] = Date.now(); LS.set('cooked', c);
   closeSheet(); renderAll();
-  toast('Guten Appetit! '+ops.length+' Zutat'+(ops.length===1?'':'en')+' ausgebucht', 'Rückgängig', async ()=>{ for(const op of ops.slice().reverse()) await undoOp(op); const cc = LS.get('cooked', {}); delete cc[id]; LS.set('cooked', cc); renderAll(); });
+  toast('Guten Appetit! '+ops.length+' Zutat'+(ops.length===1?'':'en')+' ausgebucht'+(listed.length ? ' · '+listed.length+' auf der Einkaufsliste' : ''), 'Rückgängig', async ()=>{ for(const op of ops.slice().reverse()) await undoOpen(op, listed.includes(op.pid)); const cc = LS.get('cooked', {}); delete cc[id]; LS.set('cooked', cc); renderAll(); });
 }
 /* Zutat ↔ Einkaufsliste. Gemerkt wird, wie viel dieses Rezept beigetragen hat, damit Abwählen nur das wieder abzieht. */
 const rowProd = row => row.free || row.cands[0] || row.known || null;

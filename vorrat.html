@@ -913,7 +913,7 @@ async function loadAll(){
     const same = qp===qs && unit!=='Stk';
     return {id:+p.id, name:p.name, location_id:+p.location_id, group_id:p.product_group_id ? +p.product_group_id : null,
       unit, f, size:factor*f, pack: same ? 'Packung' : up.name, packPl: same ? 'Packungen' : up.plural,
-      stk: unit==='Stk' ? us.name : '', stkPl: unit==='Stk' ? us.plural : '', min:(+p.min_stock_amount||0)*f, qs, qp, price:0, shelf:Math.max(0, +p.default_best_before_days||0), never:+p.default_best_before_days===-1, desc:p.description||'', mode:modeFromDesc(p.description)};
+      stk: unit==='Stk' ? us.name : '', stkPl: unit==='Stk' ? (us.plural==='Stücke' ? 'Stück' : us.plural) : '', min:(+p.min_stock_amount||0)*f, qs, qp, price:0, shelf:Math.max(0, +p.default_best_before_days||0), never:+p.default_best_before_days===-1, desc:p.description||'', mode:modeFromDesc(p.description)};
   }).sort((a,b)=>a.name.localeCompare(b.name,'de'));
   const F = pid => (X.products.find(p=>p.id===pid) || {f:1}).f;
   bcs.forEach(b => { const p = +b.amount > 0 && +b.qu_id && X.products.find(p=>p.id===+b.product_id), c = p && conv(p.id, +b.qu_id, p.qs); if(c) X.codeSize[b.barcode] = +b.amount*c*p.f; });      // andere Packungsgröße dieses Barcodes
@@ -1965,7 +1965,7 @@ function tplShop(){ return `
     <input id="shopInput" list="productNames" placeholder="Was fehlt?" autocomplete="off" style="flex:1;min-width:0;border:0;background:none;font-size:var(--t-input);padding:8px 0;outline:none">
     <button class="tab-add" style="width:38px;height:38px;box-shadow:none" aria-label="Hinzufügen">${ICON.plus}</button>
   </form>
-  <div class="btngrid"><button class="btn small" onclick="addMissing()">Knappe übernehmen</button><button class="btn small" onclick="clearDone()">Erledigte entfernen</button></div>
+  <button class="btn small block" onclick="addMissing()">Knappe übernehmen</button>
   <button class="btn block" id="bonBtn" onclick="openBon()" hidden></button>
   <div id="shopList" class="stack"></div>
   <button class="btn primary block" id="buyBtn" onclick="bookPurchases()" hidden></button>`; }
@@ -2037,16 +2037,19 @@ function updShop(){
   $('shopFoot').textContent = est ? 'Geschätzt ca. '+fmtMoney(est) : '';
   const box = $('shopList');
   if(!D.shop.length){ box.innerHTML = '<div class="list"><div class="empty">'+mikeSVG('happy','empty-mk bob')+'<strong>Liste ist leer</strong><span>Nichts fehlt gerade.</span></div></div>'; $('buyBtn').hidden = true; return; }
+  /* Abgehaktes verlässt seine Kategorie und liegt unten im Einkaufswagen, das zuletzt Abgehakte oben */
+  const cart = LS.get('cart', []), rank = i => { const n = cart.indexOf(String(i.id)); return n < 0 ? 999 : n; }, inCart = D.shop.filter(i => i.done).sort((a,b) => rank(a)-rank(b));
   const groups = {};
-  D.shop.forEach(i => { const p = i.product_id && prod(i.product_id); const g = p ? catOf(p) : catGuess(shopName(i)) || CAT_OTHER; (groups[g] = groups[g]||[]).push(i); });
-  box.innerHTML = Object.keys(groups).sort((a,b)=>catRank(a)-catRank(b) || a.localeCompare(b,'de')).map(g =>
-    '<div class="group-head tinted" style="--t:'+toneOf(g)+'">'+esc(g)+'</div><div class="list">' + groups[g].sort((a,b)=>a.done-b.done).map(i=>{
+  open.forEach(i => { const p = i.product_id && prod(i.product_id); const g = p ? catOf(p) : catGuess(shopName(i)) || CAT_OTHER; (groups[g] = groups[g]||[]).push(i); });
+  const row = i => {
       const name = shopName(i), have = i.product_id && !isNone(prod(i.product_id)) ? (D.stock[i.product_id]?.amount||0) : null, sid = jsArg(i.id);
       return '<div class="row">'+
         '<button class="glyph emo'+(i.done?' done':'')+'" style="border:0;--t:'+(i.product_id ? tone(prod(i.product_id)) : 'var(--c12)')+'" aria-label="Abhaken" onclick="toggleShop('+sid+')">'+(i.done ? ICON.check : sym(i.product_id ? icon(prod(i.product_id)) : catGuess(name) ? nameIcon(name) : '🛒'))+'</button>'+
-        '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub" style="white-space:normal">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(qty(i.product_id, have)) : '')+'</span>'+(i.done ? '' : cheapLine(i.product_id))+'</div>'+
+        '<div class="row-main" onclick="toggleShop('+sid+')"><span class="row-title" style="'+(i.done?'text-decoration:line-through;color:var(--muted)':'')+'">'+esc(name)+'</span><span class="row-sub" style="white-space:normal">'+esc(shopQty(i))+(have!==null ? ' · daheim '+esc(have && simplePack(prod(i.product_id)) ? amtText(prod(i.product_id), have) : qty(i.product_id, have)) : '')+'</span>'+(i.done ? '' : cheapLine(i.product_id))+'</div>'+
         (i.done ? '' : '<div class="stepper"><button aria-label="Weniger" onclick="shopAmt('+sid+',-1)">'+ICON.minus+'</button><button aria-label="Mehr" onclick="shopAmt('+sid+',1)">'+ICON.plus+'</button></div>')+'</div>';
-    }).join('') + '</div>').join('');
+  };
+  box.innerHTML = (open.length ? '' : '<div class="list"><div class="empty"><strong>Alles im Wagen</strong><span>Es fehlt nichts mehr.</span></div></div>')+Object.keys(groups).sort((a,b)=>catRank(a)-catRank(b) || a.localeCompare(b,'de')).map(g => '<div class="group-head tinted" style="--t:'+toneOf(g)+'">'+esc(g)+'</div><div class="list">'+groups[g].map(row).join('')+'</div>').join('')+
+    (inCart.length ? '<div class="group-head" id="cartHead">Im Einkaufswagen <span aria-hidden="true">'+sym('🛒')+'</span> · '+inCart.length+'</div><div class="list" id="cartList">'+inCart.map(row).join('')+'</div><button class="btn small block" onclick="clearDone()">Erledigte entfernen</button>' : '');
   const n = D.shop.filter(i=>i.done && i.product_id && !isNone(prod(i.product_id))).length;
   $('buyBtn').hidden = !n; $('buyBtn').innerHTML = ICON.check+' '+n+' gekaufte ins Lager buchen';
 }
@@ -2067,7 +2070,7 @@ function toShop(pid){
   const p = prod(pid), miss = D.vol.missing.find(m=>m.pid===pid);
   enqueue({type:'shopAdd', tmp:'tmp'+Date.now(), pid, amount:Math.max(1, Math.ceil((miss?.missing || 0)/(p?.size||1)))}); toast(pname(pid)+' auf der Liste');
 }
-function toggleShop(id){ const i = D.shop.find(x => String(x.id)===String(id)); if(i) enqueue({type:'shopDone', id:i.id, done:!i.done}); }
+function toggleShop(id){ const i = D.shop.find(x => String(x.id)===String(id)); if(!i) return; const done = !i.done, key = String(i.id); LS.set('cart', (done ? [key] : []).concat(LS.get('cart', []).filter(x => x!==key)).slice(0,200)); enqueue({type:'shopDone', id:i.id, done}); if(done) toast(shopName(i)+' ist im Einkaufswagen', 'Zurück', () => toggleShop(id)); }
 function bookPurchases(){
   const bought = D.shop.filter(i=>i.done && i.product_id && !isNone(prod(i.product_id)));
   bought.forEach(i=>{ const p = prod(i.product_id); enqueue({type:'add', pid:i.product_id, amount:i.amount*(p?.size||1)}, true); enqueue({type:'shopDelete', id:i.id}, true); });

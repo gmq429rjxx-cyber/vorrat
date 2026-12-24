@@ -400,7 +400,7 @@ body.easy .tabbar{display:none}body.easy .easyback{display:block}
 .ppaper{width:100%;border-radius:10px;border:1px solid var(--line);background:#fff;display:block}
 .need{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid var(--line)}.need:first-child{border-top:0}.need input{width:22px;height:22px;flex:none;accent-color:var(--accent)}.need .row-main{gap:0}.need[data-on="1"]{opacity:.55}
 .draft{padding:7px 14px;border-radius:12px;background:color-mix(in srgb,var(--accent) 16%,transparent);font-size:var(--t-s);text-align:center}
-.pday.past{opacity:.55}.portsize{display:flex;flex-direction:column;align-items:center;gap:0}.portsize .linkbtn{padding:4px 8px;font-size:var(--t-s)}
+.pday.past{opacity:.55}.used{flex-wrap:nowrap;gap:10px}.used>.cktake{width:22px;height:22px;flex:none;accent-color:var(--accent)}.ckamt{display:flex;align-items:center;gap:5px;flex:none}.ckamt .input{width:74px;padding:8px;text-align:right;font-variant-numeric:tabular-nums}.ckamt span{min-width:26px;color:var(--muted);font-size:var(--t-s)}.used .ckall{padding:8px 2px;flex:none;font-size:var(--t-s)}.portsize{display:flex;flex-direction:column;align-items:center;gap:0}.portsize .linkbtn{padding:4px 8px;font-size:var(--t-s)}
 </style>
 </head>
 <body>
@@ -1117,7 +1117,7 @@ const modeFromDesc = d => { const m = /\[Zählweise: (Packung|nicht zählen)\]/.
 const descWithMode = (d, mode) => (String(d||'').replace(MODE_RE, '') + (mode==='pack' ? ' [Zählweise: Packung]' : mode==='none' ? ' [Zählweise: nicht zählen]' : '')).trim();
 const isPack = p => !!p && p.mode==='pack', isNone = p => !!p && p.mode==='none';
 const MODES = [['exact','Genau'],['pack','Beim Öffnen'],['none','Nicht zählen']];
-const MODE_HINT = {exact:'Jede Entnahme wird mit Menge gebucht, z. B. 250 g Mehl.', pack:'Gezählt werden nur ungeöffnete Packungen. Ausgebucht wird, wenn du eine neue aufmachst.', none:'Kein Bestand und kein Ablaufdatum. Auf die Einkaufsliste setzen geht weiterhin.'};
+const MODE_HINT = {exact:'Jede Entnahme wird mit Menge gebucht, z. B. 250 g Mehl.', pack:'Gezählt werden nur ungeöffnete Packungen. Ausgebucht wird, wenn du eine neue aufmachst, oder beim Kochen mit der Menge, die du eingibst.', none:'Kein Bestand und kein Ablaufdatum. Auf die Einkaufsliste setzen geht weiterhin.'};
 function suggestMode(name, group){
   const n = String(name||'').toLowerCase(), g = String(group||'').toLowerCase();
   if(/windel|feuchtt|klopapier|toilettenpapier|küchenrolle|waschmittel|spülmittel|tabs|zahnpasta|shampoo|duschgel|müllsäcke|müllbeutel|kaffee|filter/.test(n) || /drogerie|baby|haushalt/.test(g)) return 'pack';
@@ -2445,7 +2445,7 @@ function openProd(pid){
     }
     $('sheetBody').innerHTML =
       '<div class="row-sub" style="justify-content:center">'+'<button class="linkbtn catbtn" onclick="pickCat('+pid+')">'+sym(catEmo(catOf(p)))+' '+esc(catOf(p))+'</button>'+esc(D.locations[p.location_id] ? ' · '+D.locations[p.location_id] : '')+'</div>'+
-      '<div class="bigstep stepper"><button aria-label="'+esc(p.pack)+' ausbuchen" onclick="quick('+pid+',-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(mode==='pack' ? packCount(p).slice(5) : qty(pid, s.amount))+'</b><span>'+esc(mode==='pack' ? 'ungeöffnet' : packsText(pid, s.amount) || (s.amount ? '' : 'nichts da'))+'</span></div><button aria-label="'+esc(p.pack)+' einbuchen" onclick="plusOne('+pid+')">'+ICON.plus+'</button></div>'+
+      '<div class="bigstep stepper"><button aria-label="'+esc(p.pack)+' ausbuchen" onclick="quick('+pid+',-1)">'+ICON.minus+'</button><div class="val"><b>'+esc(mode==='pack' ? packCount(p).slice(5) : qty(pid, s.amount))+'</b><span>'+esc(mode==='pack' ? (s.amount > 0 && s.amount/p.size-Math.floor(s.amount/p.size+.02) > .02 ? 'eine davon angebrochen' : 'ungeöffnet') : packsText(pid, s.amount) || (s.amount ? '' : 'nichts da'))+'</span></div><button aria-label="'+esc(p.pack)+' einbuchen" onclick="plusOne('+pid+')">'+ICON.plus+'</button></div>'+
       (mode==='pack'
         ? '<button class="btn primary block" onclick="openPack('+pid+')"'+(s.amount>0?'':' disabled')+'>Neue Packung geöffnet</button><button class="btn block" onclick="bookSheet('+pid+',null,\'add\')">'+ICON.plus+' Einbuchen</button>'
         : '<div class="btngrid"><button class="btn primary" onclick="bookSheet('+pid+',null,\'consume\')">'+ICON.minus+' Ausbuchen</button><button class="btn" onclick="bookSheet('+pid+',null,\'add\')">'+ICON.plus+' Einbuchen</button></div>')+
@@ -6218,11 +6218,10 @@ function planCooked(id){
   const p = planGet(), t = tdy(), ok = k => p[k] && p[k].r===id && !p[k].c, k = ok(pl.from) ? pl.from : Object.keys(p).filter(k => 'fma'.includes(k[10]) && ok(k) && k.slice(0,10) >= t).sort((a,b) => a.slice(0,10).localeCompare(b.slice(0,10)) || 'fma'.indexOf(a[10])-'fma'.indexOf(b[10]))[0]; pl.from = null;
   if(!k || dayDate(k.slice(0,10))-new Date() > 7*86400000) return null; const e = p[k]; planSet(k, Object.assign({}, e, {c:1})); return () => planSet(k, e);
 }
-function planTakes(e){ return (e.u||[]).map(([id], i) => { const q = prod(id), have = stockOf(q||{id}), a = uAmt(e, i); if(!q || isNone(q) || !(have > 0)) return null; if(!isPack(q)) return {pid:id, amount:Math.min(have, a)}; const n = Math.max(1, Math.ceil(a/q.size-.05)); return i && a/q.size < .75 ? null : {pid:id, amount:Math.min(have, n*q.size)}; }).filter(Boolean); }
+function planTakes(e){ return (e.u||[]).map(([id], i) => { const q = prod(id), d = q ? openedDays(q) : null; return !q || isNone(q) || !(stockOf(q) > 0) ? null : Object.assign({pid:id, amount:Math.min(stockOf(q), Math.round(uAmt(e, i))), on:d===null}, d===null ? {} : {opened:d}); }).filter(Boolean); }
 function planEat(k){
-  const e = planGet()[k]; if(!e || e.c) return; const ops = planTakes(e).map(t => ({type:'consume', pid:t.pid, amount:t.amount})), txt = ops.map(o => amtText(prod(o.pid), o.amount)+' '+plainName(pname(o.pid))).join(', ');
-  ops.forEach(op => enqueue(op, true)); const listed = ops.filter(op => autoList(op.pid)).map(op => op.pid); planSet(k, Object.assign({}, e, {c:1})); closeSheet(); renderAll();
-  toast('Ausgebucht: '+txt, 'Rückgängig', async () => { planSet(k, e); for(const op of ops.slice().reverse()) await undoOpen(op, listed.includes(op.pid)); renderAll(); });
+  const e = planGet()[k]; if(!e || e.c) return;
+  openUsed({title:'Was habt ihr verwendet?', rows:planTakes(e), back:() => planOpen(k), done:() => ckBook(() => { planSet(k, Object.assign({}, e, {c:1})); return () => planSet(k, e); })});
 }
 function planNext(k){ const cur = planGet()[k], seen = (pl.seen = pl.seen||{}), s = seen[k] = (seen[k]||[]).concat(cur.r), z = planRank(k).find(z => !s.includes(z.x.r.id) && !z.used); if(z){ planSet(k, {r:z.x.r.id}); renderAll(); planOpen(k); } }
 function planDrop(k){ const e = planGet()[k]; planSet(k); closeSheet(); renderAll(); toast(eName(e)+' entfernt', 'Rückgängig', () => { planSet(k, e); renderAll(); }); }
@@ -6345,31 +6344,57 @@ function openRecipe(id){
   openSheet('', '', {refresh:draw, onClose:()=>keepAwake(false)}); draw(); keepAwake(true);
 }
 function cookMissing(x){ return x.rows.filter(r => !r.ing.basic && !r.ing.opt && (r.status==='miss' || r.status==='part')); }
-/* Was beim Kochen ausgebucht wird. Bei „nur ganze Packungen“ geht eine Packung erst weg, wenn eine neue aufgemacht wurde. */
+/* Was beim Kochen ausgebucht wird: die Mengen aus dem Rezept als Vorschlag, gebucht wird, was wirklich verwendet wurde */
+const NO_BOOK = /^(salz|meersalz|pfeffer|wasser)\b/i, DRY = /mehl|zucker|stärke|kakao|pulver|zimt|brösel|sesam|grieß|curry/i;
+function bookAmt(p, g, amt){      // null = lässt sich nicht umrechnen, dann bleibt das Feld leer
+  if(!amt || /brühe|bouillon/i.test(g.label)) return null; const n = needIn(p, g, amt); if(n!==null) return n;
+  return (g.unit==='EL' || g.unit==='TL') && p.unit!=='Stk' ? amt*(DRY.test(g.label) ? (g.unit==='EL' ? 10 : 4) : (g.unit==='EL' ? 15 : 5)) : null;
+}
+/* Wurde vor Kurzem eine ganze Packung als geöffnet gebucht, ist der Inhalt schon weg: nicht doppelt abziehen */
+function openedDays(p){
+  if(!isPack(p) || Math.abs(stockOf(p)/p.size-Math.round(stockOf(p)/p.size)) > .02) return null; const l = D.log.find(l => l.pid===p.id && l.type==='consume' && !l.undone && !l.spoiled); if(!l) return null;
+  const n = Math.abs(l.amount)/p.size, d = Math.floor((Date.now()-parseTs(l.ts).getTime())/86400000); return n > .98 && Math.abs(n-Math.round(n)) < .02 && d <= 14 ? Math.max(0, d) : null;
+}
 function cookTakes(x){
-  const out = [], packs = new Map();
-  x.rows.forEach(r => { if(!r.ing.basic) r.take.forEach(t => { const p = prod(t.pid); if(!p) return; if(isPack(p)) packs.set(p.id, (packs.get(p.id)||0)+t.amount); else if(t.amount > 0) out.push({pid:t.pid, amount:t.amount, on:true}); }); });
-  packs.forEach((need, pid) => { const p = prod(pid), n = Math.max(1, Math.ceil(need/p.size-0.05)); out.push({pid, amount:Math.min(D.stock[pid]?.amount||0, n*p.size), n, pack:true, on:need/p.size >= 0.75}); });
-  return out;
+  const m = new Map(), put = (pid, a) => { const p = prod(pid); if(!p || isNone(p) || !(stockOf(p) > 0)) return; const o = m.get(pid) || {pid, amount:0}; if(a===null) o.free = true; else o.amount += a; m.set(pid, o); };
+  x.rows.forEach(r => { const g = r.ing; if(NO_BOOK.test(g.label) || g.unit==='Prise') return; if(g.basic){ const p = r.cands[0]; if(p){ const a = bookAmt(p, g, r.amt); put(p.id, a===null ? null : Math.min(a, stockOf(p))); } } else if(r.status==='unknown') put(r.take[0].pid, null); else r.take.forEach(t => { if(t.amount > 0) put(t.pid, t.amount); }); });
+  return [...m.values()].map(o => { const p = prod(o.pid), d = openedDays(p); o.amount = Math.min(stockOf(p), p.unit==='Stk' ? Math.ceil(o.amount*4-.01)/4 : Math.round(o.amount)); o.on = o.amount > 0 && d===null; if(d!==null) o.opened = d; return o; });
 }
-function askCooked(id){
-  const x = cookPlans().find(y => y.r.id===id); if(!x) return;
-  const takes = cookTakes(x), unk = x.rows.filter(r=>r.status==='unknown' && !isPack(prod(r.take[0].pid)));
-  $('ckActs').innerHTML = '<p style="margin:0;font-weight:600">Das wird ausgebucht – abwählen, was du nicht verwendet hast:</p>'+
-    '<section class="panel" style="padding:4px 0">'+takes.map((t,i) => '<label class="ing"><input type="checkbox" class="cktake" data-i="'+i+'"'+(t.on ? ' checked' : '')+' style="width:20px;height:20px;accent-color:var(--accent)"><div class="row-main"><span class="row-title">'+esc(pname(t.pid))+'</span>'+(t.pack ? '<span class="row-sub" style="white-space:normal">'+(t.on ? 'geht dafür fast oder ganz auf' : 'nur anhaken, wenn du eine neue Packung aufgemacht hast')+'</span>' : '')+'</div><span class="row-amt">'+esc(t.pack ? t.n+' '+packName(prod(t.pid), t.n) : qty(t.pid, t.amount))+'</span></label>').join('')+'</section>'+
-    (unk.length ? '<p class="hint" style="margin:0">'+esc(unk.map(r=>pname(r.take[0].pid)).join(', '))+' bitte selbst ausbuchen – Menge lässt sich nicht umrechnen.</p>' : '')+
-    '<div class="btngrid"><button class="btn" onclick="openRecipe(\''+id+'\')">Abbrechen</button><button class="btn primary" onclick="cookDone(\''+id+'\')">Ausbuchen</button></div>';
-  try{ $('ckActs').scrollIntoView({block:'end', behavior:'smooth'}); }catch(e){}
+let ck = null;
+const ckNum = a => a > 0 ? String(+a.toFixed(2)).replace('.', ',') : '';
+function openUsed(o){ ck = o; ckDraw(); }
+function ckRow(t, i){
+  const p = prod(t.pid), have = stockOf(p), sub = t.opened!=null ? 'Packung '+(t.opened===0 ? 'heute' : t.opened===1 ? 'gestern' : 'vor '+t.opened+' Tagen')+' geöffnet und schon ausgebucht' : qty(t.pid, have)+' daheim';
+  return '<div class="ing used"><input type="checkbox" id="ck'+i+'" class="cktake"'+(t.on ? ' checked' : '')+'><label for="ck'+i+'" class="row-main"><span class="row-title">'+sym(icon(p))+' '+esc(p.name)+'</span><span class="row-sub" style="white-space:normal" id="cks'+i+'">'+esc(sub)+'</span></label>'+
+    '<span class="ckamt"><input class="input" id="cka'+i+'" type="text" inputmode="decimal" autocomplete="off" aria-label="Verwendete Menge '+esc(p.name)+'" placeholder="Menge" value="'+esc(t.txt!=null ? t.txt : ckNum(t.amount))+'" onfocus="this.select()" oninput="ckInput('+i+')"><span>'+esc(p.unit==='Stk' ? 'Stk.' : p.unit)+'</span></span>'+
+    '<button class="linkbtn ckall" onclick="ckAll('+i+')" aria-label="Alles von '+esc(p.name)+' verwendet">alles</button></div>';
 }
+function ckDraw(){
+  openSheet(ck.title, '<div id="ckActs" class="stack"><p class="hint" style="margin:0">Haken weg, was du nicht verwendet hast. Die Mengen kannst du ändern.</p><section class="panel" style="padding:4px 0">'+ck.rows.map(ckRow).join('')+'</section>'+
+    '<input class="input" id="ckMore" list="productNames" autocomplete="off" placeholder="Noch etwas verwendet? Produkt suchen …" onchange="ckAdd(this.value)">'+
+    '<div class="btngrid"><button class="btn" onclick="ck.back()">Abbrechen</button><button class="btn primary" onclick="ck.done()">Ausbuchen</button></div></div>');
+}
+function ckRead(){ ck.rows.forEach((t, i) => { const b = $('ck'+i), a = $('cka'+i); if(b) t.on = b.checked; if(a){ t.txt = a.value; const n = a.value.trim() ? parseQty(a.value, prod(t.pid)||{unit:'g', size:1}) : NaN; t.amount = n; } }); return ck.rows; }
+function ckNote(i){ const t = ck.rows[i], p = prod(t.pid), n = parseQty($('cka'+i).value, p), have = stockOf(p), el = $('cks'+i), over = n > have+.001; el.textContent = over ? 'Nur '+qty(t.pid, have)+' daheim, es wird alles ausgebucht' : qty(t.pid, have)+' daheim'; el.style.color = over ? 'var(--warn)' : ''; }
+function ckInput(i){ $('ck'+i).checked = !!$('cka'+i).value.trim(); ckNote(i); }
+function ckAll(i){ $('cka'+i).value = ckNum(stockOf(prod(ck.rows[i].pid))); $('ck'+i).checked = true; ckNote(i); }
+function ckAdd(v){
+  const n = String(v||'').trim().toLowerCase(), p = n && (D.products.find(x => x.name.toLowerCase()===n) || (l => l.length===1 ? l[0] : null)(D.products.filter(x => x.name.toLowerCase().includes(n)))); if(!p){ if(n) toast('Kein Produkt mit diesem Namen'); return; }
+  ckRead(); let i = ck.rows.findIndex(t => t.pid===p.id); if(i < 0){ if(isNone(p) || !(stockOf(p) > 0)){ $('ckMore').value = ''; toast(p.name+(isNone(p) ? ' wird nicht gezählt' : ' ist nicht im Vorrat')); return; } i = ck.rows.push({pid:p.id, amount:0, on:true})-1; }
+  ckDraw(); $('ck'+i).checked = true; try{ $('cka'+i).focus(); }catch(e){}
+}
+/* Bucht die angehakten Zeilen. after() merkt den Plan und gibt zurück, wie man das wieder aufhebt. */
+function ckBook(after){
+  const l = ckRead().map((t, i) => ({t, i})).filter(z => z.t.on && prod(z.t.pid)), bad = l.find(z => !(z.t.amount > 0));
+  if(bad){ toast('Welche Menge '+pname(bad.t.pid)+'?'); try{ $('cka'+bad.i).focus(); }catch(e){} return false; }
+  const ops = l.map(({t}) => ({type:'consume', pid:t.pid, amount:Math.min(t.amount, stockOf(prod(t.pid)))})).filter(o => o.amount > 0);
+  ops.forEach(op => enqueue(op, true)); const listed = ops.filter(op => autoList(op.pid)).map(op => op.pid), back = after(); ck = null; closeSheet(); renderAll();
+  toast('Guten Appetit! '+(ops.length===1 ? qty(ops[0].pid, ops[0].amount)+' '+pname(ops[0].pid) : ops.length+' Zutaten')+' ausgebucht'+(listed.length ? ' · '+listed.length+' auf der Einkaufsliste' : ''), 'Rückgängig', async () => { back(); for(const op of ops.slice().reverse()) await undoOpen(op, listed.includes(op.pid)); renderAll(); });
+  return true;
+}
+function askCooked(id){ const x = cookPlans().find(y => y.r.id===id); if(x) openUsed({title:'Was hast du verwendet?', rows:cookTakes(x), back:() => openRecipe(id), done:() => cookDone(id)}); }
 function cookDone(id){
-  const x = cookPlans().find(y => y.r.id===id); if(!x) return;
-  const takes = cookTakes(x), boxes = [...document.querySelectorAll('.cktake')];
-  const sel = takes.filter((t,i) => boxes.length ? boxes[i] && boxes[i].checked : t.on);
-  const ops = sel.map(t => ({type:'consume', pid:t.pid, amount:t.amount}));
-  ops.forEach(op => enqueue(op, true)); const listed = ops.filter(op => autoList(op.pid)).map(op => op.pid);
-  const c = LS.get('cooked', {}); c[id] = Date.now(); LS.set('cooked', c); const reopen = planCooked(id);
-  closeSheet(); renderAll();
-  toast('Guten Appetit! '+ops.length+' Zutat'+(ops.length===1?'':'en')+' ausgebucht'+(listed.length ? ' · '+listed.length+' auf der Einkaufsliste' : ''), 'Rückgängig', async ()=>{ for(const op of ops.slice().reverse()) await undoOpen(op, listed.includes(op.pid)); const cc = LS.get('cooked', {}); delete cc[id]; LS.set('cooked', cc); if(reopen) reopen(); renderAll(); });
+  ckBook(() => { const c = LS.get('cooked', {}); c[id] = Date.now(); LS.set('cooked', c); const reopen = planCooked(id); return () => { const cc = LS.get('cooked', {}); delete cc[id]; LS.set('cooked', cc); if(reopen) reopen(); }; });
 }
 /* Zutat ↔ Einkaufsliste. Gemerkt wird, wie viel dieses Rezept beigetragen hat, damit Abwählen nur das wieder abzieht. */
 const rowProd = row => row.free || row.cands[0] || row.known || null;

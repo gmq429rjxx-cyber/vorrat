@@ -1461,6 +1461,12 @@ const CATS = [
 ];
 const CAT_OTHER = 'Sonstiges', catInfo = n => CATS.find(c => c[0]===n);
 /* Erkennung am Namen. Von oben nach unten, das Genauere zuerst („Vollmilchschokolade“ ist keine Milch) */
+/* Eindeutige Namen, die sonst an einem Wortteil hängen bleiben („Mac 'n' Cheese“ ist kein Käse) */
+const SURE_RE = [
+  ['Konserven, Suppen & Saucen', /knorr basis|\bbasis f[üu]r|maggi fix|\bfix f[üu]r|mac ?['’`]?n['’`]? ?cheese/],
+  ['Süßes & Snacks', /\bchio (?!dip)|\blay['’]?s\b|bugles|kelly['’]?s|pringles|doritos|festtagschips|k[üu]rbiskerne|sonnenblumenkerne/],
+  ['Nudeln, Reis & Hülsenfrüchte', /recheis/], ['Getränke', /blub ?blub|party ?drink|kindersekt/], ['Baby & Kind', /\bnuk\b|penaten|b[üu]bchen/], ['Milch, Käse & Eier', /bergbaron/]
+];
 const CAT_RE = [
   ['Baby & Kind', /hipp\b|humana|milupa|aptamil|bebivita|\bbaby(?!spinat|bel|karott|mais|ananas|salat)|windel|pampers|feuchtt|schnuller|quetschie|kinderkeks|folgemilch|anfangsnahrung|gl[äa]schen|gute[- ]nacht/],
   ['Tierbedarf', /katze|\bhunde|whiskas|felix\b|pedigree|sheba|tierfutter|leckerli/],
@@ -1488,7 +1494,8 @@ const CAT_RE = [
 ];
 /* Wortgrenzen auch bei Umlauten: „Oliven“ soll nicht in „Olivenöl“ stecken */
 function wordRe(re){ return re.source.includes('\\b') ? new RegExp(re.source.replace(/\\b/g, '(?:(?<![\\wäöüß])(?=[\\wäöüß])|(?<=[\\wäöüß])(?![\\wäöüß]))')) : re; }
-CAT_RE.forEach(x => { x[1] = wordRe(x[1]); }); EMO.forEach(x => { x[0] = wordRe(x[0]); });
+CAT_RE.unshift(...SURE_RE, ['Brot & Backwaren', /sandwich(?!.*eis)/]); CAT_RE.forEach(x => { x[1] = wordRe(x[1]); });
+const sureCat = name => { const t = String(name||'').toLowerCase(), x = SURE_RE.find(x => x[1].test(t)); return x ? x[0] : ''; }; EMO.forEach(x => { x[0] = wordRe(x[0]); });
 const catMemo = new Map(), catGuess = name => { const t = String(name||'').toLowerCase(); if(!catMemo.has(t)){ if(catMemo.size > 6000) catMemo.clear(); const x = CAT_RE.find(([, re]) => re.test(t)); catMemo.set(t, x ? x[0] : ''); } return catMemo.get(t); };
 /* Kategorienamen aus Grocy oder vom Beleg auf unsere abbilden. Eigene, unbekannte Namen bleiben, wie sie sind. */
 const CAT_NORM = [[/alkohol/,13],[/tabak|vape/,14],[/baby|kind/,15],[/drogerie|k[öo]rper|hygiene/,16],[/haushalt|reinig|putz/,17],[/apotheke|gesund/,18],[/\btier/,19],[/kaffee|\btee\b/,12],[/getr[äa]nk/,11],[/fleisch|wurst|fisch/,0],[/milch|k[äa]se|eier/,1],[/obst|gem[üu]se/,2],[/brot|geb[äa]ck|backware/,3],[/back|mehl/,4],[/fr[üu]hst|aufstrich/,8],[/nudel|reis|getreide|h[üu]lsen/,5],[/konserve|sauce|suppe/,6],[/gew[üu]rz|[öo]le?\b|essig/,7],[/s[üu][sß]|snack|knabber/,10],[/tiefk[üu]hl|fertig/,9]];
@@ -1501,16 +1508,16 @@ const catFrom = (name, g) => { const n = catNorm(g), q = catGuess(name); return 
 const KINDS = {
   'Milch, Käse & Eier':[['Pflanzendrinks',/(hafer|mandel|soja|almond|oat|reis|kokos|dinkel)[ -]?(drink|milch|milk)|alpro|oatly|\balmond\b/],['Milchgetränke',/kakao|schoko|vanille ?milch|eiskaffee|latte|shake|drink|actimel/],['Pudding & Desserts',/pudding|milchreis|grie[sß]|dessert|mousse|tiramisu|kinder|fruchtzwerge|schnitte/],
     ['Kondensmilch',/kondens/,1],['Buttermilch & Sauermilch',/buttermilch|sauermilch|kefir|ayran|molke/],['Frischkäse',/frischk[äa]se|philadelphia|gervais|cottage|h[üu]ttenk|streichk[äa]se|aufstrich|mascarpone|ricotta/],['Joghurt',/jogh?urt|yogh?urt|skyr/],
-    ['Butter',/(?<!erdnuss)butter(?!k[äa]se|milch|keks|schmalz)|k[æa]e?rg[åa]rden|lurpak/,1,'butter'],['Butterschmalz',/butterschmalz|\bghee\b/,1],['Margarine',/margarine|\brama\b|lätta|becel/,1],['Käse',/k[äa]se|cheese|gouda|emmentaler|mozzarella|\bfeta\b|parmesan|grana|pecorino|cheddar|camembert|\bbrie\b|tilsiter|edamer|babybel|halloumi|raclette|bergbaron|gorgonzola|leerdammer/],
+    ['Butter',/(?<!erdnuss)butter(?!k[äa]se|milch|keks|schmalz)|k[æa]e?rg[åa]rden|lurpak/,1,'butter'],['Butterschmalz',/butterschmalz|\bghee\b/,1],['Margarine',/margarine|\brama\b(?! ?cremefine)|lätta|becel/,1],['Käse',/k[äa]se|cheese|gouda|emmentaler|mozzarella|\bfeta\b|parmesan|grana|pecorino|cheddar|camembert|\bbrie\b|tilsiter|edamer|babybel|halloumi|raclette|bergbaron|gorgonzola|leerdammer/],
     ['Topfen',/topfen(?!creme|knödel)|(?<!frucht)quark/,1,'topfen'],['Sauerrahm',/sauerrahm|saure sahne|schmand/,1,'sauerrahm'],['Crème fraîche',/cr[eè]me fra/,1],['Schlagobers',/obers|sahne|\brahm|cremefine|qimiq/,1,'obers'],['Eier',/\beier\b|\bei\b|[a-zäöü]eier\b/,1,'eier'],['Milch',/milch|\bmilk\b/,1,'milch']],
-  'Fleisch, Wurst & Fisch':[['Fisch & Meeresfrüchte',/lachs|thunfisch|fisch|forelle|garnele|shrimp|sardin|hering|makrele|scampi|calamari|muschel|kabeljau|dorsch|zander|sardelle/],['Faschiertes',/faschiert|hackfleisch|\bhack\b/,0,'faschiert'],['Leberkäse',/leberk[äa]/,1],['Wurst & Würstel',/wurst|w[üu]rst|frankfurter|debreziner|krainer|salami|cabanossi|sucuk|chorizo|mortadella|aufschnitt|pastete|cevap|kaminwurz|landj[äa]ger/],['Schinken & Speck',/schinken|speck|bacon|prosciutto/],
+  'Fleisch, Wurst & Fisch':[['Fisch & Meeresfrüchte',/lachs|thunfisch|fisch|forelle|garnele|shrimp|sardin|hering|makrele|scampi|calamari|muschel|kabeljau|dorsch|zander|sardelle/],['Faschiertes',/faschiert|hackfleisch|\bhack\b/,0,'faschiert'],['Leberkäse',/leberk[äa]/,1],['Wurst & Würstel',/wurst|w[üu]rst|frankfurter|debreziner|krainer|salami|cabanossi|sucuk|chorizo|mortadella|aufschnitt|putenextra|[a-zäöü]extra\b|pastete|cevap|kaminwurz|landj[äa]ger/],['Schinken & Speck',/schinken|speck|bacon|prosciutto/],
     ['Huhn & Pute',/h[üu]hn|h[äa]hn|chicken|hendl|\bpute|truthahn|nugget/,0,'huhn'],['Rindfleisch',/rind|steak|\bbeef|tafelspitz|\bburger|kalb/,0,'rind'],['Schweinefleisch',/schwein|schopf|karree|kotelett|schnitzel|ripperl|lungenbraten/],['Lamm',/lamm/]],
   'Obst & Gemüse':[['Süßkartoffeln',/s[üu][sß]kartoffel/,1],['Erdäpfel',/erd[äa]pfel|kartoffel/,1,'erdäpfel'],['Jungzwiebel',/jungzwiebel|fr[üu]hlingszwiebel|lauchzwiebel/,1],['Knoblauch',/knoblauch/,1],['Zwiebeln',/zwiebel|schalotte/,1],['Karotten',/karotte|m[öo]hre/,1,'karotte'],['Paradeiser',/tomate|paradeiser/,1,'paradeiser'],['Gurken',/gurke/,1],['Paprika',/paprika/,1],['Salat',/salat|rucola/],['Champignons & Pilze',/champignon|pilz|seitling/],
     ['Äpfel',/apfel(?!mus)|[äa]pfel\b/,1,'äpfel'],['Bananen',/banane/,1],['Birnen',/birne/,1],['Zitronen',/zitrone/,1],['Limetten',/limette/,1],['Orangen & Mandarinen',/orange|mandarin|clementin/],['Trauben',/traube/,1],['Beeren',/beere/],['Zucchini',/zucchini/,1],['Avocado',/avocado/,1],['Brokkoli',/bro[kc]+oli/,1],['Spinat',/spinat/,1]],
   'Brot & Backwaren':[['Knäckebrot & Zwieback',/kn[äa]cke|zwieback/],['Toastbrot',/toast/,1,'toast'],['Wraps & Fladen',/tortilla|wrap|fladen|\bpita/],['Teige',/teig/],['Croissants & Süßes',/croissant|kipferl|striezel|brioche|krapfen|golatsch/],['Semmeln & Gebäck',/semmel|weckerl|br[öo]tchen|kornspitz|geb[äa]ck|laugen|breze|baguette|\bbuns?\b|ciabatta/],['Brot',/brot/]],
   'Mehl, Zucker & Backen':[['Staubzucker',/staubzucker|puderzucker/,1],['Vanillezucker',/vanillin|vanille ?zucker/,1],['Gelierzucker',/gelierzucker/,1],['Brauner Zucker',/rohr(ohr)?zucker|rohzucker|brauner zucker/,1],['Zucker',/zucker/,1,'zucker'],['Brösel',/br[öo]sel|paniermehl|semmelbr/,1,'brösel'],['Mehl',/mehl/,1,'mehl'],['Backpulver',/backpulver/,1],['Germ',/\bgerm\b|trockengerm|hefe/,1,'germ'],['Speisestärke',/st[äa]rke|maizena/,1],['Grieß',/grie[sß]/,1],['Natron',/natron/,1],['Gemahlene Nüsse',/(mandel|n[üu]ss|kokos|mohn)/]],
   'Nudeln, Reis & Hülsenfrüchte':[['Instantnudeln',/ramen|yum ?yum|instant/],['Knödel, Gnocchi & Püree',/kn[öo]del|gnocchi|p[üu]ree|sp[äa]tzle/],['Lasagneblätter',/lasagne/,1],['Kichererbsen',/kichererbs/,1],['Linsen',/linsen/],['Bohnen',/bohnen/],['Couscous & Bulgur',/couscous|bulgur|quinoa|hirse/],['Polenta',/polenta/,1],['Reis',/reis|risotto/],['Nudeln',/nudel|pasta|spaghetti|penne|fusilli|tagliatelle|farfalle|makkaroni|tortellini|fleckerl|rigatoni|linguine|barilla/,0,'nudel']],
-  'Konserven, Suppen & Saucen':[['Suppen',/suppe|eintopf/],['Ketchup',/ketchup/,1],['Mayonnaise',/mayo/,1],['Tomatenmark',/tomatenmark|paradeismark/,1],['Passierte Paradeiser',/passiert|passata/,1,'passiert'],['Geschälte Paradeiser',/gesch[äa]lt|pelati|polpa|st[üu]ckig|gehackte? tomat/,1],['Senf',/senf/],['Pesto',/pesto/],['Saucen & Dips',/sauce|so[sß]e\b|\bdip\b|dressing|sugo|ajvar|sambal|tabasco|relish|hummus/],['Mais',/\bmais\b|kukuruz/,1],['Bohnen',/bohnen|kidney/],['Kichererbsen',/kichererbs/],['Kokosmilch',/kokosmilch/,1],['Sauerkraut',/sauerkraut/,1],['Essiggurkerl',/gurk/,1],['Oliven',/oliven/],['Apfelmus',/apfelmus/,1],['Fertiggerichte',/gulasch|ravioli|letscho/]],
+  'Konserven, Suppen & Saucen':[['Suppen',/suppe|eintopf/],['Ketchup',/ketchup/,1],['Mayonnaise',/mayo/,1],['Tomatenmark',/tomatenmark|paradeismark/,1],['Passierte Paradeiser',/passiert|passata/,1,'passiert'],['Geschälte Paradeiser',/gesch[äa]lt|pelati|polpa|st[üu]ckig|gehackte? tomat/,1],['Senf',/senf/],['Pesto',/pesto/],['Würzmischungen',/\bbasis\b|\bfix\b/],['Saucen & Dips',/sauce|so[sß]e\b|\bdip\b|dressing|sugo|ajvar|sambal|tabasco|relish|hummus/],['Mais',/\bmais\b|kukuruz/,1],['Bohnen',/bohnen|kidney/],['Kichererbsen',/kichererbs/],['Kokosmilch',/kokosmilch/,1],['Sauerkraut',/sauerkraut/,1],['Essiggurkerl',/gurk/,1],['Oliven',/oliven/],['Apfelmus',/apfelmus/,1],['Fertiggerichte',/gulasch|ravioli|letscho/]],
   'Gewürze, Öl & Essig':[['Brühe & Würfel',/br[üu]he|suppenw|bouillon/],['Olivenöl',/oliven[öo]l/,1],['Sonnenblumenöl',/sonnenblumen/,1],['Rapsöl',/raps/,1],['Kürbiskernöl',/k[üu]rbiskern/,1],['Öl',/[öo]l\b/],['Balsamico',/balsamico/,1],['Essig',/essig/],['Kräutersalz',/kr[äa]utersalz|gew[üu]rzsalz/,1],['Salz',/salz\b/,1,'salz'],['Pfeffer',/pfeffer/,1]],
   'Frühstück & Aufstriche':[['Haferflocken',/haferflocken/,1],['Müsli & Cerealien',/m[üu]sli|cornflakes|cereal|granola|porridge|kellog|smacks|minis/],['Honig',/honig/,1],['Marmelade',/marmelade|konfit/],['Nuss- & Schokocremen',/nutella|nougat|creme|erdnussbutter|\bschoko/],['Aufstriche',/aufstrich/]],
   'Tiefkühl & Fertiges':[['Pizza',/pizza/],['Pommes & Erdäpfel',/pommes|r[öo]sti|wedges|krokett/],['Eis',/\beis|eis\b|cornetto|magnum/],['Fisch',/fisch|lachs/],['Huhn',/nugget|h[üu]hn|h[äa]hn|chicken/],['Beeren & Früchte',/beere|frucht|mango/],['Gemüse',/spinat|erbse|gem[üu]se|brokkoli|bohne/],['Gebäck',/aufbacken|baguette|semmel|croissant/],['Fertiggerichte',/lasagne|gericht/]],
@@ -1581,7 +1588,19 @@ const mergeName = l => { const c = catOf(l[0]), n = l.map(p => niceName(p.name, 
 const NOT_FOOD = new Set(['Baby & Kind','Tabak & Vape','Drogerie & Körperpflege','Haushalt & Reinigung','Apotheke & Gesundheit','Tierbedarf']);
 const STAPLES = ['milch','eier','butter','joghurt','obers','sauerrahm','mehl','zucker','salz','apfel','banane','orange','zitrone','beeren','paradeiser','karotte','ingwer'];
 function foodName(p){ const k = kindOf(p); return p.name+(k && k.rec ? ' '+k.rec : '')+(k && k.name==='Käse' && isGeneric(p, k) ? ' gouda emmentaler' : ''); }
-function ingFits(p, ing){ const c = catOf(p); if(NOT_FOOD.has(c) || ((c==='Süßes & Snacks' || c==='Getränke') && STAPLES.some(k => KW[k]===ing.kw))) return false; return kwMatch(foodName(p), ing.kw); }
+/* Tütensuppe ist kein Huhn, Kartoffelgewürz kein Erdapfel, Paprikachips kein Paprika, Putenaufschnitt keine Hühnerbrust */
+const MIX_RE = wordRe(/\bbasis\b|\bfix\b|gew[üu]rz|suppe(?!n)|sauce|so[sß]e\b|geschmack|mac ?['’`]?n/), RAW_CATS = new Set(['Fleisch, Wurst & Fisch','Obst & Gemüse','Milch, Käse & Eier','Brot & Backwaren','Tiefkühl & Fertiges']), SIDE_CATS = new Set(['Süßes & Snacks','Gewürze, Öl & Essig','Getränke','Kaffee, Tee & Kakao','Frühstück & Aufstriche']);
+const ingCtx = memo(label => { const t = String(label||'').toLowerCase(), c = /fleisch/.test(t) ? 'Fleisch, Wurst & Fisch' : /br[öo]tchen/.test(t) ? 'Brot & Backwaren' : /chili/.test(t) ? 'Gewürze, Öl & Essig' : catGuess(label), k = kindGuess(label, 'Fleisch, Wurst & Fisch'); return {c, meat:!!k && /^(Huhn|Rind|Schwein|Lamm)/.test(k.name) || /schnitzelfleisch/.test(t), onion:/zwiebel/.test(t) && !/jung|fr[üu]hling|lauch/.test(t), key:c+(k ? k.name : '')+(/schnitzelfleisch/.test(t) ? 1 : '')+(/jung|fr[üu]hling|lauch/.test(t) ? 2 : '')}; });
+function ingFits(p, ing){ return ingWord(p, ing) && ingSense(p, ing); }
+function ingWord(p, ing){
+  const c = catOf(p), n = p.name.toLowerCase(); if(NOT_FOOD.has(c) || ((c==='Süßes & Snacks' || c==='Getränke') && STAPLES.some(k => KW[k]===ing.kw))) return false; return kwMatch(foodName(p), ing.kw);
+}
+function ingSense(p, ing){
+  const c = catOf(p), n = p.name.toLowerCase(), x = ingCtx(ing.label), k = (kindOf(p)||{}).name||'';
+  if(RAW_CATS.has(x.c) && c!==x.c && (SIDE_CATS.has(c) || MIX_RE.test(n) || /kn[öo]del/.test(n) || (c==='Brot & Backwaren') || (x.c==='Brot & Backwaren' && c==='Obst & Gemüse'))) return false;
+  if((x.c==='Fleisch, Wurst & Fisch' && MIX_RE.test(n)) || (x.c==='Gewürze, Öl & Essig' && c==='Süßes & Snacks')) return false; if(x.meat && (k==='Wurst & Würstel' || k==='Schinken & Speck')) return false;
+  return !(x.onion && k==='Jungzwiebel') && !(ing.kw===KW.salz && k==='Kräutersalz') && !/kaffeewei[sß]/.test(n);
+}
 /* ---------- Bestand nach Sorten ---------- */
 /* Einträge einer Kategorie: je Sorte einer, Produkte ohne bekannte Sorte einzeln */
 function kindRows(l){
@@ -1705,6 +1724,7 @@ function unitIssue(p){
   }
   if(p.unit==='ml' && !wet && p.size===1000){ const k = kindOf(p); return {why:'„1 l“ hat die App nur eingetragen, weil sie den Inhalt nicht kannte', fix:k && /^(Mehl|Zucker)$/.test(k.name) ? {size:1000, unit:'g'} : {size:1, unit:'Stk'}}; }
   if(p.unit==='ml' && dry) return {why:'Wird in Litern gezählt', fix:{size:p.size, unit:'g'}};
+  { const st = D.stock[p.id], per = st && st.amount > 0 ? st.value/st.amount : 0; if(p.unit==='Stk' && p.size >= 6 && per > 0 && per < 0.03) return {why:'1 Packung mit '+p.size+' Stück um nur '+(per*p.size).toFixed(2).replace('.', ',')+'? Das ist wohl der Preis für 1 Stück', price:true}; }
   if(packs >= (p.unit==='Stk' && p.size > 1 ? 6 : 30)) return {why:'Daheim '+fmtDec(packs,1)+' Packungen'+(p.size===1 && p.unit==='Stk' ? '' : ' zu je '+fmtBase(p.size, p.unit, p.unit==='Stk' ? 'Stück' : ''))+', stimmt die Menge?', stock:true};
   return null;
 }
@@ -1735,17 +1755,54 @@ function openCheck(){
   const draw = () => {
     if(document.activeElement && document.activeElement.id==='ckIn') return;      // nicht beim Tippen neu zeichnen
     const l = unitIssues(), fixes = l.filter(x => x.i.fix), none = D.products.filter(isNone).map(p => ({p, odd:suggestMode(p.name, catOf(p))!=='none'})).sort((a,b) => b.odd-a.odd || a.p.name.localeCompare(b.p.name,'de')), dis = chk.busy ? ' disabled' : '';
-    $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+(l.length ? 'Die Zahl der Packungen bleibt immer gleich, nur der Inhalt wird richtiggestellt.' : 'Alles sieht stimmig aus.')+(chk.look==='run' ? ' Schaue noch Barcodes nach …' : '')+'</p>'+
+    $('sheetBody').innerHTML = '<p class="hint" style="margin:0">'+(l.length ? 'Die Zahl der Packungen bleibt immer gleich, nur der Inhalt wird richtiggestellt.' : placeIssues().length ? 'Mengen und Einheiten sehen stimmig aus.' : 'Alles sieht stimmig aus.')+(chk.look==='run' ? ' Schaue noch Barcodes nach …' : '')+'</p>'+
       (fixes.length > 1 ? '<button class="btn primary block" id="ckAll" onclick="checkAll()"'+dis+'>'+(chk.busy || 'Alle '+fixes.length+' Vorschläge übernehmen')+'</button>' : '')+
       l.map(({p, i}) => '<section class="panel stack" style="gap:10px" data-ck="'+p.id+'"><div class="mike-head">'+glyph(p.id)+'<div><b>'+esc(p.name)+'</b><span>'+esc(i.why)+'</span></div></div><div class="mrow"><span>Jetzt</span><b>'+esc(sizeTxt(p))+'</b></div>'+
         (chk.open===p.id ? '<label class="field"><span>Inhalt einer Packung</span><input class="input" id="ckIn" autocomplete="off" placeholder="z. B. 500 g, 1,5 l oder 10 Stück" value="'+esc(chk.txt||'')+'" oninput="chk.txt=this.value"></label><div class="btngrid"><button class="btn small" onclick="chk.open=0;sheetRefresh()">Abbrechen</button><button class="btn small primary" onclick="checkOwn('+p.id+')">Speichern</button></div>'
-        : (i.fix ? '<button class="btn small primary block" onclick="checkFix('+p.id+')"'+dis+'>Ändern auf: '+esc(sizeTxt(i.fix))+'</button>' : '<button class="btn small primary block" onclick="prodInventory('+p.id+')"'+dis+'>Bestand korrigieren</button>')+
+        : (i.fix ? '<button class="btn small primary block" onclick="checkFix('+p.id+')"'+dis+'>Ändern auf: '+esc(sizeTxt(i.fix))+'</button>' : i.price ? '<button class="btn small primary block" onclick="priceEdit('+p.id+')"'+dis+'>Preis ändern</button>' : '<button class="btn small primary block" onclick="prodInventory('+p.id+')"'+dis+'>Bestand korrigieren</button>')+
           '<div class="btngrid"><button class="btn small" onclick="checkOk('+p.id+')"'+dis+'>Stimmt so</button><button class="btn small" onclick="checkOpen('+p.id+')"'+dis+'>Anderer Inhalt</button></div>')+'</section>').join('')+
+      placeBox(dis)+
       (none.length ? '<div class="group-head">Wird nicht gezählt</div><p class="hint" style="margin:0">Was du doch im Bestand haben willst, hier umstellen.</p><div class="list">'+none.map(({p, odd}) => '<div class="row">'+glyph(p.id)+'<div class="row-main"><span class="row-title" style="white-space:normal">'+esc(p.name)+'</span>'+(odd ? '<span class="row-sub"><span class="chip warn">besser zählen</span></span>' : '')+'</div><button class="btn small" onclick="checkCount('+p.id+')"'+dis+'>Doch zählen</button></div>').join('')+'</div>' : '')+
       '<button class="btn block" onclick="closeSheet()">Fertig</button>';
   };
   openSheet('Produkte prüfen', '', {refresh:draw}); draw(); checkLook();
 }
+/* Lagerort und Kategorie: nur melden, was sicher nicht passt */
+const COLD = /tiefk|gefrier/i, FRIDGE = /k[üu]hl/i, locOf = p => (D.locations||{})[p.location_id]||'';
+function locBad(p){
+  const l = locOf(p), c = catOf(p), k = (kindOf(p)||{}).name||'', n = p.name.toLowerCase(); if(!l) return false;
+  if(COLD.test(l)) return !(['Fleisch, Wurst & Fisch','Tiefkühl & Fertiges','Brot & Backwaren','Nudeln, Reis & Hülsenfrüchte','Obst & Gemüse',CAT_OTHER].includes(c) || k==='Butter' || k==='Käse' || k==='Topfen' || /\beis\b|\btk\b|tiefk/.test(n));
+  if(FRIDGE.test(l)) return ['Frühstück & Aufstriche','Mehl, Zucker & Backen','Gewürze, Öl & Essig','Haushalt & Reinigung','Drogerie & Körperpflege','Kaffee, Tee & Kakao','Tabak & Vape'].includes(c) && !/marmelade|konfit/.test(n) || (c==='Süßes & Snacks' && k!=='Schokolade' && !/dip|creme|schnitte/.test(n)) || (c==='Nudeln, Reis & Hülsenfrüchte' && k!=='Knödel, Gnocchi & Püree' && !/frisch|tortell|ravioli/.test(n)) || (c==='Konserven, Suppen & Saucen' && (k==='Suppen' || k==='Würzmischungen') && !/frisch/.test(n)) || k==='Milchnahrung';
+  return false;
+}
+/* Wohin sonst? Dorthin, wo du Gleiches schon lagerst, sonst wo die meisten trockenen Sachen stehen */
+function locTo(p){
+  const ids = Object.keys(D.locations||{}).map(Number), dry = i => !COLD.test(D.locations[i]) && !FRIDGE.test(D.locations[i]) && !/\bbad\b/i.test(D.locations[i]), c = catOf(p), top = l => { const m = {}; l.forEach(q => { m[q.location_id] = (m[q.location_id]||0)+1; }); return +Object.keys(m).sort((a,b) => m[b]-m[a])[0] || 0; };
+  if(c==='Milch, Käse & Eier') return ids.find(i => FRIDGE.test(D.locations[i]) && !COLD.test(D.locations[i])) || 0;
+  const ok = D.products.filter(q => q.id!==p.id && dry(q.location_id) && D.locations[q.location_id]); return top(ok.filter(q => catOf(q)===c)) || top(ok.filter(q => !NOT_FOOD.has(catOf(q)) || catOf(q)==='Baby & Kind')) || ids.find(dry) || 0;
+}
+function placeIssues(){
+  const ok = LS.get('unitOk', []), out = [];
+  D.products.forEach(p => {
+    const s = sureCat(p.name), kc = p.id+':cat'+catOf(p), kl = p.id+':loc'+p.location_id;
+    if(s && s!==catOf(p) && !ok.includes(kc)) out.push({p, key:kc, cat:s, from:catOf(p), txt:s});
+    if(locBad(p) && !ok.includes(kl)){ const to = locTo(p); if(to && to!==p.location_id) out.push({p, key:kl, loc:to, from:locOf(p), txt:D.locations[to]}); }
+  });
+  return out;
+}
+async function placeSet(x){
+  const p = prod(x.p.id); if(!p) return true;
+  try{ const body = x.cat ? {product_group_id:await catId(x.cat)} : {location_id:x.loc}; if(!isDemo()) await api('/objects/products/'+p.id, 'PUT', body); const q = prod(p.id)||p; if(x.cat) q.group_id = body.product_group_id; else q.location_id = x.loc; saveLocal(); return true; }
+  catch(e){ toast(e.config || e.status===undefined ? 'Ändern geht nur mit Verbindung zu Grocy' : 'Grocy: '+e.message); return false; }
+}
+function placeFix(key){ const x = placeIssues().find(i => i.key===key); if(x) return checkRun('Speichere …', async () => { if(await placeSet(x)) toast(x.p.name+': '+x.txt); }); }
+function placeAll(){ return checkRun('Speichere …', async () => { let n = 0; for(let r = 0; r < 2; r++) for(const x of placeIssues()){ if(!(await placeSet(x))) return; n++; } toast(n+' Zuordnungen geändert'); }); }      // zweite Runde: nach der Kategorie kann sich der Ort ändern
+function placeOk(key){ LS.set('unitOk', [key].concat(LS.get('unitOk', [])).slice(0,500)); renderAll(); }
+function placeBox(dis){
+  const l = placeIssues(); if(!l.length) return '';
+  return '<div class="group-head">Ort und Kategorie</div>'+(l.length > 1 ? '<button class="btn primary block" onclick="placeAll()"'+dis+'>Alle '+l.length+' umstellen</button>' : '')+'<div class="list">'+l.map(x => '<div class="row" style="flex-wrap:wrap" data-pl="'+esc(x.key)+'">'+glyph(x.p.id)+'<div class="row-main"><span class="row-title" style="white-space:normal">'+esc(x.p.name)+'</span><span class="row-sub" style="white-space:normal">'+esc(x.from+' → '+x.txt)+'</span></div><div class="btngrid" style="width:100%"><button class="btn small" onclick="placeOk('+jsArg(x.key)+')"'+dis+'>Passt so</button><button class="btn small primary" onclick="placeFix('+jsArg(x.key)+')"'+dis+'>Umstellen</button></div></div>').join('')+'</div>';
+}
+function priceEdit(pid){ const l = D.log.find(x => x.pid===pid && x.type==='purchase'); if(l) editBookingBatch(l.id); else openProd(pid); }
 /* Nur wo die alte Vorgabe steht und es einen Barcode gibt */
 async function checkLook(){
   if(chk.look || cfg.off===false || isDemo()) return; const l = Object.keys(D.barcodes).filter(c => { const p = prod(D.barcodes[c]); return p && !isNone(p) && p.unit!=='Stk' && p.size===1000 && !(D.codeSize||{})[c] && !NOCODE.test(c); }).slice(0,60); if(!l.length){ chk.look = 'done'; return; }
@@ -1953,13 +2010,13 @@ function updStock(){
   const wrapK = l => shelf ? '<div class="shelf">'+l.map(x => x.l.length > 1 ? kindTile(x) : shelfItem(x.l[0])).join('')+'<span class="sitem"><span class="semo"></span></span>'.repeat((3-l.length%3)%3)+'</div>' : '<div class="tiles">'+l.map(x => x.l.length > 1 ? kindTile(x) : stockTile(x.l[0])).join('')+'</div>';
   const dup = ui.filter==='all' && !q ? dupes() : [];
   const dupBox = dup.length ? '<div class="mike-card">'+mikeSVG('thinking','mini')+'<div class="mike-body"><p class="mike-text">'+(dup.length===1 ? '„'+esc(mergeName(dup[0]))+'“ gibt' : dup.length+' Lebensmittel gibt')+' es doppelt, nur von anderer Marke.</p><div class="mike-acts"><button class="btn small primary" onclick="openDupes()">Ansehen</button></div></div></div>' : '';
-  const odd = ui.filter==='all' && !q ? unitIssues().length : 0, oddBox = odd ? '<div class="mike-card">'+mikeSVG('thinking','mini')+'<div class="mike-body"><p class="mike-text">Bei '+(odd===1 ? 'einem Produkt' : odd+' Produkten')+' stimmt der Inhalt vielleicht nicht.</p><div class="mike-acts"><button class="btn small primary" onclick="openCheck()">Prüfen</button></div></div></div>' : '';      // zuerst die Einheiten: Doppelte lassen sich nur bei gleicher Einheit zusammenlegen
+  const odd = ui.filter==='all' && !q ? new Set(unitIssues().map(x => x.p.id).concat(placeIssues().map(x => x.p.id))).size : 0, oddBox = odd ? '<div class="mike-card">'+mikeSVG('thinking','mini')+'<div class="mike-body"><p class="mike-text">Bei '+(odd===1 ? 'einem Produkt' : odd+' Produkten')+' stimmt etwas vielleicht nicht.</p><div class="mike-acts"><button class="btn small primary" onclick="openCheck()">Prüfen</button></div></div></div>' : '';      // zuerst die Einheiten: Doppelte lassen sich nur bei gleicher Einheit zusammenlegen
   if(ui.sort==='cat'){
     const g = {}; list.forEach(p => { const n = catOf(p); (g[n] = g[n] || []).push(p); });
     const names = Object.keys(g).sort((a,b)=>catRank(a)-catRank(b) || a.localeCompare(b,'de')), force = !!q || ui.filter!=='all' || names.length < 2, opened = LS.get('catOpen', []), isOpen = n => force || opened.includes(n), allOpen = names.every(isOpen);
     ui.catKeys = names;
     const byKind = !q && (ui.filter==='all' || /^cat/.test(ui.filter));
-    box.innerHTML = (oddBox || dupBox)+(force ? '' : '<button class="linkbtn cat-all" onclick="toggleCats('+!allOpen+')">'+(allOpen ? 'Alle zuklappen' : 'Alle aufklappen')+'</button>')+names.map((n,i) => {
+    box.innerHTML = (unitIssues().length || !dupBox ? oddBox : dupBox)+(force ? '' : '<button class="linkbtn cat-all" onclick="toggleCats('+!allOpen+')">'+(allOpen ? 'Alle zuklappen' : 'Alle aufklappen')+'</button>')+names.map((n,i) => {
       const l = g[n], on = isOpen(n), late = l.filter(p => expS.has(p.id)).length, soon = l.filter(p => dueS.has(p.id)).length, sum = catSum(l), had = l.filter(has);
       return '<section class="cat'+(on ? ' on' : '')+'" style="--t:'+toneOf(n)+'"><button class="cat-head" aria-expanded="'+on+'"'+(force ? ' disabled' : ' onclick="toggleCat('+i+')"')+'><span class="glyph emo" aria-hidden="true">'+sym(catEmo(n))+'</span><span class="cat-main"><b>'+esc(n)+'</b>'+
         '<small>'+(on ? l.length+(l.length===1 ? ' Produkt' : ' Produkte') : esc(kindLine(had)) || 'nichts da')+'</small></span><span class="cat-num"><b>'+esc(sum || '–')+'</b>'+(late ? '<span class="chip bad">'+late+' abgelaufen</span>' : soon ? '<span class="chip warn">'+soon+' bald fällig</span>' : '')+'</span>'+(force ? '' : '<svg class="cat-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>')+'</button>'+
@@ -5869,7 +5926,7 @@ function cookPlans(){
   const key = D.products.length+'|'+(cfg.portions||4)+'|'+cfg.days+'|'+new Date().toDateString()+'|'+Object.keys(D.stock).map(k => k+':'+(+D.stock[k].amount||0).toFixed(2)+(D.stock[k].bbd||'')).join(',')+'|'+D.products.map(p=>p.name+p.size+p.unit+(p.mode||'')+(p.group_id||'')).join(',')+'|'+JSON.stringify(LS.get('cooked', {}));
   if(cookMemo && cookMemo.key===key) return cookMemo.plans;
   const fac = cookFactor(), avail = D.products.filter(p => !isNone(p) && !isPack(p) && (D.stock[p.id]?.amount||0) > 0.0001), loose = D.products.filter(p => isNone(p) || isPack(p));
-  const cooked = LS.get('cooked', {}), fit = new Map(), fits = (p, ing) => { let s = fit.get(ing.kw); if(!s) fit.set(ing.kw, s = new Set(D.products.filter(x => ingFits(x, ing)))); return s.has(p); };      // jede Zutat nur einmal suchen, nicht in jedem Rezept neu
+  const cooked = LS.get('cooked', {}), fit = new Map(), fits = (p, ing) => { let m = fit.get(ing.kw); if(!m) fit.set(ing.kw, m = {all:D.products.filter(x => ingWord(x, ing))}); if(!m.all.length) return false; const k = 'k'+ingCtx(ing.label).key; return (m[k] = m[k] || new Set(m.all.filter(x => ingSense(x, ing)))).has(p); };      // jede Zutat nur einmal suchen, nicht in jedem Rezept neu
   const plans = RECIPES.map(r => {
     let need = 0, have = 0, rescue = [];
     const rows = r.ing.map(ing => {

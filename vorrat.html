@@ -1764,6 +1764,23 @@ function checkAll(){
   return checkRun('Speichere …', async () => { let n = 0; for(const x of l){ chk.busy = 'Speichere '+(n+1)+' von '+l.length+' …'; if($('ckAll')) $('ckAll').textContent = chk.busy; if(!(await checkSet(x.id, x.q))) return; n++; } toast(n+' Produkte richtiggestellt'); });
 }
 async function checkCount(pid){ const p = prod(pid); if(!p) return; const m = suggestMode(p.name, catOf(p)); await setCountMode(pid, m==='pack' ? 'pack' : 'exact'); renderAll(); }
+/* ---------- Export: nur der Vorrat, als Tabelle für Excel, Numbers oder zum Verschicken ---------- */
+function stockCsv(){
+  const num = (x, d) => { const n = +(+x||0).toFixed(d); return String(n).replace('.', ','); }, mode = {none:'nicht zählen', pack:'nur ganze Packungen'};
+  const cell = v => { v = String(v==null ? '' : v).replace(/[\r\n]+/g, ' '); if(/^[=+\-@\t]/.test(v)) v = "'"+v; return /[";]/.test(v) ? '"'+v.replace(/"/g, '""')+'"' : v; };      // nichts darf in Excel als Formel laufen
+  const head = ['Produkt','Kategorie','Sorte','Lagerort','Bestand','Einheit','Packungen','Inhalt pro Packung','Verpackung','Mindestbestand (Packungen)','Nächstes Ablaufdatum','Preis pro Packung','Warenwert','Zählweise','Barcodes'];
+  const rows = D.products.slice().sort((a,b) => catRank(catOf(a))-catRank(catOf(b)) || a.name.localeCompare(b.name,'de')).map(p => {
+    const st = D.stock[p.id] || {}, a = st.amount||0, k = kindOf(p), pr = p.price || unitPrice(p.id)*p.size;
+    return [p.name, catOf(p), k ? k.name : '', (D.locations||{})[p.location_id]||'', num(a,2), p.unit==='Stk' ? 'Stück' : p.unit, num(a/p.size,2), num(p.size,2), p.pack, num((p.min||0)/p.size,2), a > 0 && st.bbd && st.bbd < '2900' ? st.bbd : '', pr ? num(pr,2) : '', num(st.value,2), mode[p.mode]||'genau', Object.keys(D.barcodes).filter(c => D.barcodes[c]===p.id).join(' ')];
+  });
+  return '\ufeff'+[head].concat(rows).map(l => l.map(cell).join(';')).join('\r\n')+'\r\n';
+}
+async function exportStock(){
+  if(!D.products.length){ toast('Noch keine Produkte zum Exportieren'); return; }
+  const d = new Date(), name = 'Vorrat '+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.csv', file = new File([stockCsv()], name, {type:'text/csv'});
+  if(navigator.canShare && navigator.canShare({files:[file]})) try{ await navigator.share({files:[file]}); return; }catch(e){ if(e.name==='AbortError') return; }
+  const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast(name+' gespeichert');
+}
 /* ---------- Unbekannter Barcode: gehört er zu etwas, das es schon gibt? ---------- */
 const codeSize = (code, p) => (code && (D.codeSize||{})[code]) || p.size;
 const sizeFits = (p, u) => u===p.unit || (u!=='Stk' && p.unit!=='Stk');
@@ -6208,7 +6225,7 @@ function openSettings(){
             '<label class="field"><span>API-Schlüssel</span><input class="input" id="cfgKey" type="password" autocomplete="off" value="'+esc(cfg.key)+'" placeholder="Grocy → Einstellungen → API-Schlüssel"></label>'+
             '<button class="btn primary block" onclick="saveGrocy()">Speichern &amp; verbinden</button>'+(cfg.key ? '' : '<button class="linkbtn" onclick="setSource(\'demo\')">Erst mit Beispielen ausprobieren</button>')+
             '<p class="hint">'+(queue.length ? queue.length+' Buchung(en) warten auf Grocy.' : 'Alles synchronisiert.')+'</p>'+
-            '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button><button class="btn small" onclick="openSyncLog()">Sync-Protokoll</button><button class="btn small" onclick="openCheck()">Produkte prüfen</button>'+(failed.length ? '<button class="btn small danger" onclick="openFailed()">Abgelehnt: '+failed.length+'</button>' : '')+'</div>'+
+            '<div class="btngrid"><button class="btn small" onclick="syncAll(true)">Jetzt synchronisieren</button><button class="btn small danger" onclick="dropQueue()">Offene verwerfen</button><button class="btn small" onclick="openSyncLog()">Sync-Protokoll</button><button class="btn small" onclick="openCheck()">Produkte prüfen</button><button class="btn small" onclick="exportStock()">Vorrat exportieren</button>'+(failed.length ? '<button class="btn small danger" onclick="openFailed()">Abgelehnt: '+failed.length+'</button>' : '')+'</div>'+
             '<p class="hint">Damit Mengen stimmen: In Grocy als Lagereinheit <b>g</b>, <b>ml</b> oder <b>Stück</b> wählen und als Einkaufseinheit die Verpackung (z. B. Packung = 1000 g).</p>'+
           '</section>')+
       '<div class="field"><span>Einfach-Modus (nur dieses Handy)</span><div class="seg"><button aria-pressed="'+!cfg.easy+'" onclick="setEasy(false)">Aus</button><button aria-pressed="'+!!cfg.easy+'" onclick="setEasy(true)">Ein</button></div><p class="hint">Nur zwei große Knöpfe: Rein und Raus. Jeder Scan bucht sofort 1 Packung.</p></div>'+

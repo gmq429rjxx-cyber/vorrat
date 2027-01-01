@@ -1,0 +1,170 @@
+version: "3.7"
+
+services:
+
+  app_proxy:
+    environment:
+      APP_HOST: vorrat-app_server_1
+      APP_PORT: 8796
+
+  server:
+    image: python:3.13-alpine
+    restart: on-failure
+    init: true
+    mem_limit: 256m
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /tmp
+    stop_grace_period: 5s
+    ports:
+      # nur auf dem Pi selbst erreichbar, von dort reicht Tailscale es an eure Handys weiter
+      - "127.0.0.1:8795:8795"
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    environment:
+      DATA: /data
+      # genau diese Fassung und keine andere: Commit im Repo und Pruefsumme ueber alle Dateien
+      NAME_FASSUNG: "0.70.1"
+      FASSUNG: "728afce25628e1dd3dde3847193ab315ff67b75f"
+      SUMME: "30523ced71bf2a178e972cd20f808dc9f0aeb6ac53d2be89d3b0650a01953f26"
+    command:
+      - python3
+      - -u
+      - -c
+      - |
+        """Vorrat: liefert die App aus. Holt genau eine feste Fassung aus dem Repo, prueft sie und behaelt die vorige als Rueckhalt."""
+        import gzip, hashlib, io, json, os, re, shutil, sys, tarfile, threading, time, urllib.request
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import urlsplit, unquote
+
+        DATA, FASSUNG, SUMME, NAME = os.environ['DATA'], os.environ['FASSUNG'], os.environ['SUMME'], os.environ.get('NAME_FASSUNG', '')
+        QUELLE = os.environ.get('QUELLE', 'https://codeload.github.com/gmq429rjxx-cyber/vorrat/tar.gz/')
+        ERLAUBT = re.compile(r'(vorrat\.html|sw\.js|manifest\.webmanifest|[a-z0-9-]+\.(png|webp)|symbole\.LICENSE\.txt|mike/[A-Za-z0-9_./-]+)')
+        ART = dict(html='text/html; charset=utf-8', js='text/javascript; charset=utf-8', mjs='text/javascript; charset=utf-8', css='text/css; charset=utf-8', json='application/json', webmanifest='application/manifest+json', png='image/png', webp='image/webp', svg='image/svg+xml', woff2='font/woff2', txt='text/plain; charset=utf-8', wasm='application/wasm', ico='image/x-icon')
+        os.makedirs(DATA, exist_ok=True)
+        if os.getuid() == 0:                                                    # Ordner uebernehmen, dann die Verwalterrechte abgeben
+            for w, _, n in os.walk(DATA):
+                for f in [w] + [os.path.join(w, x) for x in n]: os.chown(f, 1000, 1000, follow_symlinks=False)
+            os.setgroups([]); os.setgid(1000); os.setuid(1000)
+        stand = dict(dateien={}, fassung='', fehler='')
+
+
+        def summe(d):
+            h = hashlib.sha256()
+            for k in sorted(d): h.update((k + '\0' + hashlib.sha256(d[k]).hexdigest() + '\n').encode())
+            return h.hexdigest()
+
+
+        def gut(p): return ERLAUBT.fullmatch(p) and '..' not in p.split('/') and '//' not in p
+
+
+        def lesen(ordner):
+            d = {}
+            for w, _, n in os.walk(ordner):
+                for x in n:
+                    f = os.path.join(w, x); p = os.path.relpath(f, ordner)
+                    if gut(p) and not os.path.islink(f): d[p] = open(f, 'rb').read()
+            return d
+
+
+        def nehmen(d, f):
+            neu = {}
+            for p, raw in d.items():
+                t = ART.get(p.rsplit('.', 1)[-1].lower(), 'application/octet-stream')
+                z = gzip.compress(raw, 6, mtime=0) if len(raw) > 1000 and re.match('text/|application/(json|manifest)|image/svg', t) else None
+                neu['/' + p] = (raw, z, t, '"' + hashlib.sha256(raw).hexdigest()[:24] + '"')
+            neu['/'] = neu['/index.html'] = neu['/vorrat.html']; neu['/mike/'] = neu['/mike/index.html']
+            stand.update(dateien=neu, fassung=f, fehler='')
+            print('Vorrat', f[:7], 'bereit,', len(d), 'Dateien', flush=True)
+
+
+        def holen():
+            with urllib.request.urlopen(QUELLE + FASSUNG, timeout=60) as r: raw = r.read(80_000_001)
+            if len(raw) > 80_000_000: raise ValueError('zu gross')
+            d = {}
+            with tarfile.open(fileobj=io.BytesIO(raw), mode='r:gz') as t:
+                for m in t:
+                    p = m.name.split('/', 1)[-1]
+                    if m.isfile() and gut(p) and m.size < 40_000_000: d[p] = t.extractfile(m).read()
+            if summe(d) != SUMME: raise ValueError('Pruefsumme passt nicht')
+            ziel, tmp = os.path.join(DATA, 'app-' + FASSUNG), os.path.join(DATA, 'neu')
+            shutil.rmtree(tmp, ignore_errors=True)
+            for p, b in d.items():
+                f = os.path.join(tmp, p); os.makedirs(os.path.dirname(f), exist_ok=True)
+                with open(f, 'wb') as o: o.write(b)
+            shutil.rmtree(ziel, ignore_errors=True); os.rename(tmp, ziel)
+            return d
+
+
+        def laden():
+            alt = sorted((x for x in os.listdir(DATA) if x.startswith('app-') and x != 'app-' + FASSUNG), key=lambda x: -os.path.getmtime(os.path.join(DATA, x)))
+            d = lesen(os.path.join(DATA, 'app-' + FASSUNG))
+            if summe(d) == SUMME: nehmen(d, FASSUNG)
+            else:
+                for x in alt:                                                   # bis die neue da ist, laeuft die vorige weiter
+                    v = lesen(os.path.join(DATA, x))
+                    if 'vorrat.html' in v and 'mike/index.html' in v: nehmen(v, x[4:]); break
+                warten = 5
+                while True:
+                    try: nehmen(holen(), FASSUNG); break
+                    except Exception as e:
+                        stand['fehler'] = type(e).__name__ + ': ' + str(e)[:120]; print('Laden klappt noch nicht:', stand['fehler'], flush=True)
+                        time.sleep(warten); warten = min(300, warten * 2)
+            for x in alt[1:]: shutil.rmtree(os.path.join(DATA, x), ignore_errors=True)
+
+
+        SEITE = '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vorrat</title><body style="font:18px system-ui;max-width:32em;margin:15vh auto;padding:0 1em">'
+
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version, server_version, sys_version, timeout = 'HTTP/1.1', 'Vorrat', '', 60
+            def log_message(self, *a): pass
+
+            def send(self, code, raw, kind, **more):
+                self.send_response(code)
+                for k, v in {'Content-Type': kind, 'Content-Length': str(len(raw)), 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', **{k.replace('_', '-'): v for k, v in more.items()}}.items():
+                    if v is not None and not (code == 304 and k in ('Content-Length', 'Content-Type')): self.send_header(k, v)
+                self.end_headers()
+                if self.command != 'HEAD' and code != 304: self.wfile.write(raw)
+
+            def do_GET(self):
+                try:
+                    p = unquote(urlsplit(self.path).path)
+                    if self.server.info: return self.auskunft()
+                    if p == '/fassung': return self.send(200, json.dumps(dict(fassung=stand['fassung'], soll=FASSUNG, name=NAME, fehler=stand['fehler'])).encode(), 'application/json')
+                    if p == '/mike': return self.send(308, b'', 'text/plain', Location='/mike/')
+                    if not stand['dateien']: return self.send(503, (SEITE + '<h1>Vorrat wird geladen …</h1><p>In einer Minute nochmal öffnen.</p>').encode(), 'text/html; charset=utf-8', Retry_After='30')
+                    f = stand['dateien'].get(p)
+                    if not f: return self.send(404, b'Nicht gefunden', 'text/plain; charset=utf-8')
+                    raw, z, t, tag = f; gz = z is not None and 'gzip' in (self.headers.get('Accept-Encoding') or '')
+                    if tag in (self.headers.get('If-None-Match') or ''): return self.send(304, b'', t, ETag=tag, Vary='Accept-Encoding')
+                    self.send(200, z if gz else raw, t, ETag=tag, Vary='Accept-Encoding', Content_Encoding='gzip' if gz else None)
+                except (BrokenPipeError, ConnectionResetError, TimeoutError): self.close_connection = True
+
+            def auskunft(self):
+                s = 'Fassung ' + (NAME or FASSUNG[:7]) + ' l&auml;uft.' if stand['fassung'] == FASSUNG else 'Die neue Fassung wird noch geladen' + (', bis dahin l&auml;uft die vorige.' if stand['fassung'] else '.')
+                self.send(200, (SEITE + '<h1>Vorrat</h1><p>' + s + '</p><p>&Ouml;ffne die App am Handy &uuml;ber deine Tailscale-Adresse. Hier im Heimnetz ohne HTTPS w&uuml;rden Kamera, Face ID und Offline-Betrieb nicht gehen.</p>').encode(), 'text/html; charset=utf-8')
+
+            do_HEAD = do_GET
+
+
+        def dienst(port, info):
+            s = ThreadingHTTPServer(('0.0.0.0', port), H); s.info = info; s.daemon_threads = True; return s
+
+
+        if __name__ == '__main__':
+            import signal
+            signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
+            threading.Thread(target=laden, daemon=True).start()
+            threading.Thread(target=dienst(int(os.environ.get('INFO_PORT', '8796')), True).serve_forever, daemon=True).start()
+            dienst(int(os.environ.get('PORT', '8795')), False).serve_forever()

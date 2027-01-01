@@ -1,0 +1,2 @@
+// Farben vor dem ersten Zeichnen setzen (verhindert Aufblitzen). Eine Einstellung für beide Bereiche, sie liegt beim Vorrat.
+try{var c=JSON.parse(localStorage.getItem("vorrat_cfg")||"{}")||{},r=document.documentElement;if(c.color!=="ruhig")r.dataset.color="bunt";if(c.theme==="light"||c.theme==="dark")r.dataset.theme=c.theme;if(c.fin!=="drop")r.classList.add("fin");}catch(e){document.documentElement.dataset.color="bunt";}

@@ -1,0 +1,26 @@
+manifestVersion: 1
+id: vorrat-app
+name: Vorrat
+tagline: Vorrat, Einkauf, Kochen und Finanzen
+icon: https://raw.githubusercontent.com/gmq429rjxx-cyber/vorrat/main/icon-192.png
+category: files
+version: "0.70.1"
+port: 8797
+description: >-
+  Liefert die Vorrats-App an eure Handys aus. Updates kommen per Knopf in Umbrel statt per Befehl.
+
+
+  Die Lebensmittel liegen weiter in Grocy, die Finanzen verschlüsselt im Tresor-Speicher. In dieser App liegt nur der Programmcode, eure Daten bleiben bei jedem Update unberührt.
+developer: Vorrat
+website: https://github.com/gmq429rjxx-cyber/vorrat
+submitter: Vorrat
+submission: https://github.com/gmq429rjxx-cyber/vorrat
+repo: https://github.com/gmq429rjxx-cyber/vorrat
+support: https://github.com/gmq429rjxx-cyber/vorrat/issues
+gallery: []
+releaseNotes: >-
+  Mikes Zimmer färbt die ganze Startseite: morgens warm, tags kühl, nachts blau. Die Startseiten sind ruhiger, Abstände und Schrift einheitlich.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""

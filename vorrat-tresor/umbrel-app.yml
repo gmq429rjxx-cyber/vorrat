@@ -1,0 +1,29 @@
+manifestVersion: 1
+id: vorrat-tresor
+name: Tresor-Speicher
+tagline: Verschlüsselte Ablage für den Finanzbereich
+icon: https://raw.githubusercontent.com/gmq429rjxx-cyber/vorrat/main/icon-192.png
+category: finance
+version: "1.4.0"
+port: 8794
+description: >-
+  Bewahrt den Finanzbereich der Vorrats-App auf deinem Pi auf. Hier kommt nur fertig Verschlüsseltes an, lesen kann es nur das Handy, das den Tresor öffnet.
+
+
+  Andere Handys können etwas einwerfen, aber nichts lesen, ändern oder löschen.
+
+
+  Auf Wunsch fragt der Dienst Claude nach Rezepten. Dabei gehen nur die Lebensmittel mit Menge und Ablauf und die Namen der Rezepte hinaus, nie etwas aus den Finanzen.
+developer: Vorrat
+website: https://github.com/gmq429rjxx-cyber/vorrat
+submitter: Vorrat
+submission: https://github.com/gmq429rjxx-cyber/vorrat
+repo: https://github.com/gmq429rjxx-cyber/vorrat
+support: https://github.com/gmq429rjxx-cyber/vorrat/issues
+gallery: []
+releaseNotes: >-
+  Mikes Vorschläge gehen nicht mehr verloren: Der Dienst hebt die letzten drei Antworten auf. Dazu nutzt Mike immer das neueste Sonnet-Modell und kennt euer Kochbuch.
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
